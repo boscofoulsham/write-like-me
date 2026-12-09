@@ -327,3 +327,11 @@ describe("edge cases", () => {
     expect(input).toEqual(copy);
   });
 });
+
+describe("greeting detection after anonymisation", () => {
+  it("reads 'Hi {name},' as a greeting, so anonymised samples still teach the greeting", async () => {
+    const { detectGreeting } = await import("../../src/profile/lines.ts");
+    expect(detectGreeting("Hi {name},")).toBe("Hi {first_name},");
+    expect(detectGreeting("Dear {name}")).toBe("Dear {first_name}");
+  });
+});

@@ -5,7 +5,7 @@ const GREETING_WORDS = "good morning|good afternoon|good evening|morning|afterno
 const NOT_NAMES = new Set(["there", "all", "team", "everyone", "everybody", "folks", "guys", "both", "friends", "again", "you", "mate"]);
 const NOT_NAMES_LOWER = new Set(["thanks", "thank", "sorry", "please", "hope", "great", "wanted", "saw", "good", "quick", "ok", "okay", "yes", "no"]);
 const GREETING = new RegExp(
-  `^(?<word>${GREETING_WORDS})(?:[ \\t]+(?<name>[\\p{L}][\\p{L}'\u2019-]*(?:[ \\t]+[\\p{L}][\\p{L}'\u2019-]*)?))?(?<punct>[ \\t]*[,!.:\\-]*)$`,
+  `^(?<word>${GREETING_WORDS})(?:[ \\t]+(?<name>\\{[a-z_]+\\}|[\\p{L}][\\p{L}'\u2019-]*(?:[ \\t]+[\\p{L}][\\p{L}'\u2019-]*)?))?(?<punct>[ \\t]*[,!.:\\-]*)$`,
   "iu",
 );
 
@@ -18,6 +18,8 @@ export function detectGreeting(line: string): string | undefined {
   const name = m.groups["name"];
   const punct = (m.groups["punct"] ?? "").trim();
   if (name === undefined) return `${word}${punct}`;
+  // An anonymised name ("Hi {name},") is still a name.
+  if (/^\{[a-z_]+\}$/.test(name)) return `${word} {first_name}${punct}`;
   const parts = name.split(/\s+/);
   const first = parts[0] ?? "";
   if (NOT_NAMES.has(first.toLowerCase())) return trimmed;
