@@ -1,0 +1,84 @@
+# Deterministic CI suite for write-like-me, run by boscofoulsham/markscheme@v1. No model and no API key: every case runs
+# the repository's own checks through evals/markscheme-agent.ts, which prints evidence lines and then its verdict.
+#
+# Every case asserts the agent's own last line, "RESULT: PASS <hash>", where <hash> is the first 8 hex digits of the sha256
+# of the case input, and that "RESULT: FAIL" is absent. The agent sanitises every other line it prints and defuses any
+# "RESULT:" in it, so a task, a profile, a fixture or a run file cannot spoof a verdict.
+# Every case must pass (threshold 1.0). A check that cannot run (no task files, no fixtures, no corpus) fails.
+#
+# The judged evals are not run here. runs-fresh and claims-gate check the committed run files named in evals/claims.yml
+# for staleness and check the claims against them; with no claims they pass ("no claims yet") only while the flag file
+# evals/.no-claims-yet exists. See evals/README.md.
+version: 1
+name: write-like-me
+threshold: 1.0
+run:
+  command: node evals/markscheme-agent.ts
+  timeout_ms: 120000
+
+cases:
+  # Every task file in evals/tasks/dev validates against src/evals/task-schema.ts.
+  - id: tasks-dev
+    input: tasks dev
+    assert:
+      - type: regex
+        value: '/\nRESULT: PASS 5c38a142\n?$/'
+      - type: not-contains
+        value: "RESULT: FAIL"
+  # Every task file in evals/tasks/test validates.
+  - id: tasks-test
+    input: tasks test
+    assert:
+      - type: regex
+        value: '/\nRESULT: PASS 07aa50ba\n?$/'
+      - type: not-contains
+        value: "RESULT: FAIL"
+  # Every voice/*.md validates against the profile schema, and every persona has one.
+  - id: profiles
+    input: profiles
+    assert:
+      - type: regex
+        value: '/\nRESULT: PASS d52fd337\n?$/'
+      - type: not-contains
+        value: "RESULT: FAIL"
+  # fixtures/tells/human/*.txt: zero error-level findings each.
+  - id: tells-fixtures-human
+    input: tells-fixtures human
+    assert:
+      - type: regex
+        value: '/\nRESULT: PASS 9de9c2d6\n?$/'
+      - type: not-contains
+        value: "RESULT: FAIL"
+  # fixtures/tells/ai/*.txt: at least one warning or error finding each.
+  - id: tells-fixtures-ai
+    input: tells-fixtures ai
+    assert:
+      - type: regex
+        value: '/\nRESULT: PASS 61c9ab06\n?$/'
+      - type: not-contains
+        value: "RESULT: FAIL"
+  # Share of real human texts in evals/corpus/human/*.jsonl with a generic error finding.
+  # Threshold 0.05 is provisional: revisit it once the corpus is complete.
+  - id: corpus-false-positives
+    input: corpus-fp 0.05
+    assert:
+      - type: regex
+        value: '/\nRESULT: PASS 7dc7befe\n?$/'
+      - type: not-contains
+        value: "RESULT: FAIL"
+  # Every run file named in evals/claims.yml matches the current skill, profiles, fact sheets, judge samples and tasks.
+  - id: runs-fresh
+    input: runs-fresh
+    assert:
+      - type: regex
+        value: '/\nRESULT: PASS c9af137b\n?$/'
+      - type: not-contains
+        value: "RESULT: FAIL"
+  # Every claim in evals/claims.yml holds on a fresh run.
+  - id: claims-gate
+    input: claims-gate
+    assert:
+      - type: regex
+        value: '/\nRESULT: PASS 5dbca8d5\n?$/'
+      - type: not-contains
+        value: "RESULT: FAIL"

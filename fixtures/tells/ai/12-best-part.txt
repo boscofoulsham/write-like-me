@@ -1,0 +1,1 @@
+The new dashboard pulls every metric into one place. The best part? It updates in real time.

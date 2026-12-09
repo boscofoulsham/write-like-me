@@ -1,0 +1,13 @@
+id: dev-alex-intro
+split: dev
+persona: alex-example
+channel: email
+kind: cold-intro
+recipient: Ravi, a payments engineer
+request: Introduce me to Ravi and ask if he has 20 minutes to talk about the migration.
+facts:
+  - The migration moves 1,250 customers to the new billing system.
+checks:
+  - type: mentions
+    pattern: "20 min"
+    note: the ask

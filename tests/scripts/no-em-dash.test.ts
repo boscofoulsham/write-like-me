@@ -14,7 +14,7 @@ afterEach(() => repo.cleanup());
 
 describe("no-em-dash", () => {
   it("has an empty allowlist", () => {
-    expect(ALLOW).toEqual([]);
+    expect(ALLOW).toEqual(["evals/corpus/human/"]);
   });
 
   it("passes a clean repo", async () => {

@@ -1,0 +1,11 @@
+id: dev-alex-decline
+split: dev
+persona: alex-example
+channel: dm
+kind: decline
+recipient: Tom, a friend
+request: Tell Tom I cannot make the meetup and ask when the next one is.
+checks:
+  - type: asks-about
+    pattern: next
+    note: asks about the next one

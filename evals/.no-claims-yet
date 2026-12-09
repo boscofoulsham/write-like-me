@@ -1,0 +1,2 @@
+This file lets the markscheme cases runs-fresh and claims-gate pass while evals/claims.yml has no claims.
+Delete it when the first real claims are added: from then on an empty claims file fails CI.

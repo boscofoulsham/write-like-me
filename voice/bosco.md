@@ -104,7 +104,7 @@ samples:
   - channel: application-answer
     context: The background part of a job application
     text: |-
-      I graduated from Oxford with a Double First in E&M and came 1st in my year for Management. Between 16 and 18 I founded and ran Demuth & Co, making {number} in revenue at a {number} operating margin. More recently I built Motily, my fertility app, on my own with AI, and it's now {app_store_ranking}, with {number} downloads and {number} active users. I've also open sourced AI agent repos on GitHub, including the memory system and eval loop my agents run on ({link}). Right now I'm a Founder's Associate at {company}, running a new vertical end to end, and I landed a {number} launch sponsor LOI after just 2 weeks.
+      I graduated from Oxford with a Double First in E&M and came 1st in my year for Management. Between 16 and 18 I founded and ran Demuth & Co, making {number} in revenue at a {number} operating margin. More recently I built Motily, my fertility app, on my own with AI, and it's now {app_store_ranking}. I've also open sourced AI agent repos on GitHub ({link}). Right now I'm a Founder's Associate at {company}, running a new vertical end to end, and I landed a {number} launch sponsor LOI after just 2 weeks.
   - channel: application-answer
     context: The closing part of a job application
     text: |-
