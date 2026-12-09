@@ -1,0 +1,7 @@
+node_modules/
+coverage/
+.markscheme/
+.eval-work/
+dist/
+.denylist
+*.local.md
