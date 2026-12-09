@@ -1,0 +1,110 @@
+From 1789000000000000001@xxx Mon Dec 01 09:00:00 +0000 2026
+X-GM-THRID: 1789000000000000001
+X-Gmail-Labels: Sent
+From: Jamie Rowe <jamie.rowe@example.com>
+To: Tom Becker <tom@example.org>
+Subject: Plans
+Date: Mon, 01 Dec 2026 09:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="00000000000000000000000000aa"
+
+--00000000000000000000000000aa
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+Hi Tom,
+
+Thanks for the intro to Larkspur Capital, it=E2=80=99s really kind of you. The fee was =C2=A3250 which seems fair to me.
+
+Jamie
+
+--00000000000000000000000000aa
+Content-Type: text/html; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+<div>HTML version that should not be used because plain text exists.</div>
+--00000000000000000000000000aa--
+
+From 1789000000000000002@xxx Tue Dec 02 09:00:00 +0000 2026
+From: "Jamie Rowe" <JAMIE.ROWE@example.com>
+To: ellie@example.org
+Subject: Thursday
+Date: Tue, 02 Dec 2026 09:00:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+SGV5IEVsbGllLAoKSnVzdCBjaGVja2luZyB5b3UgZ290IHRoZSBpbnZpdGUgZm9yIFRodXJzZGF5
+PyBJdOKAmXMgYXQgdGhlIFF1aWxsb24gTGFicyBvZmZpY2UsIGFuZCBEYW5pZWwgT2thZm9yIGlz
+IGNvbWluZyB0b28uCgpDaGVlcnMsCkphbWllCg==
+
+From 1789000000000000003@xxx Wed Dec 03 09:00:00 +0000 2026
+From: Jamie Rowe <jamie.rowe@example.com>
+To: sofia@example.com
+Subject: Re: Lunch
+Date: Wed, 03 Dec 2026 09:00:00 +0000
+MIME-Version: 1.0
+Content-Type: text/html; charset="UTF-8"
+
+<html><head><style>p { color: red; }</style></head><body><p>Hi Sofia,</p><p>Lunch on Friday sounds perfect, I&rsquo;ll book somewhere near the station.</p><p>Jamie</p><div class="gmail_quote">On Tue, Sofia Lindqvist wrote: lunch on Friday?</div></body></html>
+
+From 1789000000000000004@xxx Thu Dec 04 09:00:00 +0000 2026
+From: Sofia Lindqvist <sofia@example.com>
+To: Jamie Rowe <jamie.rowe@example.com>
+Subject: Not from Jamie
+Date: Thu, 04 Dec 2026 09:00:00 +0000
+Content-Type: text/plain
+
+This message is from Sofia and must be skipped because Jamie did not write it.
+
+From 1789000000000000005@xxx Fri Dec 05 09:00:00 +0000 2026
+From: Jamie Rowe <jamie.rowe@example.com>
+To: daniel@example.com
+Subject: Cafe
+Date: Fri, 05 Dec 2026 09:00:00 +0000
+Content-Type: text/plain; charset=iso-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+Hi Daniel, shall we meet at the caf=E9 by the river on Saturday morning? I can bring the printed plan.
+
+>From the archive: this line was escaped by the mbox writer and belongs to Jamie.
+
+From what I remember, the river path floods, so wear boots!
+
+Jamie
+
+From 1789000000000000006@xxx Sat Dec 06 09:00:00 +0000 2026
+From: Jamie Rowe <jamie.rowe@example.com>
+To: priya.natarajan@example.com
+Subject: Docs
+Date: Sat, 06 Dec 2026 09:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed-1"
+
+--mixed-1
+Content-Type: multipart/alternative; boundary="alt-1"
+
+--alt-1
+Content-Type: text/plain; charset=utf-8
+
+Hi Priya, I've attached the one-pager we talked about. Let me know what you think when you get a minute.
+
+Jamie
+--alt-1--
+--mixed-1
+Content-Type: application/pdf; name="plan.pdf"
+Content-Disposition: attachment; filename="plan.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmFrZSBhdHRhY2htZW50LCBub3QgdGV4dA==
+--mixed-1--
+
+From 1789000000000000007@xxx Sun Dec 07 09:00:00 +0000 2026
+From: Jamie Rowe <jamie.rowe@example.com>
+To: tom@example.org
+Subject: Broken
+Date: Sun, 07 Dec 2026 09:00:00 +0000
+Content-Type: multipart/mixed
+
+This multipart message has no boundary parameter so no text can be found in it at all.

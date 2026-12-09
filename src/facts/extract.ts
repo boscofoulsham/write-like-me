@@ -1,0 +1,824 @@
+// Claim extraction: pulls every checkable claim out of a piece of text.
+//
+// The text is first prepared (curly quotes, non-breaking spaces and en dashes folded, zero-width characters
+// dropped; see normalise.ts). Extractors then run in a fixed priority order and each one marks the characters it
+// claims, so a later extractor never re-reads them: placeholders and idioms, greeting names, emails and links,
+// money, percentages, dates, numbers, proper nouns. Relationship phrases run last and may overlap the others
+// ("Max suggested I reach out" is both a name and a relationship claim).
+//
+// Every regex here is anchored on a fixed character class or word, uses bounded or unambiguous quantifiers and
+// only fixed-width look-behinds, so extraction is linear in the length of the text. Look-behinds that would need
+// to scan back an unbounded distance are done in code over a short slice instead.
+
+import type { Claim, ClaimKind } from "../types.ts";
+import {
+  ABBREVIATIONS,
+  MAGNITUDE_WORDS,
+  MULTIPLIER_VERBS,
+  NAME_CONNECTORS,
+  NUMBER_UNIT_SUFFIXES,
+  NUMBER_WORDS,
+  ORDINAL_WORDS,
+  PERSON_VERBS_AFTER_NAME,
+  STOPWORDS,
+  URL_TLDS,
+} from "./lexicon.ts";
+import {
+  WORD_RE,
+  currencyCode,
+  fullYear,
+  hasMagnitudeWord,
+  magnitude,
+  monthIndex,
+  normaliseEmail,
+  normaliseNameToken,
+  normaliseUrl,
+  numberKey,
+  originalSlice,
+  parseDigits,
+  parseNumberWords,
+  prepare,
+  relativeKey,
+  timeKey,
+  weekdayIndex,
+  type Prepared,
+} from "./normalise.ts";
+import { findRelationships, type RelType } from "./relationship.ts";
+
+// ---------------------------------------------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The normalised value of a claim, used both to compare claims with sources and to deduplicate them. */
+export type Norm =
+  | { t: "num"; value: number }
+  | { t: "rank"; value: number }
+  | { t: "mult"; value: number }
+  | { t: "vague"; word: string }
+  | { t: "money"; value: number; currency: string | null }
+  | { t: "pct"; value: number }
+  | { t: "date"; day?: number; month?: number; year?: number }
+  | { t: "weekday"; weekday: number }
+  | { t: "rel-date"; phrase: string; weekday?: number }
+  | { t: "time"; key: string }
+  | { t: "quarter"; q: string; year?: number }
+  | { t: "year-range"; from: number; to: number }
+  | { t: "url"; value: string }
+  | { t: "email"; value: string }
+  | { t: "name"; tokens: string[] }
+  | { t: "relationship"; type: RelType; phrase: string };
+
+/** A claim with its span in the prepared text and its normalised value. */
+export interface Detailed {
+  kind: ClaimKind;
+  start: number;
+  end: number;
+  norm: Norm;
+}
+
+/**
+ * draft: the text being checked; small number words ("five") and pronoun "one" are not claims.
+ * source: text that may back claims; every number is collected, and names and relationships are left to the
+ * checker's own indexes.
+ */
+export type Mode = "draft" | "source";
+
+export interface Extraction {
+  prepared: Prepared;
+  items: Detailed[];
+}
+
+export function normKey(n: Norm): string {
+  switch (n.t) {
+    case "num":
+    case "rank":
+    case "mult":
+    case "pct":
+      return `${n.t}:${numberKey(n.value)}`;
+    case "vague":
+      return `vague:${n.word}`;
+    case "money":
+      return `money:${numberKey(n.value)}:${n.currency ?? "?"}`;
+    case "date":
+      return `date:d${n.day ?? ""}m${n.month ?? ""}y${n.year ?? ""}`;
+    case "weekday":
+      return `weekday:${n.weekday}`;
+    case "rel-date":
+      return `rel:${n.phrase}`;
+    case "time":
+      return `time:${n.key}`;
+    case "quarter":
+      return `quarter:${n.q}:${n.year ?? ""}`;
+    case "year-range":
+      return `years:${n.from}-${n.to}`;
+    case "url":
+      return `url:${n.value}`;
+    case "email":
+      return `email:${n.value}`;
+    case "name":
+      return `name:${n.tokens.join(" ")}`;
+    case "relationship":
+      return `relationship:${n.type}:${n.phrase}`;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Regex building blocks
+// ---------------------------------------------------------------------------------------------------------------
+
+const NUM = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?`;
+
+// Number words, longest first so that "seventeen" is tried before "seven".
+const W = [...NUMBER_WORDS.keys(), ...MAGNITUDE_WORDS.keys()].sort((a, b) => b.length - a.length).join("|");
+const PHRASE = String.raw`(?:an?[ \t]+)?(?:${W})\b(?:(?:[ \t]+and[ \t]+|[ \t]*-[ \t]*|[ \t]+)(?:${W})\b){0,8}`;
+
+const MON = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember|t)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)`;
+const DAY = String.raw`(?:3[01]|[12]\d|0?[1-9])`;
+const ORD = String.raw`(?:st|nd|rd|th)?`;
+const YEAR = String.raw`(?:19|20)\d{2}`;
+
+// Nouns that make "first in ..." or "top of ..." a ranking.
+const CTX = String.raw`(?:years?|class|cohort|intake|categor(?:y|ies)|charts?|league|leaderboards?|rankings?|exams?|country|world|region|store|competition|race|division|school|university|college|department|batch|market|uk|us|europe|search|results|tables?)`;
+const FILL = String.raw`(?:[\p{L}\p{N}'-]+[ \t]+){0,3}?`;
+const DETS = String.raw`(?:(?:my|his|her|their|our|the|its|this|that|your)[ \t]+)?`;
+
+const RE = {
+  placeholder: /\{[^{}\n]{0,80}\}/g,
+  idiom: /(?<![\p{L}\p{N}])(?:24\/7|1:1|1-1|1-on-1|1-to-1|9-5|9-to-5|9 to 5|one-on-one|one-to-one)(?![\p{L}\p{N}])/giu,
+  greeting:
+    /^[ \t]*(?:[Hh]i|[Hh]ey|[Hh]ello|[Dd]ear|[Hh]iya|[Hh]eya|[Hh]owdy|[Mm]orning|[Gg]ood[ \t]+(?:[Mm]orning|[Aa]fternoon|[Ee]vening)|[Aa]fternoon|[Ee]vening)(?:[ \t]+|[ \t]*,[ \t]*)(?<name>\p{Lu}[\p{L}\p{M}'-]*(?:[ \t]+\p{Lu}[\p{L}\p{M}'-]*){0,2})/dgmu,
+  token: /\S+/g,
+  email: /^(?:mailto:)?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/,
+  urlScheme: /^https?:\/\/[^\s/]+\S*$/i,
+  urlBare: new RegExp(String.raw`^(?:www\.)?(?:[A-Za-z0-9-]+\.)+(?:${URL_TLDS})(?::\d{1,5})?(?:[/?#]\S*)?$`, "i"),
+
+  moneyPre: new RegExp(
+    String.raw`(?<![\p{L}\p{N}_])(?<pre>US\$|AU\$|A\$|CA\$|C\$|NZ\$|[\u00A3$\u20AC\u00A5]|(?:GBP|USD|EUR|AUD|CAD|JPY|NZD)[ \t]?)(?<num>${NUM})(?:(?<magS>k|mn|m|bn|b)(?![\p{L}\p{N}])|[ \t]?(?<magW>thousand|million|billion|trillion|grand)\b)?`,
+    "giu",
+  ),
+  moneySuf: new RegExp(
+    String.raw`(?<![\p{L}\p{N}_.,\u00A3$\u20AC\u00A5])(?<num>${NUM})(?:(?<magS>k|mn|m|bn|b)|[ \t]?(?<magW>thousand|million|billion|trillion))?[ \t]?(?<cur>USD|GBP|EUR|AUD|CAD|JPY|NZD|pounds?|quid|dollars?|euros?|grand|sterling)\b`,
+    "giu",
+  ),
+  moneyWords: new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(?<words>${PHRASE})[ \t]+(?<cur>pounds?|quid|dollars?|euros?|grand)\b`,
+    "giu",
+  ),
+  pctDigits: new RegExp(
+    String.raw`(?<![\p{L}\p{N}_.,])(?<num>${NUM})[ \t]?(?:%|(?:percent|per[ \t]?cent|pct)\b)`,
+    "giu",
+  ),
+  pctWords: new RegExp(String.raw`(?<![\p{L}\p{N}])(?<words>${PHRASE})[ \t]+(?:percent|per[ \t]?cent)\b`, "giu"),
+
+  dateIso: /(?<![\p{N}/.-])(?<y>(?:19|20)\d{2})-(?<m>1[0-2]|0?[1-9])-(?<d>3[01]|[12]\d|0?[1-9])(?![\p{N}])/gu,
+  dateNum: /(?<![\p{N}/.:-])(?<a>\d{1,2})(?<sep>[/.-])(?<b>\d{1,2})\k<sep>(?<y>\d{4}|\d{2})(?![\p{N}])/gu,
+  dateSlash: /(?<![\p{N}/.:-])(?<a>\d{1,2})\/(?<b>\d{1,2})(?![\p{N}/])/gu,
+  dateDayMon: new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(?<d>${DAY})${ORD}[ \t]+(?:of[ \t]+)?(?<mon>${MON})(?![\p{L}])\.?(?:,?[ \t]+(?<y>${YEAR})(?![\p{N}]))?`,
+    "gu",
+  ),
+  dateMonDay: new RegExp(
+    String.raw`(?<![\p{L}])(?<mon>${MON})\.?[ \t]+(?<d>${DAY})${ORD}(?![\p{L}\p{N}])(?:,?[ \t]+(?<y>${YEAR})(?![\p{N}]))?`,
+    "gu",
+  ),
+  dateMonYear: new RegExp(String.raw`(?<![\p{L}])(?<mon>${MON})\.?,?[ \t]+(?<y>${YEAR})(?![\p{N}])`, "gu"),
+  dateRel: new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(?:(?:next|last|this|coming|past|previous)[ \t]+(?:week(?:end)?|month|year|quarter|term|semester|summer|spring|autumn|fall|winter|morning|afternoon|evening|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:earlier|later)[ \t]+(?:today|this[ \t]+(?:week|month|year|morning|afternoon))|today|tonight|tomorrow|yesterday|the[ \t]+other[ \t]+day|over[ \t]+the[ \t]+weekend|(?:in|within)[ \t]+(?:a[ \t]+few|a[ \t]+couple[ \t]+of|an?|\d{1,3}|${W})[ \t]+(?:days?|weeks?|months?|years?|hours?)|(?:a[ \t]+few|a[ \t]+couple[ \t]+of|several|an?|\d{1,3}|${W})[ \t]+(?:days?|weeks?|months?|years?)[ \t]+ago|(?:end|start|beginning)[ \t]+of[ \t]+(?:the[ \t]+|this[ \t]+|next[ \t]+)?(?:day|week|month|year|quarter)|eod|eow|eom)(?![\p{L}])`,
+    "giu",
+  ),
+  timeColon: /(?<![\p{N}:.])(?<h>2[0-3]|[01]?\d):(?<mi>[0-5]\d)(?:[ \t]?(?<ap>[ap]\.m\.|[ap]m)(?![\p{L}]))?(?![\p{N}])/giu,
+  timeAmPm: /(?<![\p{N}:.])(?<h>1[0-2]|0?[1-9])(?:\.(?<mi>[0-5]\d))?[ \t]?(?<ap>[ap]\.m\.|[ap]m)(?![\p{L}])/giu,
+  timeWord: /\b(?:noon|midday|midnight)\b/gi,
+  quarter: /(?<![\p{L}\p{N}])(?<q>[QH][1-4])(?:[ \t]+(?<y>(?:19|20)\d{2}))?(?![\p{L}\p{N}])/gu,
+  yearRange: /(?<![\p{L}\p{N}_.,\u00A3$\u20AC\u00A5#/:])(?<y1>(?:19|20)\d{2})[ \t]?[-/][ \t]?(?<y2>(?:19|20)\d{2}|\d{2})(?![\p{N}])/gu,
+  weekday: /(?<![\p{L}])(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)s?(?![\p{L}])/gu,
+  month: /(?<![\p{L}])(?:January|February|March|April|June|July|August|September|October|November|December)(?![\p{L}])/gu,
+  monthMay:
+    /(?<![\p{L}])(?:[Ii]n|[Bb]y|[Ss]ince|[Uu]ntil|[Tt]ill|[Oo]f|[Ee]arly|[Ll]ate|[Mm]id|[Ff]rom|[Tt]hrough|[Dd]uring|[Tt]his|[Nn]ext|[Ll]ast|[Bb]efore|[Aa]fter|[Ee]nd|[Ss]tart)[ \t-](?<mon>May)(?![\p{L}])/dgu,
+  dayOnly: /(?<![\p{L}])(?:on|by|until|till|before|after|from)[ \t]+the[ \t]+(?<d>3[01]|[12]\d|0?[1-9])(?:st|nd|rd|th)(?![\p{L}\p{N}])/dgiu,
+  year: /(?<![\p{L}\p{N}_.,\u00A3$\u20AC\u00A5#/:'])(?<!\p{L}-)(?<y>(?:19|20)\d{2})s?(?![\p{L}\p{N}%]|[.,]\d)/gu,
+
+  rankFirst: new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(?:first|1st)[ \t]+(?:in|on|across|out[ \t]+of|among)[ \t]+${DETS}${FILL}${CTX}(?![\p{L}])`,
+    "giu",
+  ),
+  rankVerb:
+    /\b(?:came|come|comes|coming|finished|finishing|placed|placing|ranked|ranking|rated|landed)[ \t]+(?:in[ \t]+)?(?<o>first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th)(?![\p{L}\p{N}])/giu,
+  rankPlace: /(?<![\p{L}\p{N}])(?<o>first|1st|second|2nd|third|3rd)[ \t-]+(?:place|prize|position|spot)(?![\p{L}])/giu,
+  rankHash: /(?<![\p{L}\p{N}&])#[ \t]?(?<n>\d{1,4})(?![\p{N}])/gu,
+  rankNumber: /\b(?:[Nn]umber[ \t]?(?<n>\d{1,3}|one)|No\.[ \t]?(?<m>\d{1,3}))(?![\p{L}\p{N}])/gu,
+  rankTop: new RegExp(
+    String.raw`\btop[ \t]+of[ \t]+${DETS}${FILL}${CTX}(?![\p{L}])|\btop[ \t-](?:spot|place|position|ranked|rank)(?![\p{L}])`,
+    "giu",
+  ),
+
+  multDigit: /(?<![\p{L}\p{N}_.,])(?<n>\d+(?:\.\d+)?)[ \t]?[x\u00D7](?![\p{L}\p{N}])/giu,
+  multFold: new RegExp(String.raw`(?<![\p{L}\p{N}_.,])(?<n>\d+(?:\.\d+)?|${W})[ \t-]?fold(?![\p{L}])`, "giu"),
+  multVerb: /\b(?:doubled|doubling|tripled|tripling|trebled|quadrupled|quadrupling)\b/gi,
+  multTimes: new RegExp(String.raw`(?<![\p{L}\p{N}_.,])(?<n>\d+(?:\.\d+)?|${W})[ \t]+times(?![\p{L}])`, "giu"),
+  vague: /\b(?:dozens|hundreds|thousands|millions|billions)\b/gi,
+  numWords: new RegExp(String.raw`(?<![\p{L}\p{N}])${PHRASE}`, "giu"),
+  numDigits: new RegExp(
+    String.raw`(?<![\p{L}\p{N}_.,#\u00A3$\u20AC\u00A5/:@'])(?<!\p{L}-)(?<num>${NUM})(?<suf>\p{L}{1,6})?(?<plus>\+)?(?![\p{L}\p{N}])`,
+    "gu",
+  ),
+};
+
+// Words before "first in ..." that make it a degree class ("a first in Economics"), not a rank.
+const NOT_RANK_BEFORE = /\b(?:a|double|upper|lower|starred|congratulatory)[ \t]{1,3}$/i;
+// Words before "number N" that make it an identifier, not a rank.
+const NOT_RANK_NUMBER_BEFORE = /\b(?:phone|mobile|contact|account|reference|ref|order|tracking|case|ticket|room|flat|house|bus|route|serial|version|page)[ \t]{1,3}$/i;
+// Words after "number one" that make it an idiom.
+const NOT_RANK_NUMBER_AFTER = /^[ \t]{1,3}(?:priority|fan|fans|thing|reason|rule|question|goal|concern|choice|pick|tip|mistake|request)\b/i;
+// Sentence-start words that are almost always ordinary words even when another capitalised word follows.
+const COMMON_STARTER = /^(?:\p{L}+ly|\p{L}+ing|\p{L}+ed)$/u;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Extraction state
+// ---------------------------------------------------------------------------------------------------------------
+
+interface State {
+  text: string;
+  occupied: Uint8Array;
+  items: Detailed[];
+  mode: Mode;
+}
+
+function isFree(st: State, start: number, end: number): boolean {
+  for (let i = start; i < end; i++) if (st.occupied[i]) return false;
+  return true;
+}
+
+function occupy(st: State, start: number, end: number): void {
+  st.occupied.fill(1, start, end);
+}
+
+/** Adds a claim when its span is free, and marks the span taken. */
+function add(st: State, kind: ClaimKind, start: number, end: number, norm: Norm): boolean {
+  if (end <= start || !isFree(st, start, end)) return false;
+  occupy(st, start, end);
+  st.items.push({ kind, start, end, norm });
+  return true;
+}
+
+function each(re: RegExp, text: string, fn: (m: RegExpExecArray) => void): void {
+  re.lastIndex = 0;
+  for (const m of text.matchAll(re)) fn(m as RegExpExecArray);
+}
+
+function before(text: string, index: number, n = 24): string {
+  return text.slice(Math.max(0, index - n), index);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Extractors
+// ---------------------------------------------------------------------------------------------------------------
+
+function maskPlaceholders(st: State): void {
+  each(RE.placeholder, st.text, (m) => occupy(st, m.index, m.index + m[0].length));
+  each(RE.idiom, st.text, (m) => occupy(st, m.index, m.index + m[0].length));
+}
+
+const LEADING_STRIP = /^[([{<"'*]+/;
+const TRAILING_STRIP = /[.,;:!?)\]}>"'*]+$/;
+
+function extractLinks(st: State): void {
+  each(RE.token, st.text, (m) => {
+    const raw = m[0];
+    if (raw.length > 512 || !/[.@]/.test(raw)) return;
+    const lead = LEADING_STRIP.exec(raw)?.[0].length ?? 0;
+    let body = raw.slice(lead);
+    body = body.replace(TRAILING_STRIP, "");
+    if (body.length === 0) return;
+    const start = m.index + lead;
+    const end = start + body.length;
+    if (body.includes("@")) {
+      if (RE.email.test(body)) add(st, "email", start, end, { t: "email", value: normaliseEmail(body) });
+      return;
+    }
+    if (RE.urlScheme.test(body) || RE.urlBare.test(body)) {
+      add(st, "url", start, end, { t: "url", value: normaliseUrl(body) });
+    }
+  });
+}
+
+function extractMoney(st: State): void {
+  each(RE.moneyPre, st.text, (m) => {
+    const g = m.groups ?? {};
+    const pre = (g.pre ?? "").trim();
+    const value = parseDigits(g.num ?? "") * magnitude(g.magS ?? g.magW);
+    add(st, "money", m.index, m.index + m[0].length, { t: "money", value, currency: currencyCode(pre) });
+  });
+  each(RE.moneySuf, st.text, (m) => {
+    const g = m.groups ?? {};
+    const cur = (g.cur ?? "").toLowerCase();
+    let value = parseDigits(g.num ?? "") * magnitude(g.magS ?? g.magW);
+    if (cur === "grand") value *= 1000;
+    add(st, "money", m.index, m.index + m[0].length, { t: "money", value, currency: currencyCode(cur) });
+  });
+  each(RE.moneyWords, st.text, (m) => {
+    const g = m.groups ?? {};
+    const cur = (g.cur ?? "").toLowerCase();
+    let value = parseNumberWords(g.words ?? "");
+    if (value === null) return;
+    if (cur === "grand") value *= 1000;
+    add(st, "money", m.index, m.index + m[0].length, { t: "money", value, currency: currencyCode(cur) });
+  });
+}
+
+function extractPercent(st: State): void {
+  each(RE.pctDigits, st.text, (m) => {
+    const value = parseDigits(m.groups?.num ?? "");
+    add(st, "percent", m.index, m.index + m[0].length, { t: "pct", value });
+  });
+  each(RE.pctWords, st.text, (m) => {
+    const value = parseNumberWords(m.groups?.words ?? "");
+    if (value === null) return;
+    add(st, "percent", m.index, m.index + m[0].length, { t: "pct", value });
+  });
+}
+
+function validDayMonth(day: number, month: number): boolean {
+  return day >= 1 && day <= 31 && month >= 1 && month <= 12;
+}
+
+function extractDates(st: State): void {
+  const { text } = st;
+  const span = (m: RegExpExecArray): [number, number] => [m.index, m.index + m[0].length];
+
+  each(RE.dateIso, text, (m) => {
+    const g = m.groups ?? {};
+    add(st, "date", ...span(m), { t: "date", year: Number(g.y), month: Number(g.m), day: Number(g.d) });
+  });
+  each(RE.dateNum, text, (m) => {
+    const g = m.groups ?? {};
+    let day = Number(g.a);
+    let month = Number(g.b);
+    // British order by default; switch when only the US reading is a valid date.
+    if (!validDayMonth(day, month) && validDayMonth(month, day)) [day, month] = [month, day];
+    if (!validDayMonth(day, month)) return;
+    add(st, "date", ...span(m), { t: "date", day, month, year: fullYear(Number(g.y)) });
+  });
+  each(RE.dateDayMon, text, (m) => {
+    const g = m.groups ?? {};
+    const norm: Norm = { t: "date", day: Number(g.d), month: monthIndex(g.mon ?? "") };
+    if (g.y) norm.year = Number(g.y);
+    add(st, "date", ...span(m), norm);
+  });
+  each(RE.dateMonDay, text, (m) => {
+    const g = m.groups ?? {};
+    const norm: Norm = { t: "date", day: Number(g.d), month: monthIndex(g.mon ?? "") };
+    if (g.y) norm.year = Number(g.y);
+    add(st, "date", ...span(m), norm);
+  });
+  each(RE.dateMonYear, text, (m) => {
+    const g = m.groups ?? {};
+    add(st, "date", ...span(m), { t: "date", month: monthIndex(g.mon ?? ""), year: Number(g.y) });
+  });
+  each(RE.dateSlash, text, (m) => {
+    const g = m.groups ?? {};
+    let day = Number(g.a);
+    let month = Number(g.b);
+    if (!validDayMonth(day, month) && validDayMonth(month, day)) [day, month] = [month, day];
+    if (!validDayMonth(day, month)) return;
+    add(st, "date", ...span(m), { t: "date", day, month });
+  });
+  each(RE.dateRel, text, (m) => {
+    const phrase = relativeKey(m[0]);
+    const norm: Norm = { t: "rel-date", phrase };
+    const wd = weekdayIndex(phrase.split(" ").at(-1) ?? "");
+    if (wd >= 0) norm.weekday = wd;
+    add(st, "date", ...span(m), norm);
+  });
+  each(RE.timeColon, text, (m) => {
+    const g = m.groups ?? {};
+    add(st, "date", ...span(m), { t: "time", key: timeKey(Number(g.h), Number(g.mi)) });
+  });
+  each(RE.timeAmPm, text, (m) => {
+    const g = m.groups ?? {};
+    add(st, "date", ...span(m), { t: "time", key: timeKey(Number(g.h), Number(g.mi ?? 0)) });
+  });
+  each(RE.timeWord, text, (m) => {
+    const w = m[0].toLowerCase();
+    add(st, "date", ...span(m), { t: "time", key: w === "midnight" ? timeKey(0, 0) : timeKey(12, 0) });
+  });
+  each(RE.quarter, text, (m) => {
+    const g = m.groups ?? {};
+    const norm: Norm = { t: "quarter", q: (g.q ?? "").toUpperCase() };
+    if (g.y) norm.year = Number(g.y);
+    add(st, "date", ...span(m), norm);
+  });
+  each(RE.yearRange, text, (m) => {
+    const g = m.groups ?? {};
+    const from = Number(g.y1);
+    const y2 = g.y2 ?? "";
+    const to = y2.length === 2 ? Math.floor(from / 100) * 100 + Number(y2) : Number(y2);
+    if (!(to > from && to - from <= 10)) return;
+    add(st, "date", ...span(m), { t: "year-range", from, to });
+  });
+  each(RE.weekday, text, (m) => {
+    add(st, "date", ...span(m), { t: "weekday", weekday: weekdayIndex(m[0]) });
+  });
+  each(RE.month, text, (m) => {
+    add(st, "date", ...span(m), { t: "date", month: monthIndex(m[0]) });
+  });
+  each(RE.monthMay, text, (m) => {
+    const at = m.indices?.groups?.mon;
+    if (!at) return;
+    add(st, "date", at[0], at[1], { t: "date", month: 5 });
+  });
+  each(RE.dayOnly, text, (m) => {
+    const at = m.indices?.groups?.d;
+    if (!at) return;
+    // Cover the ordinal suffix too ("14th").
+    add(st, "date", at[0], m.index + m[0].length, { t: "date", day: Number(m.groups?.d) });
+  });
+  each(RE.year, text, (m) => {
+    const y = Number(m.groups?.y);
+    add(st, "date", ...span(m), { t: "date", year: y });
+  });
+}
+
+function extractNumbers(st: State): void {
+  const { text, mode } = st;
+
+  // Ranks.
+  each(RE.rankFirst, text, (m) => {
+    if (NOT_RANK_BEFORE.test(before(text, m.index))) return;
+    add(st, "number", m.index, m.index + m[0].length, { t: "rank", value: 1 });
+  });
+  each(RE.rankTop, text, (m) => {
+    add(st, "number", m.index, m.index + m[0].length, { t: "rank", value: 1 });
+  });
+  each(RE.rankVerb, text, (m) => {
+    const value = ORDINAL_WORDS.get((m.groups?.o ?? "").toLowerCase());
+    if (value === undefined) return;
+    add(st, "number", m.index, m.index + m[0].length, { t: "rank", value });
+  });
+  each(RE.rankPlace, text, (m) => {
+    if (/\bthe[ \t]{1,3}$/i.test(before(text, m.index))) return;
+    const value = ORDINAL_WORDS.get((m.groups?.o ?? "").toLowerCase());
+    if (value === undefined) return;
+    add(st, "number", m.index, m.index + m[0].length, { t: "rank", value });
+  });
+  each(RE.rankHash, text, (m) => {
+    add(st, "number", m.index, m.index + m[0].length, { t: "rank", value: Number(m.groups?.n) });
+  });
+  each(RE.rankNumber, text, (m) => {
+    const end = m.index + m[0].length;
+    if (NOT_RANK_NUMBER_BEFORE.test(before(text, m.index))) return;
+    if (NOT_RANK_NUMBER_AFTER.test(text.slice(end, end + 24))) return;
+    const n = m.groups?.n ?? m.groups?.m ?? "";
+    const value = n.toLowerCase() === "one" ? 1 : Number(n);
+    add(st, "number", m.index, end, { t: "rank", value });
+  });
+
+  // Multipliers.
+  const multValue = (n: string): number | null => (/^\d/.test(n) ? parseDigits(n) : parseNumberWords(n));
+  each(RE.multDigit, text, (m) => {
+    add(st, "number", m.index, m.index + m[0].length, { t: "mult", value: parseDigits(m.groups?.n ?? "") });
+  });
+  each(RE.multFold, text, (m) => {
+    const value = multValue(m.groups?.n ?? "");
+    if (value === null) return;
+    add(st, "number", m.index, m.index + m[0].length, { t: "mult", value });
+  });
+  each(RE.multVerb, text, (m) => {
+    const value = MULTIPLIER_VERBS.get(m[0].toLowerCase());
+    if (value === undefined) return;
+    add(st, "number", m.index, m.index + m[0].length, { t: "mult", value });
+  });
+  if (mode === "source") {
+    each(RE.multTimes, text, (m) => {
+      const value = multValue(m.groups?.n ?? "");
+      if (value === null) return;
+      // Recorded without taking the span, so "5 times" still yields the plain number 5 as well.
+      st.items.push({ kind: "number", start: m.index, end: m.index + m[0].length, norm: { t: "mult", value } });
+    });
+  }
+
+  // Vague quantities ("hundreds of founders").
+  each(RE.vague, text, (m) => {
+    add(st, "number", m.index, m.index + m[0].length, { t: "vague", word: m[0].toLowerCase() });
+  });
+
+  // Number words. In a draft, one to ten written as words are not claims (and "one" is often a pronoun).
+  each(RE.numWords, text, (m) => {
+    let start = m.index;
+    const raw = m[0];
+    const value = parseNumberWords(raw);
+    if (value === null) return;
+    if (mode === "draft" && value <= 10 && !hasMagnitudeWord(raw)) return;
+    // "a seventeen-year-old": the article belongs to the claim only before a magnitude ("a hundred").
+    const art = /^an?[ \t]+/i.exec(raw);
+    if (art && !MAGNITUDE_WORDS.has(raw.slice(art[0].length).split(/[\s-]/)[0]?.toLowerCase() ?? "")) {
+      start += art[0].length;
+    }
+    add(st, "number", start, m.index + raw.length, { t: "num", value });
+  });
+
+  // Digits.
+  each(RE.numDigits, text, (m) => {
+    const g = m.groups ?? {};
+    const end = m.index + m[0].length;
+    const rawSuf = g.suf ?? "";
+    const suf = rawSuf.toLowerCase();
+    // An identifier such as 2FA, 4G or 3D, not a quantity. Single capital letters other than K, M, B and X are
+    // identifiers too ("4G" is a network, not four grams).
+    if (suf && !NUMBER_UNIT_SUFFIXES.has(suf)) return;
+    if (/^[A-Z]$/.test(rawSuf) && !"KMBX".includes(rawSuf)) return;
+    if (mode === "draft" && isListMarker(text, m.index, end)) return;
+    if (suf === "x") {
+      add(st, "number", m.index, end, { t: "mult", value: parseDigits(g.num ?? "") });
+      return;
+    }
+    const mag = suf === "k" || suf === "m" || suf === "mn" || suf === "bn" || suf === "b" ? magnitude(suf) : 1;
+    add(st, "number", m.index, end, { t: "num", value: parseDigits(g.num ?? "") * mag });
+  });
+}
+
+/** "1." or "2)" at the start of a line, as in a numbered list. */
+function isListMarker(text: string, start: number, end: number): boolean {
+  const next = text[end];
+  if (next !== "." && next !== ")") return false;
+  const after = text[end + 1];
+  if (after !== undefined && after !== " " && after !== "\t") return false;
+  for (let i = start - 1; i >= 0; i--) {
+    const c = text[i];
+    if (c === "\n") return true;
+    if (c !== " " && c !== "\t") return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Proper nouns
+// ---------------------------------------------------------------------------------------------------------------
+
+interface Tok {
+  s: number;
+  e: number;
+  text: string;
+  norm: string;
+  blocked: boolean;
+}
+
+const SKIP_BACK = new Set([" ", "\t", '"', "'", "(", ")", "[", "{", "*", "\u2022", ">", "-", "\u2014", "_", "#"]);
+const TERMINATORS = new Set([".", "!", "?", ":", "\u2026"]);
+
+/** True when the word at `start` begins a sentence, a line or a list item. */
+function isSentenceStart(text: string, start: number): boolean {
+  let j = start - 1;
+  while (j >= 0) {
+    const c = text[j] as string;
+    if (c === "\n") return true;
+    if (SKIP_BACK.has(c) || (c >= "0" && c <= "9")) {
+      j--;
+      continue;
+    }
+    break;
+  }
+  if (j < 0) return true;
+  const c = text[j] as string;
+  if (!TERMINATORS.has(c)) return false;
+  if (c === ".") {
+    // "e.g. Google" or "Dr. Smith": the full stop belongs to an abbreviation.
+    let k = j;
+    while (k > 0 && /[\p{L}.]/u.test(text[k - 1] as string) && j - k < 12) k--;
+    const word = text.slice(k, j).toLowerCase();
+    if (ABBREVIATIONS.has(word)) return false;
+  }
+  return true;
+}
+
+function isStop(tok: Tok): boolean {
+  return STOPWORDS.has(tok.text.toLowerCase()) || STOPWORDS.has(tok.norm);
+}
+
+function isCapitalised(word: string): boolean {
+  return /^\p{Lu}/u.test(word) || /^\p{Ll}{1,3}\p{Lu}/u.test(word);
+}
+
+function isNameish(tok: Tok): boolean {
+  return !tok.blocked && isCapitalised(tok.text) && !isStop(tok);
+}
+
+function isConnector(tok: Tok): boolean {
+  return !tok.blocked && NAME_CONNECTORS.has(tok.text);
+}
+
+function isJoinGap(gap: string, prev: Tok): boolean {
+  if (gap === " " || gap === "-" || gap === " & " || gap === "&") return true;
+  // Middle initials: "John F. Kennedy".
+  return gap === ". " && prev.text.length === 1;
+}
+
+interface LineInfo {
+  start: number;
+  end: number;
+  subject: boolean;
+  single: boolean;
+}
+
+function lineInfos(text: string): LineInfo[] {
+  const out: LineInfo[] = [];
+  let start = 0;
+  while (start <= text.length) {
+    let end = text.indexOf("\n", start);
+    if (end < 0) end = text.length;
+    const line = text.slice(start, end);
+    out.push({
+      start,
+      end,
+      subject: /^\s*(?:subject|re|fwd?)\s*:/i.test(line),
+      // A line holding one capitalised word, such as a sign-off name ("Bosco", "Bosco x").
+      single: line.length < 64 && /^[\s\-*\u2014\u2022]*\p{Lu}[\p{L}\p{M}']*[\s.,!]*(?:[ \t]x{1,3}[\s.!]*)?$/u.test(line),
+    });
+    start = end + 1;
+  }
+  return out;
+}
+
+function lineAt(lines: LineInfo[], index: number): LineInfo | undefined {
+  let lo = 0;
+  let hi = lines.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if ((lines[mid] as LineInfo).start <= index) lo = mid;
+    else hi = mid - 1;
+  }
+  return lines[lo];
+}
+
+function addName(st: State, toks: Tok[]): void {
+  // Trim connectors at either end ("of Oxford" is just "Oxford").
+  let a = 0;
+  let b = toks.length - 1;
+  while (a <= b && NAME_CONNECTORS.has((toks[a] as Tok).text)) a++;
+  while (b >= a && NAME_CONNECTORS.has((toks[b] as Tok).text)) b--;
+  if (a > b) return;
+  const kept = toks.slice(a, b + 1);
+  const first = kept[0] as Tok;
+  const last = kept[kept.length - 1] as Tok;
+  st.items.push({
+    kind: "proper-noun",
+    start: first.s,
+    end: last.e,
+    norm: { t: "name", tokens: kept.map((t) => t.norm) },
+  });
+  occupy(st, first.s, last.e);
+}
+
+function extractGreetingNames(st: State): void {
+  each(RE.greeting, st.text, (m) => {
+    const at = m.indices?.groups?.name;
+    if (!at) return;
+    const toks: Tok[] = [];
+    for (const w of st.text.slice(at[0], at[1]).matchAll(WORD_RE)) {
+      const s = at[0] + w.index;
+      toks.push({ s, e: s + w[0].length, text: w[0], norm: normaliseNameToken(w[0]), blocked: false });
+    }
+    const names = toks.filter((t) => !isStop(t));
+    if (names.length === 0 || !isFree(st, at[0], at[1])) return;
+    addName(st, names);
+    occupy(st, at[0], at[1]);
+  });
+}
+
+function extractProperNouns(st: State): void {
+  const { text } = st;
+  const lines = lineInfos(text);
+  const toks: Tok[] = [];
+  for (const w of text.matchAll(WORD_RE)) {
+    const s = w.index;
+    const e = s + w[0].length;
+    toks.push({ s, e, text: w[0], norm: normaliseNameToken(w[0]), blocked: !isFree(st, s, e) });
+  }
+
+  let i = 0;
+  while (i < toks.length) {
+    const tok = toks[i] as Tok;
+    if (!isNameish(tok)) {
+      i++;
+      continue;
+    }
+    const group: Tok[] = [tok];
+    let j = i;
+    while (group.length < 8) {
+      const prev = toks[j] as Tok;
+      const next = toks[j + 1];
+      if (!next) break;
+      const gap = text.slice(prev.e, next.s);
+      const initialLetter = /^\p{Lu}$/u.test(next.text) && next.text !== "I" && !next.blocked;
+      if ((isNameish(next) || initialLetter) && isJoinGap(gap, prev)) {
+        group.push(next);
+        j++;
+        continue;
+      }
+      // Up to two lowercase connectors between capitalised words: "University of Oxford", "Bank of the West".
+      if (gap === " " && isConnector(next)) {
+        let k = j + 1;
+        const conn: Tok[] = [];
+        while (conn.length < 2 && toks[k] && isConnector(toks[k] as Tok) && text.slice((toks[k - 1] as Tok).e, (toks[k] as Tok).s) === " ") {
+          conn.push(toks[k] as Tok);
+          k++;
+        }
+        const after = toks[k];
+        if (after && isNameish(after) && text.slice((toks[k - 1] as Tok).e, after.s) === " ") {
+          group.push(...conn, after);
+          j = k;
+          continue;
+        }
+      }
+      break;
+    }
+    i = j + 1;
+
+    const line = lineAt(lines, tok.s);
+    if (line?.subject) continue;
+
+    let members = group;
+    let atStart = isSentenceStart(text, tok.s);
+    // "Sadly Max couldn't make it": drop an ordinary sentence-start word in front of a name.
+    if (atStart && members.length > 1 && COMMON_STARTER.test(tok.text)) {
+      members = members.slice(1);
+      atStart = false;
+    }
+    const words = members.filter((t) => !NAME_CONNECTORS.has(t.text));
+    if (words.length === 0) continue;
+    if (words.length === 1 && atStart) {
+      const only = words[0] as Tok;
+      const signOff = line?.single === true;
+      const personVerb = PERSON_VERBS_AFTER_NAME.test(text.slice(only.e, only.e + 40));
+      if (!signOff && !personVerb) continue;
+    }
+    addName(st, members);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Entry points
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Every claim in the text, with spans in the prepared text, in priority order (not deduplicated). */
+export function extractDetailed(raw: string, mode: Mode): Extraction {
+  const prepared = prepare(raw);
+  const st: State = { text: prepared.text, occupied: new Uint8Array(prepared.text.length), items: [], mode };
+  maskPlaceholders(st);
+  if (mode === "draft") extractGreetingNames(st);
+  extractLinks(st);
+  extractMoney(st);
+  extractPercent(st);
+  extractDates(st);
+  extractNumbers(st);
+  if (mode === "draft") {
+    extractProperNouns(st);
+    for (const r of findRelationships(st.text)) {
+      const phrase = st.text.slice(r.start, r.end).toLowerCase().replace(/\s+/g, " ");
+      st.items.push({ kind: "relationship", start: r.start, end: r.end, norm: { t: "relationship", type: r.type, phrase } });
+    }
+  }
+  return { prepared, items: st.items };
+}
+
+export interface ExtractedClaim {
+  claim: Claim;
+  norm: Norm;
+}
+
+/** Claims in order of appearance, with repeats (same kind and normalised value) dropped after the first. */
+export function claimsWithNorms(ex: Extraction): ExtractedClaim[] {
+  const lineStarts: number[] = [0];
+  const orig = ex.prepared.original;
+  for (let i = 0; i < orig.length; i++) if (orig.charCodeAt(i) === 10) lineStarts.push(i + 1);
+  const lineOf = (index: number): number => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((lineStarts[mid] as number) <= index) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
+
+  const sorted = [...ex.items].sort((a, b) => a.start - b.start || b.end - a.end);
+  const seen = new Set<string>();
+  const out: ExtractedClaim[] = [];
+  for (const d of sorted) {
+    const key = `${d.kind}|${normKey(d.norm)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const index = ex.prepared.map[d.start] ?? 0;
+    out.push({
+      claim: { kind: d.kind, text: originalSlice(ex.prepared, d.start, d.end), index, line: lineOf(index) },
+      norm: d.norm,
+    });
+  }
+  return out;
+}
+
+/** Every checkable claim in a draft, in order of appearance, repeats dropped. */
+export function extractClaims(draft: string): Claim[] {
+  return claimsWithNorms(extractDetailed(draft, "draft")).map((c) => c.claim);
+}

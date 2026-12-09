@@ -1,0 +1,261 @@
+// Canonical forms so that equivalent claims compare equal: "£170k" and "£170,000", "60%" and "sixty per cent",
+// "#1" and "number one", "Motily's" and "Motily", "https://www.motily.app/" and "motily.app".
+//
+// Nothing in here evaluates its input. Every function is a plain string or number transform.
+
+import { MAGNITUDE_WORDS, NUMBER_WORDS, WEEKDAYS } from "./lexicon.ts";
+
+// ---------------------------------------------------------------------------------------------------------------
+// Text preparation
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * A copy of the text with typographic variants folded to ASCII (curly quotes, non-breaking and thin spaces, en
+ * dashes, minus signs) and zero-width characters removed. `map[i]` is the offset in the original text of prepared
+ * character i, and `map[text.length]` is the original length, so spans found in the prepared text can be reported
+ * against the original.
+ */
+export interface Prepared {
+  original: string;
+  text: string;
+  map: Int32Array;
+}
+
+const FOLD: ReadonlyMap<string, string> = new Map([
+  ["\u2018", "'"], ["\u2019", "'"], ["\u201B", "'"], ["\u2032", "'"], ["\u02BC", "'"],
+  ["\u201C", '"'], ["\u201D", '"'], ["\u201E", '"'], ["\u2033", '"'], ["\u00AB", '"'], ["\u00BB", '"'],
+  ["\u00A0", " "], ["\u2002", " "], ["\u2003", " "], ["\u2004", " "], ["\u2005", " "], ["\u2006", " "],
+  ["\u2007", " "], ["\u2008", " "], ["\u2009", " "], ["\u200A", " "], ["\u202F", " "], ["\u205F", " "],
+  ["\u3000", " "], ["\u2010", "-"], ["\u2011", "-"], ["\u2012", "-"], ["\u2013", "-"], ["\u2212", "-"],
+  ["\uFF04", "$"], ["\uFFE1", "\u00A3"], ["\u2028", "\n"], ["\u2029", "\n"], ["\r", "\n"],
+]);
+
+const DROP: ReadonlySet<string> = new Set(["\u200B", "\u200C", "\u200D", "\u2060", "\uFEFF", "\u00AD"]);
+
+export function prepare(original: string): Prepared {
+  const out: string[] = [];
+  const map: number[] = [];
+  for (let i = 0; i < original.length; i++) {
+    const ch = original[i] as string;
+    if (DROP.has(ch)) continue;
+    // "\r\n" becomes a single "\n" mapped to the "\r".
+    if (ch === "\r" && original[i + 1] === "\n") {
+      out.push("\n");
+      map.push(i);
+      i++;
+      continue;
+    }
+    out.push(FOLD.get(ch) ?? ch);
+    map.push(i);
+  }
+  map.push(original.length);
+  return { original, text: out.join(""), map: Int32Array.from(map) };
+}
+
+/** The original substring for a span [start, end) of the prepared text. */
+export function originalSlice(p: Prepared, start: number, end: number): string {
+  const s = p.map[start] ?? p.original.length;
+  const e = end > start ? (p.map[end - 1] ?? p.original.length - 1) + 1 : s;
+  // A surrogate pair is copied as two prepared characters, so e already covers both halves.
+  return p.original.slice(s, e);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Numbers
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A stable string key for a numeric value, so 1500, 1500.0 and 1.5e3 all give "1500". */
+export function numberKey(value: number): string {
+  if (!Number.isFinite(value)) return "nan";
+  return String(Number(value.toFixed(6)));
+}
+
+/** "1,500" or "2.5" to a number. */
+export function parseDigits(text: string): number {
+  return Number(text.replace(/,/g, ""));
+}
+
+const MAGNITUDE_SUFFIX: ReadonlyMap<string, number> = new Map([
+  ["k", 1e3], ["thousand", 1e3], ["grand", 1e3], ["m", 1e6], ["mn", 1e6], ["million", 1e6], ["b", 1e9],
+  ["bn", 1e9], ["billion", 1e9], ["trillion", 1e12],
+]);
+
+/** Multiplier for a magnitude suffix such as "k", "m", "bn" or "million". 1 when there is no suffix. */
+export function magnitude(suffix: string | undefined): number {
+  if (!suffix) return 1;
+  return MAGNITUDE_SUFFIX.get(suffix.toLowerCase()) ?? 1;
+}
+
+/**
+ * Parses an English number-word phrase such as "three hundred and fifty", "twenty-five", "a million" or "two
+ * thousand". Returns null when the phrase holds no number word.
+ */
+export function parseNumberWords(phrase: string): number | null {
+  const words = phrase.toLowerCase().split(/[\s-]+/).filter((w) => w.length > 0 && w !== "and");
+  let total = 0;
+  let current = 0;
+  let seen = false;
+  for (const w of words) {
+    if (w === "a" || w === "an") {
+      current = current === 0 ? 1 : current;
+      continue;
+    }
+    const small = NUMBER_WORDS.get(w);
+    if (small !== undefined) {
+      current += small;
+      seen = true;
+      continue;
+    }
+    const mag = MAGNITUDE_WORDS.get(w);
+    if (mag === undefined) continue;
+    seen = true;
+    if (mag === 100) {
+      current = (current === 0 ? 1 : current) * 100;
+    } else {
+      total += (current === 0 ? 1 : current) * mag;
+      current = 0;
+    }
+  }
+  return seen ? total + current : null;
+}
+
+/** True when the phrase contains a magnitude word (hundred, thousand, million ...). */
+export function hasMagnitudeWord(phrase: string): boolean {
+  return phrase
+    .toLowerCase()
+    .split(/[\s-]+/)
+    .some((w) => MAGNITUDE_WORDS.has(w));
+}
+
+/** Range of values a vague quantity covers: "hundreds" is [100, 1000). */
+export function vagueRange(word: string): [number, number] | null {
+  switch (word.toLowerCase()) {
+    case "dozens":
+      return [24, 100];
+    case "hundreds":
+      return [100, 1e3];
+    case "thousands":
+      return [1e3, 1e6];
+    case "millions":
+      return [1e6, 1e9];
+    case "billions":
+      return [1e9, 1e12];
+    default:
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Money
+// ---------------------------------------------------------------------------------------------------------------
+
+const CURRENCIES: ReadonlyMap<string, string> = new Map([
+  ["\u00A3", "GBP"], ["gbp", "GBP"], ["pound", "GBP"], ["pounds", "GBP"], ["quid", "GBP"], ["sterling", "GBP"],
+  ["$", "USD"], ["us$", "USD"], ["usd", "USD"], ["dollar", "USD"], ["dollars", "USD"],
+  ["\u20AC", "EUR"], ["eur", "EUR"], ["euro", "EUR"], ["euros", "EUR"],
+  ["\u00A5", "JPY"], ["jpy", "JPY"], ["yen", "JPY"],
+  ["a$", "AUD"], ["au$", "AUD"], ["aud", "AUD"], ["c$", "CAD"], ["ca$", "CAD"], ["cad", "CAD"],
+  ["nz$", "NZD"], ["nzd", "NZD"],
+]);
+
+/** ISO code for a currency symbol, code or word, or null when unknown (as for "grand"). */
+export function currencyCode(token: string | undefined): string | null {
+  if (!token) return null;
+  return CURRENCIES.get(token.trim().toLowerCase()) ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Dates
+// ---------------------------------------------------------------------------------------------------------------
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** 1..12 for a month name or abbreviation, or 0 when it is not a month. */
+export function monthIndex(name: string): number {
+  return MONTHS.indexOf(name.toLowerCase().replace(/\.$/, "").slice(0, 3)) + 1;
+}
+
+/** 0 (Sunday) .. 6 (Saturday), or -1. Accepts plurals ("Mondays"). */
+export function weekdayIndex(name: string): number {
+  const w = name.toLowerCase().replace(/s$/, "");
+  return WEEKDAYS.get(w) ?? -1;
+}
+
+/** Weekday of a calendar date, or -1 when the date is not valid. */
+export function weekdayOf(year: number, month: number, day: number): number {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return -1;
+  return d.getUTCDay();
+}
+
+/** A two-digit year to four digits (26 -> 2026, 99 -> 1999). */
+export function fullYear(y: number): number {
+  if (y >= 100) return y;
+  return y < 70 ? 2000 + y : 1900 + y;
+}
+
+const UNIT_SINGULAR: ReadonlyMap<string, string> = new Map([
+  ["days", "day"], ["weeks", "week"], ["months", "month"], ["years", "year"], ["hours", "hour"], ["fall", "autumn"],
+]);
+
+/**
+ * Canonical form of a relative date phrase: lowercase, single spaces, number words and "a"/"an" as digits, unit
+ * plurals folded. "In two weeks" and "in 2 weeks" both give "in 2 week".
+ */
+export function relativeKey(phrase: string): string {
+  const words = phrase.toLowerCase().split(/\s+/).filter((w) => w.length > 0);
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i] as string;
+    const n = NUMBER_WORDS.get(w);
+    if (n !== undefined) {
+      out.push(String(n));
+    } else if ((w === "a" || w === "an") && i + 1 < words.length && words[i + 1] !== "few" && words[i + 1] !== "couple") {
+      out.push("1");
+    } else {
+      out.push(UNIT_SINGULAR.get(w) ?? w);
+    }
+  }
+  return out.join(" ");
+}
+
+/** Hours and minutes to a key that ignores am/pm ("3pm", "15:00" and "3:00" all give "3:00"). */
+export function timeKey(hours: number, minutes: number): string {
+  const h = hours % 12;
+  return `${h}:${String(minutes).padStart(2, "0")}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Links and emails
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Lowercase, no scheme, no "www.", no trailing slash. */
+export function normaliseUrl(url: string): string {
+  return url
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z][a-z0-9+.-]{0,15}:\/\//, "")
+    .replace(/^www\./, "")
+    .replace(/\/+$/, "");
+}
+
+export function normaliseEmail(email: string): string {
+  return email.trim().toLowerCase().replace(/^mailto:/, "");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Proper nouns
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Words as the proper-noun matcher sees them. Hyphens and full stops split words; apostrophes do not. */
+export const WORD_RE = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:'[\p{L}\p{M}]+)*/gu;
+
+/** NFC, lowercase, possessive "'s" or trailing "'" removed: "Motily's" -> "motily". */
+export function normaliseNameToken(token: string): string {
+  return token.normalize("NFC").toLowerCase().replace(/'s$/, "").replace(/'$/, "");
+}
+
+/** A trailing "s" dropped, for plural tolerance ("Motilys" and "Motily"). Short words are left alone. */
+export function singular(token: string): string {
+  return token.length > 3 && token.endsWith("s") && !token.endsWith("ss") ? token.slice(0, -1) : token;
+}

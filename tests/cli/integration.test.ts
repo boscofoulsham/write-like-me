@@ -83,7 +83,7 @@ describe("real modules", () => {
   it.skipIf(!ready.facts)("facts: flags an invented figure and passes a backed one", async () => {
     const draft = await tmp.file("draft.txt", "Hey Sam, we sold 1,500 units last year.\n");
     const empty = await tmp.file("empty.txt", "Nothing useful here.\n");
-    const backed = await tmp.file("backed.txt", "We sold 1,500 units last year.\n");
+    const backed = await tmp.file("backed.txt", "Email to Sam. We sold 1,500 units last year.\n");
     const bad = await run(["facts", draft, "--source", `facts=${empty}`]);
     expect(bad.code).toBe(1);
     expect(bad.out).toContain("Ask the person, or cut it");
