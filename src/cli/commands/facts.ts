@@ -3,6 +3,8 @@ import { readInput, readTextFile, UsageError } from "../io.ts";
 import type { Ctx } from "../io.ts";
 import { FACTS_USAGE } from "../usage.ts";
 import { checkFacts } from "../../facts/check.ts";
+import { profileFactSource } from "../../facts/profile-source.ts";
+import { loadProfile } from "../../profile/load.ts";
 import type { FactSource } from "../../types.ts";
 
 const HINT = 'Run "write-like-me facts --help" for usage.';
@@ -33,7 +35,8 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
     const name = spec.slice(0, eq);
     sources.push({ name, text: await readTextFile(spec.slice(eq + 1)) });
   }
-  if (values.profile !== undefined) sources.push({ name: "profile", text: await readTextFile(values.profile) });
+  // Only the profile's name, templates, greetings, sign-offs and own phrases: never its samples, notes or dates.
+  if (values.profile !== undefined) sources.push(profileFactSource((await loadProfile(values.profile)).profile));
 
   const draftPath = positionals[0] as string;
   const draft = await readInput(draftPath, ctx.io);

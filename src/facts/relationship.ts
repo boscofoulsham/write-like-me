@@ -5,9 +5,10 @@
 // - A draft phrase is matched by one of the patterns below and given a type (met, discussed, ...).
 // - It counts as supported when some source shows that this kind of contact really happened. For each type there
 //   is a small evidence pattern, mostly past-tense verbs and "after/following our call" style nouns: "met",
-//   "spoke", "chatted", "had a call", "after the meeting" for meetings; "mentioned", "said", "wrote" for "you
-//   mentioned"; "introduced", "referred", "mutual" for introductions; "emailed", "sent", "follow-up" for
-//   follow-ups. A source that itself contains a relationship phrase of the same type (a thread saying "as we
+//   "spoke", "chatted", "had a call", "after the meeting", "the meeting was", "at the meeting", "a meeting on
+//   3 December" for meetings (but not a meeting that is only wished for or planned: "would love to meet", "a meeting
+//   next week", "the meeting was moved to Friday"); "mentioned", "said", "wrote" for "you mentioned";
+//   "introduced", "referred", "mutual" for introductions; "emailed", "sent", "follow-up" for follow-ups. A source that itself contains a relationship phrase of the same type (a thread saying "as we
 //   discussed") also counts. "called" is left out on purpose: "a business called X" is far more common in fact
 //   sheets than "we called".
 // - Known limits: evidence is per source, not per person, so "met Sam" in the facts backs "great to meet you" in a
@@ -95,6 +96,38 @@ const PATTERNS: readonly RelPattern[] = [
 
 const PAST_CONTACT = String.raw`\b(?:met|spoke|spoken|chatted|talked|caught\s+up|had\s+(?:a|an|our|the|their)\s+(?:call|chat|meeting|coffee|conversation|catch-?\s?up|intro\s+call)|(?:after|following|from|during|since)\s+(?:the|our|their|your|a|an|last|his|her)\s+(?:call|chat|meeting|coffee|conversation|catch-?\s?up|event|conference|meetup|summit|interview|session)|(?:call|chat|meeting|coffee|conversation|catch-?\s?up)\s+(?:yesterday|earlier|this\s+morning|last\s+\w+|on\s+\w+day)|know\s+each\s+other|have\s+met|'ve\s+met)\b`;
 
+// The noun "meeting" as a meeting that happened: "the meeting was on ...", "at the meeting", "a meeting on 3 December".
+// Each match is then checked by meetingHappened for a wish or a plan around it ("would love a meeting", "the meeting was
+// moved to next week", "at the meeting next week").
+const MEETING_MON = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])\.?`;
+const MEETING_DATE = String.raw`(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?[ \t]+)?(?:the[ \t]+)?(?:\d{1,2}(?:st|nd|rd|th)?(?:[ \t]+of)?[ \t]+${MEETING_MON}|${MEETING_MON}[ \t]+\d{1,2}(?:st|nd|rd|th)?(?!\d)|\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?(?!\d)|\d{4}-\d{2}-\d{2})`;
+const MEETING_PAST = new RegExp(
+  String.raw`\b(?:(?:the|our|their|your|that|this|a|an|my|his|her)[ \t]+meeting[ \t]+(?:was|went|took[ \t]+place|happened|ran|lasted)|at[ \t]+(?:the|our|their|your|that|this)[ \t]+meeting|meetings?[ \t]+on[ \t]+${MEETING_DATE})\b`,
+  "gi",
+);
+// After the match: the meeting is still to come or did not happen ("was moved to Friday", "at the meeting next week").
+const MEETING_NOT_AFTER =
+  /^[ \t]*(?:(?:scheduled|planned|booked|arranged|moved|postponed|pushed|set|supposed|due|going|cancell?ed|called[ \t]+off|rescheduled|delayed)\b|(?:next|tomorrow|later|soon|coming|upcoming|this[ \t]+coming)\b)/i;
+// Before the match, in the same sentence: a wish or a plan ("would love to set up a meeting on 3 May", "I'll raise it
+// at the meeting").
+const MEETING_NOT_BEFORE =
+  /\b(?:will|shall|'ll|going[ \t]+to|let's|let[ \t]+us|would|could|can|might|hope|hoping|want|wanted|like|love|plan|planning|schedule|scheduling|set[ \t]+up|arrange|arranging|book|booking|propose|proposing|suggest|request|requesting|upcoming|next)\b/i;
+
+/** True when the text states that a meeting happened, not that one is wanted or planned. */
+function meetingHappened(text: string): boolean {
+  MEETING_PAST.lastIndex = 0;
+  for (const m of text.matchAll(MEETING_PAST)) {
+    const end = m.index + m[0].length;
+    if (MEETING_NOT_AFTER.test(text.slice(end, end + 40))) continue;
+    // The same sentence, up to 80 characters back.
+    const back = text.slice(Math.max(0, m.index - 80), m.index);
+    const cut = Math.max(back.lastIndexOf("."), back.lastIndexOf("!"), back.lastIndexOf("?"), back.lastIndexOf("\n"));
+    if (MEETING_NOT_BEFORE.test(back.slice(cut + 1))) continue;
+    return true;
+  }
+  return false;
+}
+
 const EVIDENCE: Readonly<Record<RelType, RegExp>> = {
   met: new RegExp(PAST_CONTACT, "i"),
   spoke: new RegExp(PAST_CONTACT, "i"),
@@ -142,6 +175,8 @@ export function relationshipEvidence(text: string): Set<RelType> {
   for (const [type, re] of Object.entries(EVIDENCE) as [RelType, RegExp][]) {
     if (re.test(text)) out.add(type);
   }
+  // A meeting that happened is past contact, like "met" or "after the meeting" in PAST_CONTACT.
+  if (meetingHappened(text)) out.add("met"); // a meeting backs "great to meet you", never what was said in it
   for (const r of findRelationships(text)) out.add(r.type);
   return out;
 }

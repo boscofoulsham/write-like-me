@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { detectGreeting, detectSignOff } from "../../src/profile/lines.ts";
 import { countSpelling, SPELLING_PAIR_COUNT } from "../../src/profile/spelling.ts";
-import { countEmoji, countWords, hasEmoji, splitSentences } from "../../src/profile/text.ts";
+import {
+  countEmoji,
+  countWords,
+  endsWithSentencePunctuation,
+  hasEmoji,
+  isListItem,
+  isNameLine,
+  isSignatureLine,
+  isTableRow,
+  splitSentences,
+  unwrapLines,
+} from "../../src/profile/text.ts";
 
 describe("splitSentences", () => {
   it("splits plain sentences", () => {
@@ -149,5 +160,100 @@ describe("countSpelling", () => {
     expect(countSpelling("The colour of the organised centre")).toEqual({ british: 3, american: 0 });
     expect(countSpelling("The color of the organized center, colors, organizing")).toEqual({ british: 0, american: 5 });
     expect(countSpelling("nothing to see")).toEqual({ british: 0, american: 0 });
+  });
+});
+
+describe("line shapes", () => {
+  it("isListItem: numbered, lettered and bulleted lines", () => {
+    for (const line of ["1. Price", "12) Lead time", "(3) Cost", "a) Size", "ii) Colour", "- Sample", "* Box", "+ Lid", "\u2022 Carton", "\u2022Carton", "\u2013 Tube"]) {
+      expect(isListItem(line), line).toBe(true);
+    }
+    for (const line of ["3.5 million is a lot", "-- ", "--- ", "*bold* text", "A. Smith said hi", "Price: 1. Size: 2.", "1.5x faster", ""]) {
+      expect(isListItem(line), line).toBe(false);
+    }
+  });
+
+  it("isTableRow: pipes, markdown rules and tabs", () => {
+    for (const line of ["| a | b |", "a | b | c", "| --- | --- |", "|:--|--:|", "Size\tColour\tCount", "a\tb\t"]) expect(isTableRow(line), line).toBe(true);
+    for (const line of ["either this | or that", "plain text", ""]) expect(isTableRow(line), line).toBe(false);
+  });
+
+  it("isSignatureLine: titles, contacts, links, addresses and company details", () => {
+    for (const line of [
+      "Founder, Northwind Labs",
+      "Head of Operations | Northwind",
+      "CEO at Northwind",
+      "jamie@example.com",
+      "example.com | jamie@example.com | [Northwind on the App Store](https://example.com/app)",
+      "www.example.com",
+      "+44 7700 900123",
+      "M: 07700 900123",
+      "Tel. 020 7946 0018",
+      "Registered office: 1 Example Street, Exampleton, AB1 2CD",
+      "Registered in England and Wales",
+      "Company number: 01234567",
+      "14-16 Example Road",
+      "Exampleton EX1 2AB",
+      "linkedin.com/in/example",
+      "Follow us on Instagram",
+    ]) {
+      expect(isSignatureLine(line), line).toBe(true);
+    }
+    for (const line of [
+      "Thanks for the notes, they really helped.",
+      "P.S. the deck is at example.com/deck",
+      "PS: the deck is at example.com",
+      "Could you send it to the founder of the shop when you have a minute?",
+      "Lead time.",
+      "",
+    ]) {
+      expect(isSignatureLine(line), line).toBe(false);
+    }
+  });
+
+  it("isNameLine: one to four capitalised words only", () => {
+    for (const line of ["Jamie", "Jamie Rowe", "Northwind Labs", "London, UK", "Jamie Rowe.", "Bramble & Co"]) expect(isNameLine(line), line).toBe(true);
+    for (const line of ["see you soon", "Thanks for this.", "One Two Three Four Five", "Jamie rowe", ""]) expect(isNameLine(line), line).toBe(false);
+  });
+
+  it("endsWithSentencePunctuation allows closing quotes and brackets", () => {
+    expect(endsWithSentencePunctuation("Yes.")).toBe(true);
+    expect(endsWithSentencePunctuation('He said "yes!"')).toBe(true);
+    expect(endsWithSentencePunctuation("(see above.)")).toBe(true);
+    expect(endsWithSentencePunctuation("Packaging:")).toBe(false);
+    expect(endsWithSentencePunctuation("Lead time")).toBe(false);
+  });
+
+  it("unwrapLines joins hard-wrapped prose and list continuations, and keeps blocks apart", () => {
+    expect(
+      unwrapLines([
+        "Thanks so much for sending the notes over, I read them on the",
+        "train this morning.",
+        "",
+        "1. Clone the repo and check that the name is still",
+        "free.",
+        "2. Publish it.",
+        "Short line",
+        "Next line",
+        "| a | b |",
+        "| c | d |",
+      ]),
+    ).toEqual([
+      "Thanks so much for sending the notes over, I read them on the train this morning.",
+      "",
+      "1. Clone the repo and check that the name is still free.",
+      "2. Publish it.",
+      "Short line",
+      "Next line",
+      "| a | b |",
+      "| c | d |",
+    ]);
+  });
+
+  it("unwrapLines does not join a line that ends a sentence", () => {
+    expect(unwrapLines(["This is a long line that ends with a full stop and nothing more.", "next one starts lower"])).toEqual([
+      "This is a long line that ends with a full stop and nothing more.",
+      "next one starts lower",
+    ]);
   });
 });

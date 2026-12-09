@@ -173,15 +173,16 @@ const RE = {
   dateIso: /(?<![\p{N}/.-])(?<y>(?:19|20)\d{2})-(?<m>1[0-2]|0?[1-9])-(?<d>3[01]|[12]\d|0?[1-9])(?![\p{N}])/gu,
   dateNum: /(?<![\p{N}/.:-])(?<a>\d{1,2})(?<sep>[/.-])(?<b>\d{1,2})\k<sep>(?<y>\d{4}|\d{2})(?![\p{N}])/gu,
   dateSlash: /(?<![\p{N}/.:-])(?<a>\d{1,2})\/(?<b>\d{1,2})(?![\p{N}/])/gu,
+  // Month names match in any case ("14 jan" in an all-lowercase style); see ambiguousMonthOk for "may" and "march".
   dateDayMon: new RegExp(
     String.raw`(?<![\p{L}\p{N}])(?<d>${DAY})${ORD}[ \t]+(?:of[ \t]+)?(?<mon>${MON})(?![\p{L}])\.?(?:,?[ \t]+(?<y>${YEAR})(?![\p{N}]))?`,
-    "gu",
+    "giu",
   ),
   dateMonDay: new RegExp(
     String.raw`(?<![\p{L}])(?<mon>${MON})\.?[ \t]+(?<d>${DAY})${ORD}(?![\p{L}\p{N}])(?:,?[ \t]+(?<y>${YEAR})(?![\p{N}]))?`,
-    "gu",
+    "giu",
   ),
-  dateMonYear: new RegExp(String.raw`(?<![\p{L}])(?<mon>${MON})\.?,?[ \t]+(?<y>${YEAR})(?![\p{N}])`, "gu"),
+  dateMonYear: new RegExp(String.raw`(?<![\p{L}])(?<mon>${MON})\.?,?[ \t]+(?<y>${YEAR})(?![\p{N}])`, "giu"),
   dateRel: new RegExp(
     String.raw`(?<![\p{L}\p{N}])(?:(?:next|last|this|coming|past|previous)[ \t]+(?:week(?:end)?|month|year|quarter|term|semester|summer|spring|autumn|fall|winter|morning|afternoon|evening|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:earlier|later)[ \t]+(?:today|this[ \t]+(?:week|month|year|morning|afternoon))|today|tonight|tomorrow|yesterday|the[ \t]+other[ \t]+day|over[ \t]+the[ \t]+weekend|(?:in|within)[ \t]+(?:a[ \t]+few|a[ \t]+couple[ \t]+of|an?|\d{1,3}|${W})[ \t]+(?:days?|weeks?|months?|years?|hours?)|(?:a[ \t]+few|a[ \t]+couple[ \t]+of|several|an?|\d{1,3}|${W})[ \t]+(?:days?|weeks?|months?|years?)[ \t]+ago|(?:end|start|beginning)[ \t]+of[ \t]+(?:the[ \t]+|this[ \t]+|next[ \t]+)?(?:day|week|month|year|quarter)|eod|eow|eom)(?![\p{L}])`,
     "giu",
@@ -191,8 +192,9 @@ const RE = {
   timeWord: /\b(?:noon|midday|midnight)\b/gi,
   quarter: /(?<![\p{L}\p{N}])(?<q>[QH][1-4])(?:[ \t]+(?<y>(?:19|20)\d{2}))?(?![\p{L}\p{N}])/gu,
   yearRange: /(?<![\p{L}\p{N}_.,\u00A3$\u20AC\u00A5#/:])(?<y1>(?:19|20)\d{2})[ \t]?[-/][ \t]?(?<y2>(?:19|20)\d{2}|\d{2})(?![\p{N}])/gu,
-  weekday: /(?<![\p{L}])(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)s?(?![\p{L}])/gu,
-  month: /(?<![\p{L}])(?:January|February|March|April|June|July|August|September|October|November|December)(?![\p{L}])/gu,
+  weekday: /(?<![\p{L}])(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)s?(?![\p{L}])/giu,
+  // Any case, but "march" in lowercase on its own is the verb and is skipped in extractDates.
+  month: /(?<![\p{L}])(?:January|February|March|April|June|July|August|September|October|November|December)(?![\p{L}])/giu,
   monthMay:
     /(?<![\p{L}])(?:[Ii]n|[Bb]y|[Ss]ince|[Uu]ntil|[Tt]ill|[Oo]f|[Ee]arly|[Ll]ate|[Mm]id|[Ff]rom|[Tt]hrough|[Dd]uring|[Tt]his|[Nn]ext|[Ll]ast|[Bb]efore|[Aa]fter|[Ee]nd|[Ss]tart)[ \t-](?<mon>May)(?![\p{L}])/dgu,
   dayOnly: /(?<![\p{L}])(?:on|by|until|till|before|after|from)[ \t]+the[ \t]+(?<d>3[01]|[12]\d|0?[1-9])(?:st|nd|rd|th)(?![\p{L}\p{N}])/dgiu,
@@ -232,6 +234,30 @@ const NOT_RANK_NUMBER_BEFORE = /\b(?:phone|mobile|contact|account|reference|ref|
 const NOT_RANK_NUMBER_AFTER = /^[ \t]{1,3}(?:priority|fan|fans|thing|reason|rule|question|goal|concern|choice|pick|tip|mistake|request)\b/i;
 // Sentence-start words that are almost always ordinary words even when another capitalised word follows.
 const COMMON_STARTER = /^(?:\p{L}+ly|\p{L}+ing|\p{L}+ed)$/u;
+
+// Month words that are also common verbs when not capitalised ("these 3 may help", "we march 14 miles").
+const AMBIGUOUS_MONTHS: ReadonlySet<string> = new Set(["may", "march"]);
+// A weekday (full or short) or a date preposition just before a date ("thursday 14 may", "on may 14").
+const DATE_LEAD =
+  /(?<![\p{L}])(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun|on|by|in|until|till|from|since|before|after|of|through|during|early|late|mid|end|start|this|next|last)\.?,?[ \t]+$/iu;
+// What may follow a date: the end of the text or line, punctuation or a digit, or a linking word ("14 may at 6pm").
+const DATE_TRAIL = /[ \t]*(?:$|\n|[^\p{L}\s])|[ \t]+(?:at|from|to|until|till|and|or|through|onwards?|works?|suits?|is|was|then)(?![\p{L}])/uy;
+// A short weekday right before a dated day: "Sat 14 Jan", "thu, 3 dec".
+const WEEKDAY_SHORT_BEFORE = /(?<![\p{L}\p{N}])(?<w>mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\.?,?[ \t]+$/iu;
+// Words before a lowercase "sat" or "sun" that make it the verb or the star ("I sat 14 exams", "the sun").
+const NOT_WEEKDAY_BEFORE = /(?<![\p{L}])(?:i|we|you|they|he|she|it|who|the|a)[ \t]+$/iu;
+
+/**
+ * True unless the month word is a lowercase "may" or "march" that reads as a verb. Such a word counts as a month only
+ * after a weekday or a date preposition, or when the date is followed by nothing but punctuation, a time or a linking
+ * word. "May" or "March" with a capital letter next to a day or year is always a month.
+ */
+function ambiguousMonthOk(text: string, mon: string, start: number, end: number): boolean {
+  if (!AMBIGUOUS_MONTHS.has(mon) || text[end - 1] === ".") return true;
+  if (DATE_LEAD.test(before(text, start))) return true;
+  DATE_TRAIL.lastIndex = end;
+  return DATE_TRAIL.test(text);
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Extraction state
@@ -359,21 +385,21 @@ function extractDates(st: State): void {
     if (!validDayMonth(day, month)) return;
     add(st, "date", ...span(m), { t: "date", day, month, year: fullYear(Number(g.y)) });
   });
-  each(RE.dateDayMon, text, (m) => {
+  const dayMonth = (m: RegExpExecArray): void => {
     const g = m.groups ?? {};
+    const [start, end] = span(m);
+    if (!ambiguousMonthOk(text, g.mon ?? "", start, end)) return;
     const norm: Norm = { t: "date", day: Number(g.d), month: monthIndex(g.mon ?? "") };
     if (g.y) norm.year = Number(g.y);
-    add(st, "date", ...span(m), norm);
-  });
-  each(RE.dateMonDay, text, (m) => {
-    const g = m.groups ?? {};
-    const norm: Norm = { t: "date", day: Number(g.d), month: monthIndex(g.mon ?? "") };
-    if (g.y) norm.year = Number(g.y);
-    add(st, "date", ...span(m), norm);
-  });
+    if (add(st, "date", start, end, norm)) addShortWeekday(st, start);
+  };
+  each(RE.dateDayMon, text, dayMonth);
+  each(RE.dateMonDay, text, dayMonth);
   each(RE.dateMonYear, text, (m) => {
     const g = m.groups ?? {};
-    add(st, "date", ...span(m), { t: "date", month: monthIndex(g.mon ?? ""), year: Number(g.y) });
+    const [start, end] = span(m);
+    if (!ambiguousMonthOk(text, g.mon ?? "", start, end)) return;
+    add(st, "date", start, end, { t: "date", month: monthIndex(g.mon ?? ""), year: Number(g.y) });
   });
   each(RE.dateSlash, text, (m) => {
     const g = m.groups ?? {};
@@ -420,6 +446,7 @@ function extractDates(st: State): void {
     add(st, "date", ...span(m), { t: "weekday", weekday: weekdayIndex(m[0]) });
   });
   each(RE.month, text, (m) => {
+    if (m[0] === "march") return;
     add(st, "date", ...span(m), { t: "date", month: monthIndex(m[0]) });
   });
   each(RE.monthMay, text, (m) => {
@@ -437,6 +464,18 @@ function extractDates(st: State): void {
     const y = Number(m.groups?.y);
     add(st, "date", ...span(m), { t: "date", year: y });
   });
+}
+
+/** A short weekday right before a dated day ("Sat 14 Jan", "thu, 3 dec") becomes a weekday claim. */
+function addShortWeekday(st: State, dateStart: number): void {
+  const lead = before(st.text, dateStart);
+  const m = WEEKDAY_SHORT_BEFORE.exec(lead);
+  const w = m?.groups?.w;
+  if (!m || !w) return;
+  const start = dateStart - lead.length + m.index;
+  const lower = w.toLowerCase();
+  if ((lower === "sat" || lower === "sun") && w[0] === lower[0] && NOT_WEEKDAY_BEFORE.test(before(st.text, start))) return;
+  add(st, "date", start, start + w.length, { t: "weekday", weekday: weekdayIndex(w) });
 }
 
 function extractNumbers(st: State): void {

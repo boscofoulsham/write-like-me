@@ -175,9 +175,9 @@ export function monthIndex(name: string): number {
   return MONTHS.indexOf(name.toLowerCase().replace(/\.$/, "").slice(0, 3)) + 1;
 }
 
-/** 0 (Sunday) .. 6 (Saturday), or -1. Accepts plurals ("Mondays"). */
+/** 0 (Sunday) .. 6 (Saturday), or -1. Any case; accepts plurals ("Mondays") and short forms ("Thurs.", "sat"). */
 export function weekdayIndex(name: string): number {
-  const w = name.toLowerCase().replace(/s$/, "");
+  const w = name.toLowerCase().replace(/\.$/, "").replace(/s$/, "");
   return WEEKDAYS.get(w) ?? -1;
 }
 

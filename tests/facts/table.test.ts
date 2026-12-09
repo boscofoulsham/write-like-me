@@ -37,6 +37,12 @@ const rows: Row[] = [
   { name: "intro backed by the request", draft: "Sam suggested I reach out.", sources: { request: "Sam Sample introduced Bosco to Max by email." }, unsupported: [] },
   { name: "recipient from the request", draft: "Hi Max Smith,", sources: { request: "Recipient: Max Smith, CEO at Northwind." }, unsupported: [] },
   { name: "relative date backed by the same phrase", draft: "Could we chat next week?", sources: { request: "Ask for a chat next week." }, unsupported: [] },
+  { name: "lowercase date backed by a full date", draft: "see you friday 8 oct, 7:15pm!", sources: { facts: "The quiz night is on Friday 8 October 2027, 7:15pm." }, unsupported: [] },
+  { name: "lowercase date with a short weekday", draft: "fri 8 oct works for me", sources: { facts: "The quiz night is on Friday 8 October 2027." }, unsupported: [] },
+  { name: "lowercase may next to a day", draft: "i'm free from 3 may", sources: { facts: "Free from 3 May 2027." }, unsupported: [] },
+  { name: "thanks for meeting, backed by a meeting that happened", draft: "Thank you so much for meeting with me!", sources: { facts: "The meeting was on Tuesday 6 April 2027." }, unsupported: [] },
+  { name: "taking the time to meet, backed by a meeting that happened", draft: "Thank you for taking the time to meet.", sources: { thread: "Notes from the meeting: Odile took notes at the meeting." }, unsupported: [] },
+  { name: "thanks for meeting, backed by a dated meeting", draft: "Thanks for meeting with me.", sources: { facts: "Our meeting on 6 April covered the budget." }, unsupported: [] },
 
   // Drafts with invented facts.
   { name: "invented meeting (any concrete date in a source backs a relative date, by design)", draft: "We met at Web Summit last year.", sources: { facts: FACTS }, unsupported: ["We met", "Web Summit"] },
@@ -61,6 +67,11 @@ const rows: Row[] = [
   { name: "invented time", draft: "Free at 10:30?", sources: { facts: FACTS }, unsupported: ["10:30"] },
   { name: "invented future date", draft: "I'll send it tomorrow.", sources: { request: "Reply to Max." }, unsupported: ["tomorrow"] },
   { name: "invented vague quantity", draft: "Thousands of men use Motily.", sources: { facts: FACTS }, unsupported: ["Thousands"] },
+  { name: "lowercase date with the wrong month", draft: "see you friday 8 oct", sources: { facts: "The quiz night is on Friday 8 November 2027." }, unsupported: ["8 oct"] },
+  { name: "lowercase date with the wrong weekday", draft: "how about sat 8 oct?", sources: { facts: "The quiz night is on Friday 8 October 2027." }, unsupported: ["sat"] },
+  { name: "thanks for meeting, but the meeting is only wished for", draft: "Thank you so much for meeting with me!", sources: { facts: "Odile would love to meet. Let's meet soon." }, unsupported: ["Thank you so much for meeting"] },
+  { name: "thanks for meeting, but the meeting is next week", draft: "Thank you for taking the time to meet.", sources: { facts: "There is a meeting next week. I'll bring the budget to the meeting next week." }, unsupported: ["Thank you for taking the time to meet"] },
+  { name: "thanks for meeting, but the meeting was moved", draft: "Thanks for meeting with me.", sources: { facts: "The meeting was moved to Friday." }, unsupported: ["Thanks for meeting"] },
 ];
 
 describe("fact checker table", () => {

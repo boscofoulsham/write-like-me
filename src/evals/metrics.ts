@@ -1,6 +1,7 @@
 // Deterministic metrics, computed from a stored draft. They never trust a stored number: report --fresh and the gate
 // recompute them from the outputs in the run file and compare.
 import { checkFacts } from "../facts/check.ts";
+import { profileFactSource } from "../facts/profile-source.ts";
 import type { VoiceProfile } from "../profile/schema.ts";
 import { checkText } from "../tells/check.ts";
 import type { Finding, Severity } from "../types.ts";
@@ -38,7 +39,7 @@ export interface MetricsContext {
   task: Task;
   /** The persona's facts.md. */
   facts: string;
-  /** The raw voice profile file, used as a fact source. */
+  /** The raw voice profile file. Not a fact source: the parsed profile is, through profileFactSource. */
   profileText: string;
   profile: VoiceProfile;
 }
@@ -91,7 +92,9 @@ export function draftMetrics(text: string, ctx: MetricsContext): DraftMetrics {
     { name: "task-facts", text: ctx.task.facts.join("\n") },
     { name: "thread", text: ctx.task.thread ?? "" },
     { name: "request", text: ctx.task.request },
-    { name: "profile", text: ctx.profileText },
+    // Who the message goes to ("Ruth Okafor, an advisor") backs the greeting name.
+    { name: "recipient", text: ctx.task.recipient },
+    profileFactSource(ctx.profile),
   ]);
   const words = countWords(text);
   const norm = ctx.profile.channels[channel]?.max_words ?? null;

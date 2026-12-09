@@ -8,6 +8,7 @@ import {
   normaliseText,
   removeInvisible,
   stripQuotedAndSignature,
+  stripSignatureBlock,
 } from "../../src/onboarding/strip.ts";
 
 describe("normaliseText", () => {
@@ -113,5 +114,68 @@ describe("countWords and isTooShort", () => {
   it("treats under five words as too short", () => {
     expect(isTooShort("Thanks so much Ellie")).toBe(true);
     expect(isTooShort("Thanks so much Ellie, brilliant")).toBe(false);
+  });
+});
+
+describe("stripSignatureBlock", () => {
+  const body = "Hi Lena,\n\nThanks for the catalogue. Could you send prices by Friday?";
+
+  it("cuts a signature block after the sign-off and keeps the sign-off and name", () => {
+    const text = `${body}\n\nKind regards,\nJamie Rowe\nFounder, Northwind Labs\njamie@example.com`;
+    expect(stripSignatureBlock(text)).toBe(`${body}\n\nKind regards,\nJamie Rowe`);
+  });
+
+  it("cuts a doubled signature (a mail client one and a typed one)", () => {
+    const text = [
+      body,
+      "",
+      "All the best,",
+      "Jamie",
+      "",
+      "Jamie Rowe",
+      "Founder, Northwind",
+      "jamie@example.com",
+      "www.example.com",
+      "",
+      "Jamie Rowe",
+      "Co-founder | Northwind",
+      "example.com | jamie@example.com | [Northwind on the App Store](https://example.com/app)",
+    ].join("\n");
+    expect(stripSignatureBlock(text)).toBe(`${body}\n\nAll the best,\nJamie`);
+  });
+
+  it("cuts registered office, company number and address lines", () => {
+    const text = `${body}\n\nThanks,\nJamie Rowe\nRegistered office: 14-16 Example Road, Exampleton, EX1 2AB\nCompany number: 01234567\nRegistered in England and Wales`;
+    expect(stripSignatureBlock(text)).toBe(`${body}\n\nThanks,\nJamie Rowe`);
+  });
+
+  it("cuts a signature after a lone name line when it has contact or title lines", () => {
+    const text = `${body}\n\nJamie Rowe\nHead of Operations | Northwind Labs\n+44 7700 900123\nlinkedin.com/in/example`;
+    expect(stripSignatureBlock(text)).toBe(`${body}\n\nJamie Rowe`);
+  });
+
+  it("keeps a P.S. and anything else that is not a signature", () => {
+    const ps = `${body}\n\nThanks,\nJamie\n\nP.S. the deck is at example.com/deck if you want it.`;
+    expect(stripSignatureBlock(ps)).toBe(ps);
+    const more = `${body}\n\nThanks,\nJamie\n\nOne more thing: can we move the call to ten?`;
+    expect(stripSignatureBlock(more)).toBe(more);
+  });
+
+  it("leaves a message with no sign-off or name line alone", () => {
+    const text = `${body}\nexample.com/prices`;
+    expect(stripSignatureBlock(text)).toBe(text);
+    expect(stripSignatureBlock("")).toBe("");
+  });
+
+  it("does not treat a sign-off phrase at the very start as the end of the message", () => {
+    const text = "Thanks!\njamie@example.com";
+    expect(stripSignatureBlock(text)).toBe(text);
+  });
+
+  it("is fast on long input", () => {
+    const text = `${body}\n` + "Thanks,\nJamie\njamie@example.com\nmore prose here.\n".repeat(5000);
+    const start = performance.now();
+    stripSignatureBlock(text);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

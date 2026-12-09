@@ -73,19 +73,88 @@ describe("sentence length", () => {
   });
 
   it("measures across samples and leaves greeting and sign-off out", () => {
-    const text = `Hi Sam,\n\n${sentence(6)} ${sentence(6)}\n\nThanks,\nJamie`;
+    const text = `Hi Sam,\n\n${sentence(6)} ${sentence(6)} ${sentence(6)}\n\nThanks,\nJamie`;
     const stats = styleStats([s(text), s(text)]);
     expect(stats.sentences).toEqual({ target_words: 6, max_words: 6 });
   });
 
   it("keeps max at least target", () => {
-    const stats = styleStats([s(sentence(5))]);
+    const stats = styleStats([s(Array(5).fill(sentence(5)).join(" "))]);
     expect(stats.sentences).toEqual({ target_words: 5, max_words: 5 });
   });
 
   it("does not break sentences at abbreviations or decimals", () => {
-    const stats = styleStats([s("Dr. Lee paid 3.5 million at 5 p.m. today.")]);
+    const stats = styleStats([s(Array(5).fill("Dr. Lee paid 3.5 million at 5 p.m. today.").join(" "))]);
     expect(stats.sentences.target_words).toBe(9);
+  });
+
+  it("keeps the defaults with fewer than five prose sentences", () => {
+    expect(styleStats([s(Array(4).fill(sentence(7)).join(" "))]).sentences).toEqual({ target_words: 12, max_words: 20 });
+    expect(styleStats([s(Array(5).fill(sentence(7)).join(" "))]).sentences).toEqual({ target_words: 7, max_words: 7 });
+  });
+
+  it("measures prose only: list items, tables, labels and signatures are left out", () => {
+    const prose = `${sentence(10)} ${sentence(10)}`;
+    const text = [
+      "Hi Sam,",
+      "",
+      prose,
+      "Answers to your questions below:",
+      "",
+      "1. Price per unit.",
+      "2) Lead time",
+      "- Sample cost",
+      "* Packaging options and inserts",
+      "\u2022 Delivery terms",
+      "",
+      "| Item | Price | Qty |",
+      "| --- | --- | --- |",
+      "| Tubes | {number} | {number} |",
+      "Size\tColour\tCount",
+      "",
+      "Lead time",
+      "Packaging:",
+      "",
+      `${sentence(10)} ${sentence(10)}`,
+      "",
+      "Best regards,",
+      "Jamie",
+      "",
+      "Jamie Rowe",
+      "Founder, Northwind Labs",
+      "jamie@example.com",
+      "example.com | jamie@example.com | [Northwind on the App Store](https://example.com/app)",
+      "Registered office: 1 Example Street, Exampleton, AB1 2CD",
+    ].join("\n");
+    const stats = styleStats([s(text)]);
+    // Four ten-word sentences and the five-word line ending in a colon: the median is ten.
+    expect(stats.sentences.target_words).toBe(10);
+    expect(stats.sentences.max_words).toBe(10);
+  });
+
+  it("joins hard-wrapped lines before splitting sentences", () => {
+    const wrapped = [
+      "Thanks so much for sending the notes over, I read them on the",
+      "train this morning and they were really helpful for the plan.",
+      "I think we should keep the first part as it is and move the",
+      "second part to next week so the team has time to look at it.",
+      "Let me know what you think and I will update the doc tonight.",
+      "Happy to talk it through on a call if that is easier for you.",
+      "Speak soon and thanks again for all the help with this one.",
+    ].join("\n");
+    const stats = styleStats([s(wrapped)]);
+    expect(stats.sentences.target_words).toBeGreaterThanOrEqual(12);
+  });
+
+  it("treats a wrapped list item's continuation as part of the list", () => {
+    const text = [
+      "1. Clone the repo and check that the package name is still free on the",
+      "registry before you publish anything at all.",
+      "2. Publish it from the shared account.",
+      "3. Make the repo public.",
+      "4. Add it to the calendar.",
+    ].join("\n");
+    expect(styleStats([s(text)]).sentences).toEqual({ target_words: 12, max_words: 20 });
   });
 });
 
@@ -237,7 +306,8 @@ describe("edge cases", () => {
     const stats = styleStats([s("I think so! It is 3 words. Really nice colour.")]);
     expect(stats.sampleCount).toBe(1);
     expect(stats.punctuation.exclamation_marks).toBe("often");
-    expect(stats.sentences).toEqual({ target_words: 3, max_words: 4 });
+    // Three sentences are too few to measure.
+    expect(stats.sentences).toEqual({ target_words: 12, max_words: 20 });
     expect(stats.spelling).toBe("unknown");
     expect(stats.channels).toEqual({});
     expect(stats.own_phrases).toEqual([]);

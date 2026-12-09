@@ -121,6 +121,42 @@ describe("dates", () => {
     expect(texts("You may like it. May I ask? We march on.", "date")).toEqual([]);
   });
 
+  it("reads month and weekday names in any case", () => {
+    expect(texts("see you friday 9 oct, 7:15pm at the hall", "date")).toEqual(["friday", "9 oct", "7:15pm"]);
+    expect(texts("FRIDAY works, or sept 22, or 2nd feb 2028 or april 2027. back in august.", "date")).toEqual([
+      "FRIDAY",
+      "sept 22",
+      "2nd feb 2028",
+      "april 2027",
+      "august",
+    ]);
+    // The bare day is no longer read as a number.
+    expect(texts("see you friday 9 oct", "number")).toEqual([]);
+  });
+
+  it("reads lowercase may and march as months only next to a day number or a weekday", () => {
+    expect(texts("on may 12 we can talk. sunday 4 march works. 21 may at 10am is fine. in march 2028 too.", "date"))
+      .toEqual(["may 12", "sunday", "4 march", "21 may", "10am", "march 2028"]);
+    expect(texts("see you 9 may.", "date")).toEqual(["9 may."]);
+    // Verbs, not months.
+    expect(texts("these 3 may help, and we march 12 miles. we march on. it may rain.", "date")).toEqual([]);
+    expect(texts("these 3 may help, and we march 12 miles.", "number")).toEqual(["3", "12"]);
+  });
+
+  it("reads a short weekday only right before a dated day", () => {
+    expect(texts("sat 9 oct or Thu, 14 Oct or wed. 20 oct", "date")).toEqual([
+      "sat",
+      "9 oct",
+      "Thu",
+      "14 Oct",
+      "wed",
+      "20 oct",
+    ]);
+    // Not weekdays: the verb, the star, or a short form with no dated day after it.
+    expect(texts("I sat 9 exams. the sun 3 dec. we sat outside in the sun.", "date")).toEqual(["3 dec."]);
+    expect(texts("I sat 9 exams.", "number")).toEqual(["9"]);
+  });
+
   it("finds a day on its own after on/by", () => {
     expect(texts("Can we speak on the 14th?", "date")).toEqual(["14th"]);
   });

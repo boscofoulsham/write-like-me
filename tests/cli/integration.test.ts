@@ -91,6 +91,22 @@ describe("real modules", () => {
     expect(ok.code).toBe(0);
   });
 
+  it.skipIf(!(ready.facts && ready.validate))("facts: the profile backs the sign-off name, never what its samples and notes say", async () => {
+    const withSamples = {
+      ...profileObject,
+      channels: { email: { sign_off: "Best,\nSam" } },
+      samples: [{ channel: "email", text: "As we discussed last week, we sold 1,500 units." }],
+    };
+    const p = await tmp.file("profile-samples.md", `---\n${stringify(withSamples)}---\n\nAs we discussed last week: 1,500 units.\n`);
+    const request = await tmp.file("request.txt", "Email Priya about the role.\n");
+    const draft = await tmp.file("draft.txt", "Hi Priya,\n\nAs we discussed last week, we sold 1,500 units.\n\nBest,\nSam\n");
+    const r = await run(["facts", draft, "--source", `request=${request}`, "--profile", p, "--format", "json"]);
+    expect(r.code).toBe(1);
+    const out = JSON.parse(r.out) as { supported: { claim: { text: string }; source: string }[]; unsupported: { text: string }[] };
+    expect(out.unsupported.map((c) => c.text)).toEqual(["As we discussed", "last week", "1,500"]);
+    expect(out.supported.find((s) => s.claim.text === "Sam")?.source).toBe("profile");
+  });
+
   it.skipIf(!ready.validate)("profile validate: accepts a valid profile and rejects a broken one", async () => {
     const good = await tmp.file("good-profile.md", profileText);
     const broken = await tmp.file("broken-profile.md", `---\n${stringify({ ...profileObject, name: "" })}---\n`);

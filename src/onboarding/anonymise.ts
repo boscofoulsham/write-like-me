@@ -12,6 +12,7 @@ import {
   GREETING_STOP,
   NAME_TRIGGERS,
   PLATFORM_WORDS,
+  SENTENCE_START_WORDS,
 } from "./wordlists.ts";
 
 export interface AnonymiseOptions {
@@ -24,6 +25,12 @@ export interface AnonymiseOptions {
   selfNames?: string[];
   /** Proper nouns seen elsewhere (see collectProperNouns), matched case-sensitively, so they are caught at sentence starts too. */
   properNouns?: string[];
+  /**
+   * Private words such as the person's surname or the name part of their email address. Replaced wherever they
+   * appear as a whole word ({name}), and, when at least five letters long, inside any longer token such as a
+   * username or a repository path ({handle}). Case does not matter.
+   */
+  privateTerms?: string[];
 }
 
 export interface AnonymiseResult {
@@ -138,6 +145,21 @@ const NUMBERED_STREET = new RegExp(
 const NAMED_STREET = new RegExp(`(?<![\\p{L}\\p{N}])(?:${CAP_WORD} ){1,2}(?:${NAMED_STREET_WORDS})(?![\\p{L}\\p{N}])`, "gu");
 const UNIT = /(?<![\p{L}\p{N}])(?:Flat|Apartment|Apt|Unit|Suite)\.? \d{1,5}[A-Za-z]?(?![\p{L}\p{N}])/gu;
 
+/** The letters that start a UK postcode (postcode areas). */
+const POSTCODE_AREAS =
+  "AB|AL|BA|BB|BD|BH|BL|BN|BR|BS|BT|CA|CB|CF|CH|CM|CO|CR|CT|CV|CW|DA|DD|DE|DG|DH|DL|DN|DT|DY|EC|EH|EN|EX|FK|FY|GL|GU|" +
+  "GY|HA|HD|HG|HP|HR|HS|HU|HX|IG|IM|IP|IV|JE|KA|KT|KW|KY|LA|LD|LE|LL|LN|LS|LU|ME|MK|ML|NE|NG|NN|NP|NR|NW|OL|OX|PA|" +
+  "PE|PH|PL|PO|PR|RG|RH|RM|SA|SE|SG|SK|SL|SM|SN|SO|SP|SR|SS|ST|SW|SY|TA|TD|TF|TN|TQ|TR|TS|TW|UB|WA|WC|WD|WF|WN|WR|" +
+  "WS|WV|YO|ZE|B|E|G|L|M|N|S|W";
+/** The first half of a postcode on its own: "SW1A", "NW1", "CV6". Upper case only, so "cv6" in a word is left alone. */
+const OUTWARD_CODE = new RegExp(`(?<![\\p{L}\\p{N}_@{/.-])(?:${POSTCODE_AREAS})\\d[A-Z\\d]?(?![\\p{L}\\p{N}_])`, "gu");
+/** Any-case outward code next to the word "postcode": "cv6 postcode", "postcode NW1". */
+const OUTWARD_NEAR_WORD = /(?<![\p{L}\p{N}])(?:[A-Za-z]{1,2}\d[A-Za-z\d]?(?= (?:postcode|post code|area|district)(?![\p{L}]))|(?<=(?:postcode|post code):? )[A-Za-z]{1,2}\d[A-Za-z\d]?)(?![\p{L}\p{N}])/giu;
+/** Codes that look like an outward postcode but are everyday terms. */
+const NOT_POSTCODES = new Set(["B2B", "B2C", "B2G", "E2E", "P2P", "CO2", "SO2", "NO2", "S3", "EC2", "G7", "G8", "G20", "M2M"]);
+/** A house number left in front of an address placeholder: "71-{address}", "12, {address}", "4a {address}". */
+const HOUSE_NUMBER = /(?<![\p{L}\p{N}])\d{1,4}[A-Za-z]?(?:[-\u2013/]\d{1,4}[A-Za-z]?)?(?: ?[-\u2013,/] ?| )\{address\}/gu;
+
 function redactAddresses(text: string): string {
   return text
     .replace(NUMBERED_STREET, PLACEHOLDERS.address)
@@ -146,7 +168,15 @@ function redactAddresses(text: string): string {
     .replace(NAMED_STREET, (m) => {
       const first = m.split(" ")[0]?.toLowerCase() ?? "";
       return COMMON_WORDS.has(first) && m.split(" ").length === 2 ? m : PLACEHOLDERS.address;
-    });
+    })
+    .replace(OUTWARD_NEAR_WORD, PLACEHOLDERS.address)
+    .replace(OUTWARD_CODE, (m: string, offset: number, all: string) => {
+      if (NOT_POSTCODES.has(m) || ACRONYMS.has(m)) return m;
+      // "vitamin B12", "vitamins B6 and B12".
+      if (/vitamins?\b/i.test(all.slice(Math.max(0, offset - 20), offset))) return m;
+      return PLACEHOLDERS.address;
+    })
+    .replace(HOUSE_NUMBER, PLACEHOLDERS.address);
 }
 
 // -------------------------------------------------------------------------------------------------------------
@@ -286,6 +316,52 @@ const SPELLED_MONEY = new RegExp(
   "giu",
 );
 
+/**
+ * Words with digits inside them, such as "Shopname2U" or "seller4you": shop names and usernames. Short codes such
+ * as B2B, Q3 or MP3 are left alone (they have fewer than five letters).
+ */
+const GLUED = /(?<![\p{L}\p{N}_@{/.-])\p{L}{1,30}\d{1,6}\p{L}[\p{L}\p{N}]{0,30}(?![\p{L}\p{N}_])/gu;
+
+function redactGlued(text: string, self: Set<string>): string {
+  return text.replace(GLUED, (m) => {
+    const letters = m.replace(/[^\p{L}]/gu, "");
+    if (letters.length < 5 || ACRONYMS.has(m) || self.has(m.toLowerCase())) return m;
+    return isUpper(m[0]) ? PLACEHOLDERS.company : PLACEHOLDERS.handle;
+  });
+}
+
+/** Lower-case private terms, at least three letters, without common words. */
+function privateTermList(terms: string[] | undefined, self: Set<string>): string[] {
+  const out = new Set<string>();
+  for (const raw of terms ?? []) {
+    if (typeof raw !== "string") continue;
+    const term = removeInvisible(raw).trim().toLowerCase();
+    if (term.length < 3 || term.length > 100 || /\s/.test(term) || self.has(term)) continue;
+    if (COMMON_WORDS.has(term) || PLATFORM_WORDS.has(term)) continue;
+    out.add(term);
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+function redactPrivateTerms(text: string, terms: string[]): string {
+  if (terms.length === 0) return text;
+  // A longer term inside a token ("user/repo", "name123") takes the whole token, so no part of it is left.
+  const inside = terms.filter((term) => term.length >= 5);
+  let t = text;
+  if (inside.length > 0) {
+    t = t.replace(/\S+/g, (token) => {
+      const lower = token.toLowerCase();
+      if (!inside.some((term) => lower.includes(term))) return token;
+      const m = /^([("'[\u201C\u2018`]*)(.*?)((?:['\u2019]s)?[)"'\].,;:!?\u201D\u2019`]*)$/su.exec(token);
+      const core = (m?.[2] ?? token).toLowerCase();
+      const placeholder = inside.includes(core) ? PLACEHOLDERS.name : PLACEHOLDERS.handle;
+      return m ? `${m[1] ?? ""}${placeholder}${m[3] ?? ""}` : placeholder;
+    });
+  }
+  const whole = new RegExp(`(?<![\\p{L}\\p{N}{])(?:${terms.map(escapeRegExp).join("|")})(?![\\p{L}\\p{N}}])`, "giu");
+  return t.replace(whole, PLACEHOLDERS.name);
+}
+
 // -------------------------------------------------------------------------------------------------------------
 // 4. Companies and names.
 // -------------------------------------------------------------------------------------------------------------
@@ -394,23 +470,35 @@ const TITLES = new Set(["mr", "mrs", "ms", "miss", "mx", "dr", "prof"]);
 
 const ABBREVIATIONS = ["e.g.", "i.e.", "mr.", "mrs.", "ms.", "dr.", "vs.", "st.", "prof.", "no.", "approx."];
 
-/** True when the word at `idx` starts a sentence: start of text, a new line, or after . ! ? : (not after "e.g."). */
-function isSentenceStart(text: string, idx: number): boolean {
+/** The character before the word at `idx`, skipping spaces, quotes, brackets and bullets (up to 12 of them). */
+function charBefore(text: string, idx: number): string | null {
   let j = idx - 1;
   let steps = 0;
   while (j >= 0 && steps < 12 && " \t\"'\u201C\u2018(*_[\u2022-".includes(text[j] ?? "")) {
     j--;
     steps++;
   }
-  if (j < 0) return true;
-  if (steps >= 12) return false;
-  const ch = text[j];
-  if (ch === "\n" || ch === "!" || ch === "?" || ch === ":" || ch === "\u2026") return true;
+  if (j < 0) return "";
+  if (steps >= 12) return null;
+  return text[j] ?? "";
+}
+
+/** True when the word at `idx` starts a sentence: start of text, a new line, or after . ! ? : (not after "e.g."). */
+function isSentenceStart(text: string, idx: number): boolean {
+  const ch = charBefore(text, idx);
+  if (ch === null) return false;
+  if (ch === "" || ch === "\n" || ch === "!" || ch === "?" || ch === ":" || ch === "\u2026") return true;
   if (ch === ".") {
+    const j = text.lastIndexOf(".", idx - 1);
     const before = text.slice(Math.max(0, j - 6), j + 1).toLowerCase();
     return !ABBREVIATIONS.some((a) => before.endsWith(a) && !isLetterOrDigit(before[before.length - a.length - 1]));
   }
   return false;
+}
+
+/** True right after a colon on the same line ("Brand: Northwind"), where a capitalised word is often a name. */
+function isAfterColon(text: string, idx: number): boolean {
+  return charBefore(text, idx) === ":";
 }
 
 interface Token {
@@ -468,7 +556,11 @@ function markTokens(text: string, tokens: Token[], self: Set<string>, proper: Se
     if (!t || !candidate(t)) continue;
     const prevWord = previousWord(text, tokens, k);
     const kind: Mark = isAllCaps(t.word) || COMPANY_TRIGGERS.has(prevWord) ? "company" : "name";
-    if (proper.has(t.word) || !isSentenceStart(text, t.start) || NAME_TRIGGERS.has(prevWord)) {
+    // After a colon ("Brand: Northwind") an unfamiliar capitalised word is treated as mid-sentence.
+    const start = isSentenceStart(text, t.start) && !isAfterColon(text, t.start);
+    // An ordinary English word at the start of a sentence or after a colon ("Packaging: ...") is not a name.
+    if (isSentenceStart(text, t.start) && !isAllCaps(t.word) && SENTENCE_START_WORDS.has(lookupKey(t.word))) continue;
+    if (proper.has(t.word) || !start || NAME_TRIGGERS.has(prevWord)) {
       marks[k] = kind;
       continue;
     }
@@ -524,7 +616,8 @@ export function collectProperNouns(texts: string[], selfNames: string[] = []): s
     const tokens = tokenise(text);
     const marks = markTokens(text, tokens, self, new Set());
     tokens.forEach((t, k) => {
-      if (marks[k] && !isSentenceStart(text, t.start) && t.word.length >= 2) found.add(t.word);
+      const start = isSentenceStart(text, t.start) && !isAfterColon(text, t.start);
+      if (marks[k] && !start && t.word.length >= 2) found.add(t.word);
     });
   }
   return [...found].sort();
@@ -539,8 +632,10 @@ export function anonymise(input: string, options: AnonymiseOptions = {}): Anonym
   const ownNouns = collectProperNouns([t], options.selfNames ?? []);
   t = redactTokens(t);
   t = redactAddresses(t);
+  t = redactPrivateTerms(t, privateTermList(options.privateTerms, self));
   t = redactFigures(t);
   t = t.replace(SPELLED_MONEY, PLACEHOLDERS.number);
+  t = redactGlued(t, self);
   const { people, companies } = splitKnown(options.knownNames ?? [], self);
   t = redactKnown(t, companies, PLACEHOLDERS.company);
   t = redactCompanySuffix(t, self);

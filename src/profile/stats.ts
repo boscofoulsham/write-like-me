@@ -3,7 +3,18 @@ import type { Channel, ChannelStyle, Frequency } from "./schema.ts";
 import { CHANNELS } from "./schema.ts";
 import { detectGreeting, detectSignOff } from "./lines.ts";
 import { countSpelling } from "./spelling.ts";
-import { STOPWORDS, countWords, hasEmoji, splitSentences } from "./text.ts";
+import {
+  STOPWORDS,
+  countWords,
+  endsWithSentencePunctuation,
+  hasEmoji,
+  isListItem,
+  isNameLine,
+  isSignatureLine,
+  isTableRow,
+  splitSentences,
+  unwrapLines,
+} from "./text.ts";
 
 /** Style measured from samples, used to propose profile fields. Every field is evidence, not a guess. */
 export interface StyleStats {
@@ -19,9 +30,13 @@ export interface StyleStats {
   firstPersonRate: number;
 }
 
-/** Used when there is not a single sentence to measure. */
+/** Used when there are too few prose sentences to measure. */
 const DEFAULT_TARGET_WORDS = 12;
 const DEFAULT_MAX_WORDS = 20;
+/** Sentence length is only measured from at least this many prose sentences. */
+export const MIN_PROSE_SENTENCES = 5;
+/** A sentence shorter than this with no full stop, ! or ? is a label ("Lead time"), not prose. */
+const MIN_LABEL_WORDS = 4;
 const MIN_SPELLING_HITS = 3;
 const MIN_LOWERCASE_SAMPLES = 3;
 const LOWERCASE_SHARE = 0.8;
@@ -63,6 +78,32 @@ function bodyOf(text: string): string {
     }
   }
   return lines.join("\n");
+}
+
+/** A greeting, a sign-off phrase or a lone name: never prose. */
+function isGreetingOrSignOff(line: string): boolean {
+  if (detectGreeting(line) !== undefined) return true;
+  // detectSignOff never treats a whole message as a sign-off, so give it a line before.
+  return detectSignOff(`x\n${line}`) !== undefined;
+}
+
+/**
+ * The sentences of a sample that are prose: list items, table rows, greetings, sign-offs, signature lines and short
+ * labels with no sentence punctuation are left out, and hard-wrapped lines are joined first.
+ */
+export function proseSentences(text: string): string[] {
+  const out: string[] = [];
+  for (const line of unwrapLines(bodyOf(text).split("\n"))) {
+    if (line === "" || isListItem(line) || isTableRow(line) || isSignatureLine(line) || isGreetingOrSignOff(line)) continue;
+    if (isNameLine(line) && !endsWithSentencePunctuation(line)) continue;
+    for (const sentence of splitSentences(line)) {
+      const words = countWords(sentence);
+      if (words === 0) continue;
+      if (words < MIN_LABEL_WORDS && !endsWithSentencePunctuation(sentence)) continue;
+      out.push(sentence);
+    }
+  }
+  return out;
 }
 
 function startsWithCapital(sentence: string): boolean | undefined {
@@ -161,20 +202,18 @@ export function styleStats(samples: RawSample[]): StyleStats {
     const sign = detectSignOff(s.text);
     if (sign) signOffs.set(s.channel, [...(signOffs.get(s.channel) ?? []), sign.text]);
 
-    const body = bodyOf(s.text);
-    bodies.push(body);
-    for (const sentence of splitSentences(body)) {
-      const words = countWords(sentence);
-      if (words === 0) continue;
-      wordCounts.push(words);
+    bodies.push(bodyOf(s.text));
+    for (const sentence of proseSentences(s.text)) {
+      wordCounts.push(countWords(sentence));
       sentenceTotal++;
       if (FIRST_PERSON.test(sentence)) firstPerson++;
     }
   }
 
   wordCounts.sort((a, b) => a - b);
-  const target = wordCounts.length === 0 ? DEFAULT_TARGET_WORDS : Math.max(1, Math.round(median(wordCounts)));
-  const max = wordCounts.length === 0 ? DEFAULT_MAX_WORDS : Math.max(target, percentile(wordCounts, 0.9));
+  const measured = wordCounts.length >= MIN_PROSE_SENTENCES;
+  const target = measured ? Math.max(1, Math.round(median(wordCounts))) : DEFAULT_TARGET_WORDS;
+  const max = measured ? Math.max(target, percentile(wordCounts, 0.9)) : DEFAULT_MAX_WORDS;
 
   const lowercase_channels = CHANNELS.filter((c) => {
     const e = lowerByChannel.get(c);

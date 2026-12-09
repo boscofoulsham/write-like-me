@@ -157,3 +157,68 @@ describe("collectProperNouns", () => {
     expect(collectProperNouns(["Lovely to meet you."])).toEqual([]);
   });
 });
+
+describe("anonymise: live-run regressions", () => {
+  it("replaces outward postcodes on their own", () => {
+    expect(a("near Leeds (LS9 postcode) and SW1A, NW1 or EC1V.")).toBe("near {name} ({address} postcode) and {address}, {address} or {address}.");
+    expect(a("the ls9 postcode and postcode: m4")).toBe("the {address} postcode and postcode: {address}");
+  });
+
+  it("leaves codes that only look like postcodes", () => {
+    expect(a("Our B2B and B2C plans for Q3 cut CO2 and add vitamin B12, stored in S3.")).toBe(
+      "Our B2B and B2C plans for Q3 cut CO2 and add vitamin B12, stored in S3.",
+    );
+  });
+
+  it("leaves no house number in front of an address", () => {
+    expect(a("Registered office: 71-73 Example Road, Exampleton")).not.toMatch(/\d/);
+    expect(a("Send it to 14-16 Example Road please.")).toBe("Send it to {address} please.");
+    expect(a("deliver to 71-{address} or 12, {address} or 4a {address}")).toBe("deliver to {address} or {address} or {address}");
+  });
+
+  it("never redacts common trade and compliance acronyms", () => {
+    const text = "What is the MOQ, and the EXW, DDP or FOB price per SKU? We need CE, UKCA, PIF, CPNP, SDS, COA, MSDS and CPSR files from the OEM or ODM, in USD.";
+    expect(a(text)).toBe(text);
+  });
+
+  it("still redacts unfamiliar all-caps names", () => {
+    expect(a("We met the team at ZORBEX yesterday.")).toBe("We met the team at {company} yesterday.");
+  });
+
+  it("keeps ordinary English words at a sentence start, even when seen capitalised elsewhere", () => {
+    const proper = ["Packaging", "Formula", "Product"];
+    const text = "Packaging: a stock tube. Formula: your existing one. Product photos are welcome.";
+    expect(anonymise(text, { selfNames: ["Jamie"], properNouns: proper }).text).toBe(text);
+    // Mid-sentence they are still treated as names.
+    expect(anonymise("we use Packaging here", { selfNames: ["Jamie"], properNouns: proper }).text).toBe("we use {name} here");
+  });
+
+  it("still catches a name at a sentence start when it is not an ordinary word", () => {
+    expect(anonymise("Priya said yes.", { properNouns: ["Priya"] }).text).toBe("{name} said yes.");
+    expect(anonymise("Mark said yes.", { properNouns: ["Mark"] }).text).toBe("{name} said yes.");
+  });
+
+  it("treats an unfamiliar capitalised word after a colon as a name", () => {
+    expect(a("Brand: Kestrelle is a new brand.")).toBe("Brand: {name} is a new brand.");
+    expect(a("Supplier: Thursday works.")).toBe("Supplier: Thursday works.");
+    expect(collectProperNouns(["Brand: Kestrelle is new."])).toEqual(["Kestrelle"]);
+  });
+
+  it("replaces shop names and usernames with digits inside them", () => {
+    expect(a('thanks for flagging Shopname2U, and the seller "seller4yourself" too')).toBe('thanks for flagging {company}, and the seller "{handle}" too');
+    expect(a("a 2-test kit, B2B, mp3 and 4x4 stay")).toBe("a 2-test kit, B2B, mp3 and 4x4 stay");
+  });
+
+  it("replaces private terms such as a surname, inside usernames and paths too", () => {
+    const p = (text: string) => anonymise(text, { selfNames: ["Jamie"], privateTerms: ["rowe", "jamierowe", "rowefamily"] }).text;
+    expect(p("Clone jamierowe/shelfmark and ask Rowe.")).toBe("Clone {handle} and ask {name}.");
+    expect(p("(jamierowe) and ROWE's")).toBe("({name}) and {name}'s");
+    expect(p("the rowefamily2026 account")).toBe("the {handle} account");
+    // Short terms only match whole words.
+    expect(p("she browed the rowboat")).toBe("she browed the rowboat");
+  });
+
+  it("ignores private terms that are common words or the person's own name", () => {
+    expect(anonymise("hello there, Jamie here", { selfNames: ["Jamie"], privateTerms: ["hello", "jamie", "x"] }).text).toBe("hello there, Jamie here");
+  });
+});

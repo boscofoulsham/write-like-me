@@ -100,9 +100,13 @@ export const NUMBER_UNIT_SUFFIXES: ReadonlySet<string> = new Set([
   "x", "am", "pm", "kw", "mw",
 ]);
 
-/** Weekday names to 0 (Sunday) .. 6 (Saturday), matching Date.prototype.getUTCDay. */
+/**
+ * Weekday names to 0 (Sunday) .. 6 (Saturday), matching Date.prototype.getUTCDay. The short forms ("thu", "sat") are
+ * only read as weekdays right before a dated day ("Sat 14 Jan"); see extract.ts.
+ */
 export const WEEKDAYS: ReadonlyMap<string, number> = new Map([
   ["sunday", 0], ["monday", 1], ["tuesday", 2], ["wednesday", 3], ["thursday", 4], ["friday", 5], ["saturday", 6],
+  ["sun", 0], ["mon", 1], ["tue", 2], ["wed", 3], ["thu", 4], ["thur", 4], ["fri", 5], ["sat", 6],
 ]);
 
 /** Top-level domains accepted for bare domains (no scheme). Kept short so file names like README.md stay out. */

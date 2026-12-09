@@ -5,12 +5,14 @@ import { InputError, readTextFile, UsageError, println } from "../io.ts";
 import type { Ctx } from "../io.ts";
 import { BUILD_USAGE } from "../usage.ts";
 import { sanitiseOneLine } from "../sanitise.ts";
-import { buildProfileDraft } from "../../onboarding/build.ts";
+import { buildProfileDraft, type KeepTopic } from "../../onboarding/build.ts";
 import { readGmailJson, readLinkedInExport, readMbox, readMemory, readPaste } from "../../onboarding/sources/index.ts";
 import { renderProfile } from "../../profile/render.ts";
 import type { RawSample } from "../../types.ts";
 
 const HINT = 'Run "write-like-me profile build --help" for usage.';
+/** Topics --keep-topic may keep. Government ID and credentials are never kept. */
+const KEEPABLE_TOPICS: readonly KeepTopic[] = ["health", "finance"];
 
 export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   const { values, positionals } = parse(
@@ -26,6 +28,8 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
       memory: { type: "string", multiple: true },
       paste: { type: "string", multiple: true },
       "known-name": { type: "string", multiple: true },
+      "keep-topic": { type: "string", multiple: true },
+      "keep-ai-drafted": { type: "boolean" },
       out: { type: "string" },
       write: { type: "boolean" },
       force: { type: "boolean" },
@@ -60,6 +64,17 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   if (hasLinkedIn && !meName) throw new UsageError("--linkedin-messages and --linkedin-shares need --me-name <name as on LinkedIn>", HINT);
   if (meName !== undefined && !hasLinkedIn) throw new UsageError("--me-name only makes sense with --linkedin-messages or --linkedin-shares", HINT);
   if (values.write && !values.out) throw new UsageError("--write needs --out <file>", HINT);
+  const keepTopics: KeepTopic[] = [];
+  for (const topic of values["keep-topic"] ?? []) {
+    const t = topic.trim().toLowerCase();
+    if (!(KEEPABLE_TOPICS as readonly string[]).includes(t)) {
+      throw new UsageError(
+        `--keep-topic takes health or finance (got "${sanitiseOneLine(topic)}"). Samples about ID documents or passwords are always dropped.`,
+        HINT,
+      );
+    }
+    if (!keepTopics.includes(t as KeepTopic)) keepTopics.push(t as KeepTopic);
+  }
   const today = values.today ?? new Date().toISOString().slice(0, 10);
   if (!isRealDate(today)) throw new UsageError(`--today must be a real date like 2026-12-09 (got "${sanitiseOneLine(today)}")`, HINT);
 
@@ -80,10 +95,21 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   for (const f of memory) samples.push(...readMemory(await readTextFile(f), basename(f)));
   for (const f of paste) samples.push(...readPaste(await readTextFile(f)));
 
-  const result = buildProfileDraft({ name, samples, knownNames: values["known-name"] ?? [], selfNames: [name], today });
+  const result = buildProfileDraft({
+    name,
+    samples,
+    knownNames: values["known-name"] ?? [],
+    selfNames: [name],
+    selfAddresses: me,
+    selfFullNames: meName !== undefined ? [meName] : [],
+    keepTopics,
+    keepAiDrafted: values["keep-ai-drafted"] === true,
+    today,
+  });
   const rendered = renderProfile(result.profile, result.body);
 
-  println(ctx.io, `Kept ${result.kept} samples, dropped ${result.dropped.length}.`);
+  const leftOut = result.aiDrafted > 0 ? ` Left out ${result.aiDrafted} as AI-drafted.` : "";
+  println(ctx.io, `Kept ${result.kept} samples, dropped ${result.dropped.length}.${leftOut}`);
   if (result.redactions.length > 0) {
     println(ctx.io, `Anonymised: ${result.redactions.map((r) => `${r.count} ${r.kind} (${r.placeholder})`).join(", ")}.`);
   }

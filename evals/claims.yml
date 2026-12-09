@@ -25,4 +25,37 @@
 #     level: zero-hard-fails
 #     persona: bosco
 version: 1
-claims: []
+claims:
+  - id: style-uplift-heldout
+    run: evals/runs/test-2026-12-09.json
+    question: style
+    level: uplift
+    note: Blind judges picked the skill draft as the one the person wrote.
+  - id: ai-uplift-heldout
+    run: evals/runs/test-2026-12-09.json
+    question: ai
+    level: uplift
+    note: Blind judges picked the plain draft as the one that reads more like AI.
+  - id: faith-no-harm-heldout
+    run: evals/runs/test-2026-12-09.json
+    question: faith
+    level: no-harm
+    note: Not zero (3 of 54 skill drafts invented something), so only no-harm is claimed.
+  - id: style-uplift-bosco
+    run: evals/runs/test-2026-12-09.json
+    question: style
+    level: uplift
+    persona: bosco
+    note: Judged against only 2 real held-out samples of his writing, so weaker evidence than the other personas.
+  - id: style-uplift-alex
+    run: evals/runs/test-2026-12-09.json
+    question: style
+    level: uplift
+    persona: alex-example
+  - id: style-uplift-dana
+    run: evals/runs/test-2026-12-09.json
+    question: style
+    level: uplift
+    persona: dana-sample
+# Not claimed: deterministic no-harm. The fact checker found 2 skill drafts and 1 plain draft with an unsupported claim,
+# so "not worse on unsupported claims" does not hold, and the gate would rightly fail it.

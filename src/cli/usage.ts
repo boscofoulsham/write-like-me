@@ -35,11 +35,16 @@ Options:
 export const FACTS_USAGE = `Usage: write-like-me facts <draft-file> --source <name>=<file> [--source ...] [options]
 
 List every checkable claim in a draft that no source backs. A gap is a question for the
-person, never something to guess. The profile file, if given, counts as a source named "profile".
+person, never something to guess.
+
+The profile, if given, is a source named "profile" that holds only the person's name,
+templates, greetings, sign-offs and own phrases. It never backs a relationship claim
+("as we discussed") or a relative date ("last week"). Its samples are other messages,
+so they back nothing here.
 
 Options:
   --source <name>=<file>  A file the draft may draw on (repeatable)
-  --profile <file>        Voice profile, used as a source named "profile"
+  --profile <file>        Voice profile (must be valid), used as described above
   --format <format>       text (default) or json
   -h, --help              Print this help
 `;
@@ -78,6 +83,9 @@ Sources (at least one):
 Options:
   --name <first name>     The name you sign with (required)
   --known-name <name>     A person or company to always anonymise (repeatable)
+  --keep-topic <topic>    Keep samples about health or finance instead of dropping them (repeatable;
+                          ID documents and passwords are always dropped)
+  --keep-ai-drafted       Keep samples that read as AI-drafted (left out by default)
   --out <file>            Where --write saves the profile
   --write                 Save the profile to --out
   --force                 Overwrite an existing --out file

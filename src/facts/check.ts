@@ -21,11 +21,19 @@
 //   tolerated. A multiword name must appear in sequence, or reordered around connectors only ("Oxford
 //   University" is backed by "University of Oxford").
 // - relationship: see relationship.ts. Some source shows that this kind of contact happened.
+//
+// The profile is a limited source. A source named "profile" (see profile-source.ts, which builds it from the
+// person's name, approved templates, greetings, sign-offs and own phrases) may back who the person is and wording
+// they approved, never facts about this message. So it never backs a relationship claim ("as we discussed") or a
+// relative date ("last week", "yesterday", "next Tuesday", or a bare weekday such as "on Tuesday"): those say
+// something about this sender and this reader, and only the request, the thread or the user's facts can show it.
+// Such a claim is backed by another source or reported as unsupported.
 
 import type { Claim, FactCheckResult, FactSource, SupportedClaim } from "../types.ts";
 import { claimsWithNorms, extractDetailed, type Norm } from "./extract.ts";
 import { NAME_CONNECTORS } from "./lexicon.ts";
 import { WORD_RE, normaliseNameToken, numberKey, singular, vagueRange, weekdayOf } from "./normalise.ts";
+import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 import { relationshipEvidence, type RelType } from "./relationship.ts";
 
 interface SourceIndex {
@@ -301,9 +309,21 @@ function supports(idx: SourceIndex, n: Norm): boolean {
 }
 
 /**
+ * True for a claim about this message that the profile may never back: a relationship claim, or a relative date
+ * (a "rel-date" such as "last week" or "next Tuesday", or a weekday named without a date).
+ */
+function aboutThisMessage(n: Norm): boolean {
+  return n.t === "relationship" || n.t === "rel-date" || n.t === "weekday";
+}
+
+/**
  * Extracts every claim from the draft and looks for support in each source, in the order given. A claim is
  * supported by the first source that backs it. Repeated claims (same kind and normalised value) are reported once,
  * at their first position.
+ *
+ * A source named "profile" never backs a relationship claim or a relative date (see the header comment): such a
+ * claim lands in `supported` only when another source backs it, and otherwise in `unsupported`, whatever the
+ * profile text says.
  */
 export function checkFacts(draft: string, sources: FactSource[]): FactCheckResult {
   const extracted = claimsWithNorms(extractDetailed(draft, "draft"));
@@ -313,7 +333,9 @@ export function checkFacts(draft: string, sources: FactSource[]): FactCheckResul
   const unsupported: Claim[] = [];
   for (const { claim, norm } of extracted) {
     claims.push(claim);
-    const backer = indexes.find((idx) => supports(idx, norm));
+    const backer = indexes.find(
+      (idx) => !(idx.name === PROFILE_SOURCE_NAME && aboutThisMessage(norm)) && supports(idx, norm),
+    );
     if (backer) supported.push({ claim, source: backer.name });
     else unsupported.push(claim);
   }

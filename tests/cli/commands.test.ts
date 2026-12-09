@@ -53,6 +53,11 @@ vi.mock("../../src/facts/check.ts", () => ({
   },
 }));
 
+vi.mock("../../src/facts/profile-source.ts", () => ({
+  PROFILE_SOURCE_NAME: "profile",
+  profileFactSource: (p: { name: string }) => ({ name: "profile", text: `profile source for ${p.name}: 42` }),
+}));
+
 vi.mock("../../src/profile/load.ts", async (orig) => {
   const real = await orig<typeof import("../../src/profile/load.ts")>();
   const parse = (md: string, source = "<profile>") => {
@@ -77,6 +82,8 @@ vi.mock("../../src/onboarding/build.ts", () => ({
       kept: 3,
       dropped: [{ id: "x", reason: "health" }],
       redactions: [{ kind: "email", placeholder: "{email}", count: 2 }],
+      aiDrafted: (input as { keepAiDrafted?: boolean }).keepAiDrafted ? 0 : 1,
+      keptTopics: {},
       review: ["Check the sign-off", `Hostile \u001b[31mnote`],
     };
   },
@@ -297,12 +304,23 @@ describe("facts", () => {
     expect(r.out).toContain("0 unsupported");
   });
 
-  it("counts the profile file text as a source named profile", async () => {
+  it("loads the profile and passes profileFactSource, never the raw file text", async () => {
+    // The mocked loader gives { name: "Sam" }; the mocked profileFactSource turns that into text holding "42".
+    const p = await tmp.file("p.md", "notes say we founded it in 2019");
+    const backed = await run(["facts", await tmp.file("draft.txt", "We have 42."), "--profile", p, "--format", "json"]);
+    expect(backed.code).toBe(0);
+    expect(JSON.parse(backed.out).supported[0].source).toBe("profile");
+    const raw = await run(["facts", await tmp.file("draft.txt", "Founded in 2019."), "--profile", p, "--format", "json"]);
+    expect(raw.code).toBe(1);
+    expect(JSON.parse(raw.out).unsupported[0].text).toBe("2019");
+  });
+
+  it("prints a ProfileError's issues and exits 2 for an invalid --profile", async () => {
     const d = await tmp.file("draft.txt", "Founded in 2019.");
-    const p = await tmp.file("p.md", "motily founded 2019");
-    const r = await run(["facts", d, "--profile", p, "--format", "json"]);
-    expect(r.code).toBe(0);
-    expect(JSON.parse(r.out).supported[0].source).toBe("profile");
+    const p = await tmp.file("p.md", "INVALID");
+    const r = await run(["facts", d, "--profile", p]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("channels.email.max_words: expected a positive integer");
   });
 
   it("rejects a malformed --source with exit 2", async () => {
@@ -397,6 +415,44 @@ describe("profile build", () => {
     const input = calls.build[0] as { samples: unknown[]; knownNames: string[] };
     expect(input.samples).toHaveLength(5);
     expect(input.knownNames).toEqual(["Acme", "Bea"]);
+  });
+
+  it("passes the person's addresses and LinkedIn name through so their surname can be anonymised", async () => {
+    const g = await tmp.file("g.json", "[]");
+    const ls = await tmp.file("Shares.csv", "shares");
+    const r = await run(["profile", "build", "--name", "Sam", "--gmail-json", g, "--me", "sam.example@example.com", "--linkedin-shares", ls, "--me-name", "Sam Example"]);
+    expect(r.code).toBe(0);
+    expect(calls.build[0]).toMatchObject({ selfNames: ["Sam"], selfAddresses: ["sam.example@example.com"], selfFullNames: ["Sam Example"] });
+  });
+
+  it("--keep-ai-drafted turns the AI-drafted filter off, and the count is printed when it is on", async () => {
+    const f = await tmp.file("p.txt", "hi");
+    const on = await run(["profile", "build", "--name", "Sam", "--paste", f]);
+    expect(calls.build[0]).toMatchObject({ keepAiDrafted: false, keepTopics: [] });
+    expect(on.out).toContain("Kept 3 samples, dropped 1. Left out 1 as AI-drafted.");
+    calls.build.length = 0;
+    const off = await run(["profile", "build", "--name", "Sam", "--paste", f, "--keep-ai-drafted"]);
+    expect(off.code).toBe(0);
+    expect(calls.build[0]).toMatchObject({ keepAiDrafted: true });
+    expect(off.out).toContain("Kept 3 samples, dropped 1.\n");
+  });
+
+  it("--keep-topic takes health and finance only, repeatable", async () => {
+    const f = await tmp.file("p.txt", "hi");
+    const ok = await run(["profile", "build", "--name", "Sam", "--paste", f, "--keep-topic", "health", "--keep-topic", "Finance", "--keep-topic", "health"]);
+    expect(ok.code).toBe(0);
+    expect(calls.build[0]).toMatchObject({ keepTopics: ["health", "finance"] });
+    for (const bad of ["government-id", "credentials", "passwords", ""]) {
+      const r = await run(["profile", "build", "--name", "Sam", "--paste", f, "--keep-topic", bad]);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain("--keep-topic takes health or finance");
+    }
+  });
+
+  it("lists the new options in --help", async () => {
+    const r = await run(["profile", "build", "--help"]);
+    expect(r.out).toContain("--keep-topic <topic>");
+    expect(r.out).toContain("--keep-ai-drafted");
   });
 
   it("--write saves to --out, refuses to overwrite without --force, and overwrites with it", async () => {

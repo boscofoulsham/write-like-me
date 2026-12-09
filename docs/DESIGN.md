@@ -26,7 +26,12 @@ worse than sounding like AI, because the person is the one who sends it.
    with no code) and the CLI never drift apart.
 4. **The fact checker** (`write-like-me facts`). Pulls every checkable claim out of a draft (numbers, money,
    percentages, dates, links, emails, proper nouns, relationship claims such as "as we discussed") and reports the
-   ones no source backs. The rule it enforces: a gap becomes a question to the user, never a guess.
+   ones no source backs. The rule it enforces: a gap becomes a question to the user, never a guess. The profile
+   may only back the person's identity and approved wording, never facts about this message: as a source it holds
+   only the name, template text, greetings, sign-offs and own phrases (`src/facts/profile-source.ts`), never the
+   samples, pairs, notes, body or provenance, because samples are other messages and their facts belong to those
+   messages. A source named "profile" never backs a relationship claim or a relative date ("last week", "next
+   Tuesday"). The CLI's `--profile` and the eval metrics both use this.
 5. **Onboarding** (`write-like-me profile build`). A ladder the person picks from: (a) automated, from their own
    sent mail (via whatever Gmail MCP the agent has, saved as JSON or an mbox) and their LinkedIn data export;
    (b) approved drafts from a memory store (mcp-commonplace compatible); (c) pasted samples. Only text the person

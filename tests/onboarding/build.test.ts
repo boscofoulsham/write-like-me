@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_PROFILE_SAMPLES, REGISTER_PLACEHOLDER, buildProfileDraftWith, pickSamples, type BuildInput } from "../../src/onboarding/build.ts";
+import {
+  MAX_PROFILE_SAMPLES,
+  REGISTER_PLACEHOLDER,
+  buildProfileDraftWith,
+  isMostlyList,
+  pickSamples,
+  privateTermsFor,
+  readsAsAiDrafted,
+  shortenSignOffName,
+  type BuildInput,
+} from "../../src/onboarding/build.ts";
 import { VoiceProfile } from "../../src/profile/schema.ts";
 import type { StyleStats } from "../../src/profile/stats.ts";
 import type { RawSample } from "../../src/types.ts";
@@ -201,5 +211,162 @@ describe("pickSamples", () => {
     const long = sample("long", "x ".repeat(1500), "email");
     const picked = pickSamples([sample("a", "short one here", "email"), sample("b", "a somewhat longer one here", "email"), long], 2);
     expect(picked.map((p) => p.text)).toEqual(["a somewhat longer one here", "short one here"]);
+  });
+});
+
+describe("pickSamples: preferred lengths", () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i % 10 === 0 ? "x" : ""}ord`).join(" ");
+
+  it("prefers 20 to 200 words, then shorter or up to 300, then over 300 last", () => {
+    const picked = pickSamples(
+      [
+        sample("huge", words(450), "email"),
+        sample("tiny", words(8), "email"),
+        sample("mid", words(120), "email"),
+        sample("edge", words(250), "email"),
+        sample("small", words(25), "email"),
+      ],
+      5,
+    );
+    expect(picked.map((p) => p.text.split(" ").length)).toEqual([120, 25, 250, 8, 450]);
+  });
+
+  it("only uses a very long sample when nothing else is left", () => {
+    const picked = pickSamples([sample("huge", words(450), "email"), sample("mid", words(60), "email")], 1);
+    expect(picked.map((p) => p.text.split(" ").length)).toEqual([60]);
+  });
+});
+
+describe("signature sign-offs", () => {
+  it("shortenSignOffName keeps the first name only", () => {
+    expect(shortenSignOffName("Thanks for this.\n\nKind regards,\nJamie Rowe", "Jamie")).toBe("Thanks for this.\n\nKind regards,\nJamie");
+    expect(shortenSignOffName("Thanks for this.\n\njamie rowe", "Jamie")).toBe("Thanks for this.\n\njamie rowe");
+    expect(shortenSignOffName("Thanks for this.\n\nPriya Natarajan", "Jamie")).toBe("Thanks for this.\n\nPriya Natarajan");
+    expect(shortenSignOffName("Thanks for this.\nJamie", "Jamie")).toBe("Thanks for this.\nJamie");
+    expect(shortenSignOffName("Jamie Rowe", "Jamie")).toBe("Jamie Rowe");
+  });
+
+  it("cuts the signature block and the surname, and still uses the signature to find names", () => {
+    const r = build([
+      sample(
+        "a",
+        "Hi Lena,\n\nThanks for the catalogue, the glaze range looks lovely.\n\nKind regards,\nJamie Rowe\nFounder, Kestrelle\njamie@example.com\nRegistered office: 1 Example Street, Exampleton, EX1 2AB",
+      ),
+      sample("b", "Kestrelle is launching in the spring and I can't wait to show you the first mugs."),
+    ]);
+    const text = r.profile.samples.map((p) => p.text).join("\n");
+    expect(text).toContain("Kind regards,\nJamie");
+    expect(text).not.toMatch(/Rowe|Founder|Registered|Example Street|Kestrelle|@/);
+  });
+});
+
+describe("surname and usernames", () => {
+  it("privateTermsFor takes surnames and usernames from addresses and full names, never the first name", () => {
+    expect(privateTermsFor(["Jamie"], ["jamie.rowe@example.com", "jamiedrowe@example.org", "hello@example.com"], ["Jamie Rowe"]).sort()).toEqual(
+      ["jamie.rowe", "jamiedrowe", "jamierowe", "rowe"].sort(),
+    );
+    expect(privateTermsFor(["Jamie"], [], [])).toEqual([]);
+  });
+
+  it("replaces the surname wherever it appears in a sample", () => {
+    const r = build([sample("a", "The repo is at jamierowe/shelfmark, and Rowe Studio is my old shop name.", "email", "gmail")], {
+      selfAddresses: ["jamie.rowe@example.com"],
+    });
+    expect(r.profile.samples[0]?.text).not.toMatch(/rowe/i);
+  });
+});
+
+describe("AI-drafted samples", () => {
+  const AI = sample("ai", "Hi Priya,\n\nI hope this finds you well. I wanted to share a few thoughts on the plan.\n\nBest,\nJamie", "email", "gmail");
+  const AI2 = sample(
+    "ai2",
+    "Hi Tom,\n\nJust checking in on the page. It's not just a layout change, it's a whole new way of thinking. Clear, simple and honest.\n\nBest,\nJamie",
+    "email",
+    "gmail",
+  );
+
+  it("readsAsAiDrafted: any error, or three or more warnings", () => {
+    expect(readsAsAiDrafted(AI.text, "email")).toBe(true);
+    expect(readsAsAiDrafted(AI2.text, "email")).toBe(true);
+    expect(readsAsAiDrafted("It's not just a layout change, it's a new way of thinking. Clear, simple and honest.", "email")).toBe(false);
+    expect(readsAsAiDrafted("Thanks for the call, see you Friday.", "email")).toBe(false);
+  });
+
+  it("leaves them out of the stats and the samples, and says so", () => {
+    const stats = vi.fn((s: RawSample[]) => fakeStats(s));
+    const r = build([...ORDINARY, AI, AI2], {}, stats);
+    expect(stats.mock.calls[0]?.[0].map((s) => s.id)).toEqual(["s1", "s2", "s3"]);
+    expect(r.kept).toBe(3);
+    expect(r.aiDrafted).toBe(2);
+    expect(r.review).toContain(
+      "Left out 2 samples that read as AI-drafted (for example they use phrases like 'I hope this finds you well'). If you wrote them yourself, add them back by pasting them.",
+    );
+    expect(JSON.stringify(r.profile)).not.toContain("hope this finds");
+  });
+
+  it("uses singular wording for one", () => {
+    const r = build([...ORDINARY, AI]);
+    expect(r.review).toContain(
+      "Left out 1 sample that reads as AI-drafted (for example it uses phrases like 'I hope this finds you well'). If you wrote it yourself, add it back by pasting it.",
+    );
+  });
+
+  it("keeps them with keepAiDrafted, and always keeps pasted samples", () => {
+    const kept = build([...ORDINARY, AI, AI2], { keepAiDrafted: true });
+    expect(kept.kept).toBe(5);
+    expect(kept.aiDrafted).toBe(0);
+    expect(kept.review.some((n) => n.startsWith("Left out"))).toBe(false);
+    const pasted = build([...ORDINARY, { ...AI, source: "paste" }]);
+    expect(pasted.kept).toBe(4);
+    expect(pasted.aiDrafted).toBe(0);
+  });
+});
+
+describe("mostly-list samples", () => {
+  it("isMostlyList: over half the non-empty lines are list items or table rows", () => {
+    expect(isMostlyList("Prices:\n1. Tube\n2. Brush\n3. Box")).toBe(true);
+    expect(isMostlyList("| a | b |\n| --- | --- |\n| 1 | 2 |\nThanks")).toBe(true);
+    expect(isMostlyList("Hi Lena,\nThanks for this.\n1. Tube\n2. Brush")).toBe(false);
+    expect(isMostlyList("1. Clone the repo and check the name is still\nfree on the registry.\n2. Publish it.\nThanks")).toBe(true);
+    expect(isMostlyList("")).toBe(false);
+  });
+
+  it("are counted for the stats but not shown as samples", () => {
+    const list = sample("list", "Hi Lena,\n\n1. Unit price.\n2. Lead time.\n3. Sample cost.\n4. Photos.\n\nThanks,\nJamie");
+    const stats = vi.fn((s: RawSample[]) => fakeStats(s));
+    const r = build([...ORDINARY, list], {}, stats);
+    expect(stats.mock.calls[0]?.[0].map((s) => s.id)).toContain("list");
+    expect(r.kept).toBe(4);
+    expect(r.profile.samples.some((p) => p.text.includes("Lead time"))).toBe(false);
+  });
+});
+
+describe("keepTopics", () => {
+  const HEALTH = sample("h", "Our new blood pressure monitor is live on the shop from Monday, could you add the bundle too?");
+  const MONEY = sample("f", "Could you send the invoice for the March order when you get a chance?");
+  const ID = sample("id", "Please bring your passport to the office on Friday so we can check it.");
+
+  it("drops health and finance by default", () => {
+    const r = build([...ORDINARY, HEALTH, MONEY]);
+    expect(r.dropped.map((d) => d.reason)).toEqual(["health", "finance"]);
+    expect(r.keptTopics).toEqual({});
+  });
+
+  it("keeps the topics asked for, anonymised, with a review note", () => {
+    const r = build([...ORDINARY, HEALTH, MONEY], { keepTopics: ["health"] });
+    expect(r.dropped.map((d) => d.reason)).toEqual(["finance"]);
+    expect(r.keptTopics).toEqual({ health: 1 });
+    expect(r.review).toContain("Kept 1 sample about health because you asked to (--keep-topic health). Check it before saving.");
+    expect(r.profile.samples.some((p) => p.text.includes("blood pressure monitor"))).toBe(true);
+    const both = build([...ORDINARY, HEALTH, MONEY], { keepTopics: ["health", "finance"] });
+    expect(both.dropped).toEqual([]);
+    expect(both.review).toContain("Kept 1 sample about money because you asked to (--keep-topic finance). Check it before saving.");
+  });
+
+  it("never keeps ID documents or credentials, whatever is asked", () => {
+    const r = build([...ORDINARY, ID, sample("c", "the api key for staging is in the vault now")], {
+      keepTopics: ["health", "finance", "government-id", "credentials"] as unknown as BuildInput["keepTopics"],
+    });
+    expect(r.dropped.map((d) => d.reason)).toEqual(["government-id", "credentials"]);
   });
 });

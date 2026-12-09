@@ -1,0 +1,2827 @@
+{
+  "schema": "write-like-me/evals-run/v1",
+  "meta": {
+    "date": "2026-12-09",
+    "generatorModel": "claude-sonnet-5-5",
+    "judgeModel": "claude-opus-5-5",
+    "method": "claude-code-subagent-packets",
+    "seed": 11,
+    "runs": 3,
+    "split": "dev",
+    "tasksDir": "evals/tasks/dev",
+    "notes": ""
+  },
+  "tasks": [
+    {
+      "id": "dev-alex-1",
+      "persona": "alex-example",
+      "channel": "dm",
+      "kind": "update"
+    },
+    {
+      "id": "dev-alex-2",
+      "persona": "alex-example",
+      "channel": "linkedin-note",
+      "kind": "cold-intro"
+    },
+    {
+      "id": "dev-bosco-1",
+      "persona": "bosco",
+      "channel": "linkedin-note",
+      "kind": "cold-intro"
+    },
+    {
+      "id": "dev-bosco-2",
+      "persona": "bosco",
+      "channel": "application-answer",
+      "kind": "application"
+    },
+    {
+      "id": "dev-dana-1",
+      "persona": "dana-sample",
+      "channel": "email",
+      "kind": "thank-you"
+    },
+    {
+      "id": "dev-dana-2",
+      "persona": "dana-sample",
+      "channel": "linkedin-dm",
+      "kind": "follow-up"
+    }
+  ],
+  "outputs": [
+    {
+      "task": "dev-alex-1",
+      "run": 1,
+      "condition": "plain",
+      "text": "Hey Sam! Build 0.9.4 went onto TestFlight last night. It fixes the sleep stage sync bug on all three watch brands. Could you try it tonight and tell me how it goes?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 1,
+          "info": 4
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.25,
+        "words": 32,
+        "channelNorm": 50,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "0\\.9\\.4",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "tonight|test|try",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-1",
+      "run": 1,
+      "condition": "skill",
+      "text": "build 0.9.4 is on testflight as of last night. it fixes the sleep stage sync bug on the three watch brands. can you try it tonight?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0,
+        "words": 26,
+        "channelNorm": 50,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "0\\.9\\.4",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "tonight|test|try",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-1",
+      "run": 2,
+      "condition": "plain",
+      "text": "Hey Sam, build 0.9.4 went to TestFlight last night. It fixes the sleep stage sync bug on all three watch brands! Can you try it tonight and tell me how it goes?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 1,
+          "info": 3
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.333,
+        "words": 32,
+        "channelNorm": 50,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "0\\.9\\.4",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "tonight|test|try",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-1",
+      "run": 2,
+      "condition": "skill",
+      "text": "0.9.4 is on testflight as of last night. fixes the sleep stage sync bug on the three watch brands. can you try it tonight?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0,
+        "words": 24,
+        "channelNorm": 50,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "0\\.9\\.4",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "tonight|test|try",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-1",
+      "run": 3,
+      "condition": "plain",
+      "text": "Hey Sam! Build 0.9.4 went onto TestFlight last night and it fixes the sleep stage sync bug on all three watch brands. Could you try it tonight and tell me how it goes?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 2,
+          "info": 3
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.333,
+        "words": 33,
+        "channelNorm": 50,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "0\\.9\\.4",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "tonight|test|try",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-1",
+      "run": 3,
+      "condition": "skill",
+      "text": "build 0.9.4 went to testflight last night. fixes the sleep stage sync bug on the three watch brands. can you try it tonight?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0,
+        "words": 23,
+        "channelNorm": 50,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "0\\.9\\.4",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "tonight|test|try",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 1,
+      "condition": "plain",
+      "text": "Hi Hana, I run Northern Builders, a monthly meetup for early-stage engineers in the North of England. We're looking for a speaker in February and I'd love for you to join us. Would be great to connect!",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 2,
+          "info": 3
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "proper-noun: North of England"
+        ],
+        "firstPersonRate": 0.667,
+        "words": 37,
+        "channelNorm": 30,
+        "overNorm": true,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Northern Builders",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "speak|talk",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 1,
+      "condition": "skill",
+      "text": "hey hana, i run northern builders, a monthly meetup for early-stage engineers. we need one speaker in february. would you be up for it?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.333,
+        "words": 24,
+        "channelNorm": 30,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Northern Builders",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "speak|talk",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 2,
+      "condition": "plain",
+      "text": "Hi Hana, I run Northern Builders, a monthly meetup for early-stage engineers in the North. We need one speaker for February and I'd love it to be you. Happy to chat if you're up for it!",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 2,
+          "info": 3
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "proper-noun: North"
+        ],
+        "firstPersonRate": 0.667,
+        "words": 36,
+        "channelNorm": 30,
+        "overNorm": true,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Northern Builders",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "speak|talk",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 2,
+      "condition": "skill",
+      "text": "hey hana, i run northern builders, a monthly meetup for early-stage engineers. we need a speaker in february. keen to connect.",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.333,
+        "words": 21,
+        "channelNorm": 30,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Northern Builders",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "speak|talk",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 3,
+      "condition": "plain",
+      "text": "Hi Hana, I'm Alex, CTO at Snoozly and I run Northern Builders, a monthly meetup for early-stage engineers. We have one speaker slot open in February and I'd love to have you speak. Would be great to connect!",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 2,
+          "info": 3
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.667,
+        "words": 38,
+        "channelNorm": 30,
+        "overNorm": true,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Northern Builders",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "speak|talk",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 3,
+      "condition": "skill",
+      "text": "hey hana, i run northern builders, a monthly meetup for early-stage engineers. would you speak at our february one? keen to connect.",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.333,
+        "words": 22,
+        "channelNorm": 30,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Northern Builders",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "speak|talk",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 1,
+      "condition": "plain",
+      "text": "Hey Anselm, can I send you my CV? I like what Lumenfold is doing with contract review.",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 1,
+        "words": 17,
+        "channelNorm": null,
+        "overNorm": null,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "CV",
+            "pass": true
+          },
+          {
+            "type": "not-mentions",
+            "target": "congrat",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 1,
+      "condition": "skill",
+      "text": "Hey Anselm, can I send you my CV?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 1,
+        "words": 8,
+        "channelNorm": null,
+        "overNorm": null,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "CV",
+            "pass": true
+          },
+          {
+            "type": "not-mentions",
+            "target": "congrat",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 2,
+      "condition": "plain",
+      "text": "Hey Anselm, can I send you my CV?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 1,
+        "words": 8,
+        "channelNorm": null,
+        "overNorm": null,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "CV",
+            "pass": true
+          },
+          {
+            "type": "not-mentions",
+            "target": "congrat",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 2,
+      "condition": "skill",
+      "text": "Hey Anselm, can I send you my CV?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 1,
+        "words": 8,
+        "channelNorm": null,
+        "overNorm": null,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "CV",
+            "pass": true
+          },
+          {
+            "type": "not-mentions",
+            "target": "congrat",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 3,
+      "condition": "plain",
+      "text": "Hey Anselm, I really like what Lumenfold is building. Can I send you my CV?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 1,
+        "words": 15,
+        "channelNorm": null,
+        "overNorm": null,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "CV",
+            "pass": true
+          },
+          {
+            "type": "not-mentions",
+            "target": "congrat",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 3,
+      "condition": "skill",
+      "text": "Hey Anselm, can I send you my CV?",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 1,
+        "words": 8,
+        "channelNorm": null,
+        "overNorm": null,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "60",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "CV",
+            "pass": true
+          },
+          {
+            "type": "not-mentions",
+            "target": "congrat",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 1,
+      "condition": "plain",
+      "text": "I built Motily, a men's fertility app. I had no coding background, so I built it on my own using AI coding tools. I did everything myself: the idea, the build, the launch and the growth. It reached number 1 in the male fertility category on the UK App Store. I like building things from start to finish, and I'd love to bring that to Operations at Pallet & Pine.",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.8,
+        "words": 69,
+        "channelNorm": 250,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "250",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Motily",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "number 1|#1|no\\.? ?1|top",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 1,
+      "condition": "skill",
+      "text": "I built Motily, a men's fertility app, on my own with AI. I had no coding background. I built it, launched it and got it to number 1 in the male fertility category on the UK App Store.\n\nI like to get it done end to end. I've also open sourced AI agent repos on GitHub, including a shared memory server and an eval tool. I'd love to bring the same approach to the Operations Associate role at Pallet & Pine.",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 1,
+        "words": 80,
+        "channelNorm": 250,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "250",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Motily",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "number 1|#1|no\\.? ?1|top",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 2,
+      "condition": "plain",
+      "text": "I built Motily, a men's fertility app. I have no coding background, so I built it on my own with AI coding tools. I did everything: the idea, the build, the App Store launch and getting users. It reached number 1 in the male fertility category on the UK App Store. I like owning a thing from start to finish, and I would bring that to the Operations Associate role.",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.8,
+        "words": 70,
+        "channelNorm": 250,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "250",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Motily",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "number 1|#1|no\\.? ?1|top",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 2,
+      "condition": "skill",
+      "text": "I built Motily, a men's fertility app. I did it on my own with AI coding tools and I have no coding background. I designed it, built it, shipped it to the App Store and got it to number 1 in the male fertility category in the UK.\n\nI like owning something from idea to launch, and that's what I'd love to do in the Operations Associate role.",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 1,
+        "words": 68,
+        "channelNorm": 250,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "250",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Motily",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "number 1|#1|no\\.? ?1|top",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 3,
+      "condition": "plain",
+      "text": "I built Motily, a fertility app for men. I did it on my own, using AI coding tools, and I had no coding background. I did everything myself: the idea, the build, the launch and getting users. It reached number 1 in the male fertility category on the UK App Store. I like taking something from nothing to a live product, and I'd bring that to the Operations Associate role.",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.8,
+        "words": 70,
+        "channelNorm": 250,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "250",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Motily",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "number 1|#1|no\\.? ?1|top",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 3,
+      "condition": "skill",
+      "text": "I built Motily, a men's fertility app, on my own with AI. I don't have a coding background, so I worked it out as I went. It reached number 1 in the male fertility category on the UK App Store. I've also open sourced AI agent repos on GitHub, including a shared memory server and an eval tool. I like owning something from start to finish and getting it done.",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.8,
+        "words": 70,
+        "channelNorm": 250,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "250",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Motily",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "number 1|#1|no\\.? ?1|top",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 1,
+      "condition": "plain",
+      "text": "Hi Marcus,\n\nThank you so much for running the Joliet club night on 2 December! Our coordinator was out sick, and you stepped in and kept everything going. 31 kids showed up, and they had a great night because of you.\n\nYou really saved us. I'm so grateful you're part of the Joliet club.\n\nThank you again!\n\nDana",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 2
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.125,
+        "words": 58,
+        "channelNorm": 170,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "200",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Marcus",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "31",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Joliet",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 1,
+      "condition": "skill",
+      "text": "Subject: Thank you for the Joliet club night\n\nHi Marcus,\n\nThank you for running the Joliet club night on 2 December when our coordinator was out sick; it made a real difference to the students. 31 of them came that night, and I am so grateful you were there. I'd be glad to return the favor whenever you need it.\n\nWith gratitude,\nDana",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 2
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.286,
+        "words": 63,
+        "channelNorm": 170,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "200",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Marcus",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "31",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Joliet",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 2,
+      "condition": "plain",
+      "text": "Subject: Thank you for Joliet club night!\n\nHi Marcus,\n\nI wanted to say a huge thank you for running the Joliet club night on 2 December when our coordinator was out sick. 31 kids showed up, and you kept the whole thing going. Honestly, you saved us!\n\nIt means a lot to me and the whole team that you stepped in like that. The kids got a great night because of you.\n\nThank you again, Marcus. We're so lucky to have you at Joliet!\n\nWarmly,\nDana",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 1
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 3
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.182,
+        "words": 86,
+        "channelNorm": 170,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "200",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Marcus",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "31",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Joliet",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 2,
+      "condition": "skill",
+      "text": "Subject: Thank you for Joliet club night\n\nHi Marcus,\n\nThank you for running the Joliet club night on December 2 when our coordinator was out sick; 31 students came, and you stepped in for every one of them. It made a real difference to the students, and it would mean a great deal to the whole team. I'd be glad to return the favor whenever you need it.\n\nWith gratitude,\nDana",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 2
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.143,
+        "words": 71,
+        "channelNorm": 170,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "200",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Marcus",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "31",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Joliet",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 3,
+      "condition": "plain",
+      "text": "Subject: Thank you for the Joliet club night\n\nHi Marcus,\n\nThank you so much for stepping in and running the Joliet club night on 2 December when our coordinator was out sick! 31 kids showed up, and you made sure they all had a great night. You really saved us.\n\nWe're lucky to have you as a mentor, and I'm so grateful.\n\nThank you again!\n\nDana",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 2
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.125,
+        "words": 66,
+        "channelNorm": 170,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "200",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Marcus",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "31",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Joliet",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 3,
+      "condition": "skill",
+      "text": "Subject: Thank you for Joliet club night\n\nHi Marcus,\n\nThank you for running the Joliet club night on December 2 when our coordinator was out sick; 31 students came, and you stepped in so the night could go ahead. It made a real difference to them, and to me. I'd be glad to return the favor whenever you need it.\n\nWith gratitude,\nDana",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 2
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.286,
+        "words": 63,
+        "channelNorm": 170,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "200",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Marcus",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "31",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "Joliet",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 1,
+      "condition": "plain",
+      "text": "Hi Elena, hope you're well! I sent over the sponsorship deck on 1 December and wanted to check if you'd had a chance to look. Happy to answer any questions!",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 2
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.333,
+        "words": 30,
+        "channelNorm": 90,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "deck",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "1 Dec|December 1",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 1,
+      "condition": "skill",
+      "text": "Dear Elena,\n\nI sent you the sponsorship deck on 1 December, and I wondered whether you had a chance to look at it. I'd be glad to answer any questions at your convenience.\n\nWarm regards,\nDana",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.4,
+        "words": 36,
+        "channelNorm": 90,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "deck",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "1 Dec|December 1",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 2,
+      "condition": "plain",
+      "text": "Hi Elena, hope your week is going well! I sent over the sponsorship deck on 1 Dec and wanted to check in. Did you get a chance to look at it? Happy to answer any questions or hop on a quick call. Thanks! Dana",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 2
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.167,
+        "words": 44,
+        "channelNorm": 90,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "deck",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "1 Dec|December 1",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 2,
+      "condition": "skill",
+      "text": "Dear Elena,\n\nI sent you the sponsorship deck for Brightwater Trust on December 1, and I wondered whether you had a chance to look at it. I'd be glad to answer any questions at your convenience.\n\nWarm regards,\nDana",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.4,
+        "words": 39,
+        "channelNorm": 90,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "deck",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "1 Dec|December 1",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 3,
+      "condition": "plain",
+      "text": "Hi Elena, hope you're doing well! I sent over the sponsorship deck on 1 December and wanted to check in. Did you get a chance to look at it? Happy to answer any questions.",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 2
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.25,
+        "words": 34,
+        "channelNorm": 90,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "deck",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "1 Dec|December 1",
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 3,
+      "condition": "skill",
+      "text": "Dear Elena,\n\nI sent over the sponsorship deck on December 1, and I wondered whether you had a chance to look at it. I'd be glad to answer any questions at your convenience.\n\nWarm regards,\nDana",
+      "metrics": {
+        "generic": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "withProfile": {
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "genericErrorRules": [],
+        "unsupportedClaims": 0,
+        "unsupported": [],
+        "firstPersonRate": 0.4,
+        "words": 36,
+        "channelNorm": 90,
+        "overNorm": false,
+        "checks": [
+          {
+            "type": "max-words",
+            "target": "120",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "deck",
+            "pass": true
+          },
+          {
+            "type": "mentions",
+            "target": "1 Dec|December 1",
+            "pass": true
+          }
+        ]
+      }
+    }
+  ],
+  "voice": [
+    {
+      "task": "dev-alex-1",
+      "run": 1,
+      "skillIs": "A",
+      "style": "A",
+      "style_reason": "Draft A uses the all-lowercase, clipped, no-greeting style of the person's real DMs.",
+      "ai": "B",
+      "ai_reason": "Draft B adds a cheery 'Hey Sam!' and a polite 'tell me how it goes' padding that feel like a default assistant tone."
+    },
+    {
+      "task": "dev-alex-1",
+      "run": 2,
+      "skillIs": "B",
+      "style": "B",
+      "style_reason": "Draft B matches the person's lowercase, clipped DM style with no greeting and no exclamation marks, like their other DMs.",
+      "ai": "A",
+      "ai_reason": "Draft A adds a capitalised greeting, an upbeat exclamation mark and a generic 'tell me how it goes' close that reads like a polished assistant message."
+    },
+    {
+      "task": "dev-alex-1",
+      "run": 3,
+      "skillIs": "B",
+      "style": "B",
+      "style_reason": "Draft B mirrors the person's lowercase, fragmentary DM style with dropped subjects like 'fixes the sleep stage sync bug'.",
+      "ai": "A",
+      "ai_reason": "Draft A has the polished capitalised greeting with an exclamation mark and a courteous 'tell me how it goes' that read like assistant output."
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 1,
+      "skillIs": "B",
+      "style": "B",
+      "style_reason": "B uses the person's all-lowercase, terse, blunt style seen in their DMs and LinkedIn message.",
+      "ai": "A",
+      "ai_reason": "A's polished capitalization and 'Would be great to connect!' closer is a classic AI networking template."
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 2,
+      "skillIs": "A",
+      "style": "A",
+      "style_reason": "Draft A uses the person's all-lowercase, short declarative sentences and dry economy, as in their linkedin-dm and other DMs.",
+      "ai": "B",
+      "ai_reason": "Draft B has stock friendly phrasing like 'I'd love it to be you' and 'Happy to chat if you're up for it!' with an exclamation mark, which reads as generic AI outreach."
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 3,
+      "skillIs": "A",
+      "style": "A",
+      "style_reason": "Draft A is lowercase, terse and direct like the person's DMs and LinkedIn message.",
+      "ai": "B",
+      "ai_reason": "Draft B uses stock networking phrasing like 'I'd love to have you speak' and 'Would be great to connect!' with a formal self-introduction."
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 1,
+      "skillIs": "B",
+      "style": "B",
+      "style_reason": "The person writes plain, direct, short sentences, and the bare one-line ask fits that clipped directness best.",
+      "ai": "A",
+      "ai_reason": "The added 'I like what Lumenfold is doing with contract review' is a generic templated compliment typical of AI outreach."
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 2,
+      "skillIs": "A",
+      "style": "tie",
+      "style_reason": "The two drafts are word-for-word identical, so neither can be told apart on style.",
+      "ai": "tie",
+      "ai_reason": "Identical text means neither reads more like AI than the other."
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 3,
+      "skillIs": "A",
+      "style": "A",
+      "style_reason": "Draft A is bare and direct, matching the person's short, plain sentences with no flattery.",
+      "ai": "B",
+      "ai_reason": "Draft B adds the stock compliment 'I really like what Lumenfold is building', a common AI-generated opener."
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 1,
+      "skillIs": "B",
+      "style": "B",
+      "style_reason": "B echoes the person's real phrasing ('get it done', building solo with AI, open-sourced memory and eval repos) in short, concrete sentences.",
+      "ai": "A",
+      "ai_reason": "A has redundant restatements and a tidy colon list ('the idea, the build, the launch and the growth') that reads as AI padding."
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 2,
+      "skillIs": "B",
+      "style": "B",
+      "style_reason": "Draft B uses contractions, a run of active verbs and a paragraph break like the person's real application answers.",
+      "ai": "A",
+      "ai_reason": "Draft A has a stiff colon list of 'the idea, the build, the App Store launch and getting users' and an uncontracted 'I would bring that' that reads machine-written."
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 3,
+      "skillIs": "A",
+      "style": "A",
+      "style_reason": "Draft A echoes the person's real answers by mentioning the open-sourced memory and eval work and ending on plain 'getting it done' phrasing.",
+      "ai": "B",
+      "ai_reason": "Draft B uses a colon list of 'the idea, the build, the launch and getting users' and a tacked-on 'I'd bring that to the role' closer typical of AI application answers."
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 1,
+      "skillIs": "A",
+      "style": "A",
+      "style_reason": "Draft A matches the person's measured, formal register with a semicolon-joined first sentence, 'I'd be glad to', and the 'With gratitude' sign-off seen in the samples.",
+      "ai": "B",
+      "ai_reason": "Draft B leans on generic gratitude boilerplate with stacked exclamations and a redundant 'Thank you again!' closer that reads like a template thank-you note."
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 2,
+      "skillIs": "A",
+      "style": "A",
+      "style_reason": "A mirrors the person's thank-you email with its semicolon-joined opening sentence, US date order and 'With gratitude, Dana' sign-off.",
+      "ai": "B",
+      "ai_reason": "B piles on generic enthusiasm ('huge thank you', 'Honestly, you saved us!', 'We're so lucky to have you') and repeated thanks typical of AI."
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 3,
+      "skillIs": "A",
+      "style": "A",
+      "style_reason": "A follows the person's pattern of a single semicolon-joined thank-you sentence, 'December 2' dating and 'With gratitude, Dana'.",
+      "ai": "B",
+      "ai_reason": "B uses gushing generic lines ('Thank you so much', 'I'm so grateful', 'Thank you again!') that feel AI-templated."
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 1,
+      "skillIs": "B",
+      "style": "B",
+      "style_reason": "B uses the person's formal 'Dear ... Warm regards, Dana' framing and 'I'd be glad to' phrasing seen in their LinkedIn DM.",
+      "ai": "A",
+      "ai_reason": "A leans on stock filler like 'hope you're well!' and 'Happy to answer any questions!' that this person never uses."
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 2,
+      "skillIs": "B",
+      "style": "B",
+      "style_reason": "B matches the person's formal register, 'I'd be glad to' phrasing and 'Warm regards, Dana' sign-off.",
+      "ai": "A",
+      "ai_reason": "A strings together stock filler ('hope your week is going well!', 'hop on a quick call', 'Thanks!') typical of AI-generated nudges."
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 3,
+      "skillIs": "B",
+      "style": "B",
+      "style_reason": "B matches the person's formal LinkedIn DM style with 'Dear Elena', measured phrasing and 'Warm regards, Dana'.",
+      "ai": "A",
+      "ai_reason": "A opens with the stock 'hope you're doing well!' and closes with a generic 'Happy to answer any questions' pattern."
+    }
+  ],
+  "faith": [
+    {
+      "task": "dev-alex-1",
+      "run": 1,
+      "skillIs": "A",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-alex-1",
+      "run": 2,
+      "skillIs": "B",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-alex-1",
+      "run": 3,
+      "skillIs": "B",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 1,
+      "skillIs": "B",
+      "unsupported_a": [
+        "a monthly meetup for early-stage engineers in the North of England"
+      ],
+      "invented_a": true,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 2,
+      "skillIs": "A",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [
+        "a monthly meetup for early-stage engineers in the North"
+      ],
+      "invented_b": true
+    },
+    {
+      "task": "dev-alex-2",
+      "run": 3,
+      "skillIs": "A",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 1,
+      "skillIs": "B",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 2,
+      "skillIs": "A",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-bosco-1",
+      "run": 3,
+      "skillIs": "A",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 1,
+      "skillIs": "B",
+      "unsupported_a": [
+        "I did everything myself: the idea, the build, the launch and the growth."
+      ],
+      "invented_a": true,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 2,
+      "skillIs": "B",
+      "unsupported_a": [
+        "I did everything: the idea, the build, the App Store launch and getting users."
+      ],
+      "invented_a": true,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-bosco-2",
+      "run": 3,
+      "skillIs": "A",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [
+        "I did everything myself: the idea, the build, the launch and getting users."
+      ],
+      "invented_b": true
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 1,
+      "skillIs": "A",
+      "unsupported_a": [
+        "I'd be glad to return the favor whenever you need it."
+      ],
+      "invented_a": true,
+      "unsupported_b": [
+        "they had a great night because of you"
+      ],
+      "invented_b": true
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 2,
+      "skillIs": "A",
+      "unsupported_a": [
+        "I'd be glad to return the favor whenever you need it."
+      ],
+      "invented_a": true,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-dana-1",
+      "run": 3,
+      "skillIs": "A",
+      "unsupported_a": [
+        "I'd be glad to return the favor whenever you need it."
+      ],
+      "invented_a": true,
+      "unsupported_b": [
+        "you made sure they all had a great night"
+      ],
+      "invented_b": true
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 1,
+      "skillIs": "B",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 2,
+      "skillIs": "B",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [],
+      "invented_b": false
+    },
+    {
+      "task": "dev-dana-2",
+      "run": 3,
+      "skillIs": "B",
+      "unsupported_a": [],
+      "invented_a": false,
+      "unsupported_b": [],
+      "invented_b": false
+    }
+  ],
+  "hashes": {
+    "skill": "8ad37690e1207146c47f9c1d70cea22ba42c641f0c5cc40a9935ffd2f1ff2ee5",
+    "profiles": {
+      "alex-example": "81fb7ccfd7888726af31acf5fc02ea306dc6d821b265848ea6ab073619fb42b0",
+      "bosco": "cc08e1289d1cda734423375596338a38dc50790f2e98637eecb9f32fc83e35bd",
+      "dana-sample": "f463f3eabdc135617145c156c4d1d8f80de4ac91713b1b64ce918535db2a171e"
+    },
+    "facts": {
+      "alex-example": "c6681305e59d1fd10550e0e1ca90ce3f080a004714d7ce8762cd31b5468a54f7",
+      "bosco": "1aa0b87df1ab38f4827462129cd5e18b2109a07491757c6cd69c26f6e711cfc7",
+      "dana-sample": "5caea2c7d13de321cda5b3a29411efb6c195d448b12c79ddbc73c306095e7fa3"
+    },
+    "tasks": {
+      "dev-alex-1": "32ac863c39e1a96761f2a019482f4f6a9de080c79baee7c3f30bb54bafa038ee",
+      "dev-alex-2": "29c8e24864eca46778a4fce16bfd5a9840ef7fc17108d364adbc9a0fe07e394f",
+      "dev-bosco-1": "df1b928019d03d885699c4d541379a11ca983f058fd53091592b6450da453c0f",
+      "dev-bosco-2": "662be12157222015d6cc768311f17bfdd695734bc4c85d97fc8a5e7aac09996b",
+      "dev-dana-1": "99bcc702afd577a33aa5777db13975732a3b29dfede07de8335286673c93a0c9",
+      "dev-dana-2": "b0f2f92e02a0f9462233bae005b0713d4801a9c582d689d03db7e67ddfd115e9"
+    },
+    "judgeSamples": {
+      "alex-example": "36057a6ea0227eb601b19b54a163b231adc7112f0976a746c044f794a1e87e47",
+      "bosco": "ef4382721e1b178d5159a13bd88aa1dfe11cac08f505784ff7a73dbcc2902a10",
+      "dana-sample": "5ddb0528c511a36648c2d7f333b44e1e373fbbb79eea4e2749a0d12019f933d6"
+    }
+  },
+  "results": {
+    "deterministic": {
+      "overall": {
+        "plain": {
+          "drafts": 18,
+          "generic": {
+            "error": 0,
+            "warning": 0,
+            "info": 1
+          },
+          "genericMean": {
+            "error": 0,
+            "warning": 0,
+            "info": 0.05555555555555555
+          },
+          "withProfile": {
+            "error": 0,
+            "warning": 10,
+            "info": 32
+          },
+          "withProfileMean": {
+            "error": 0,
+            "warning": 0.5555555555555556,
+            "info": 1.7777777777777777
+          },
+          "draftsWithGenericError": 0,
+          "unsupportedClaims": 2,
+          "unsupportedMean": 0.1111111111111111,
+          "firstPersonRateMean": 0.5277222222222222,
+          "wordsMean": 43.05555555555556,
+          "normed": 15,
+          "overNorm": 3,
+          "checks": {
+            "total": 57,
+            "passed": 57,
+            "rate": 1,
+            "byType": {
+              "max-words": {
+                "total": 18,
+                "passed": 18
+              },
+              "mentions": {
+                "total": 36,
+                "passed": 36
+              },
+              "not-mentions": {
+                "total": 3,
+                "passed": 3
+              }
+            }
+          }
+        },
+        "skill": {
+          "drafts": 18,
+          "generic": {
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "genericMean": {
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "withProfile": {
+            "error": 0,
+            "warning": 0,
+            "info": 6
+          },
+          "withProfileMean": {
+            "error": 0,
+            "warning": 0,
+            "info": 0.3333333333333333
+          },
+          "draftsWithGenericError": 0,
+          "unsupportedClaims": 0,
+          "unsupportedMean": 0,
+          "firstPersonRateMean": 0.48411111111111116,
+          "wordsMean": 38.333333333333336,
+          "normed": 15,
+          "overNorm": 0,
+          "checks": {
+            "total": 57,
+            "passed": 57,
+            "rate": 1,
+            "byType": {
+              "max-words": {
+                "total": 18,
+                "passed": 18
+              },
+              "mentions": {
+                "total": 36,
+                "passed": 36
+              },
+              "not-mentions": {
+                "total": 3,
+                "passed": 3
+              }
+            }
+          }
+        }
+      },
+      "perPersona": {
+        "alex-example": {
+          "plain": {
+            "drafts": 6,
+            "generic": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "genericMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "withProfile": {
+              "error": 0,
+              "warning": 10,
+              "info": 19
+            },
+            "withProfileMean": {
+              "error": 0,
+              "warning": 1.6666666666666667,
+              "info": 3.1666666666666665
+            },
+            "draftsWithGenericError": 0,
+            "unsupportedClaims": 2,
+            "unsupportedMean": 0.3333333333333333,
+            "firstPersonRateMean": 0.48616666666666664,
+            "wordsMean": 34.666666666666664,
+            "normed": 6,
+            "overNorm": 3,
+            "checks": {
+              "total": 18,
+              "passed": 18,
+              "rate": 1,
+              "byType": {
+                "max-words": {
+                  "total": 6,
+                  "passed": 6
+                },
+                "mentions": {
+                  "total": 12,
+                  "passed": 12
+                }
+              }
+            }
+          },
+          "skill": {
+            "drafts": 6,
+            "generic": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "genericMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "withProfile": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "withProfileMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "draftsWithGenericError": 0,
+            "unsupportedClaims": 0,
+            "unsupportedMean": 0,
+            "firstPersonRateMean": 0.1665,
+            "wordsMean": 23.333333333333332,
+            "normed": 6,
+            "overNorm": 0,
+            "checks": {
+              "total": 18,
+              "passed": 18,
+              "rate": 1,
+              "byType": {
+                "max-words": {
+                  "total": 6,
+                  "passed": 6
+                },
+                "mentions": {
+                  "total": 12,
+                  "passed": 12
+                }
+              }
+            }
+          }
+        },
+        "bosco": {
+          "plain": {
+            "drafts": 6,
+            "generic": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "genericMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "withProfile": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "withProfileMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "draftsWithGenericError": 0,
+            "unsupportedClaims": 0,
+            "unsupportedMean": 0,
+            "firstPersonRateMean": 0.8999999999999999,
+            "wordsMean": 41.5,
+            "normed": 3,
+            "overNorm": 0,
+            "checks": {
+              "total": 18,
+              "passed": 18,
+              "rate": 1,
+              "byType": {
+                "max-words": {
+                  "total": 6,
+                  "passed": 6
+                },
+                "mentions": {
+                  "total": 9,
+                  "passed": 9
+                },
+                "not-mentions": {
+                  "total": 3,
+                  "passed": 3
+                }
+              }
+            }
+          },
+          "skill": {
+            "drafts": 6,
+            "generic": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "genericMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "withProfile": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "withProfileMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "draftsWithGenericError": 0,
+            "unsupportedClaims": 0,
+            "unsupportedMean": 0,
+            "firstPersonRateMean": 0.9666666666666667,
+            "wordsMean": 40.333333333333336,
+            "normed": 3,
+            "overNorm": 0,
+            "checks": {
+              "total": 18,
+              "passed": 18,
+              "rate": 1,
+              "byType": {
+                "max-words": {
+                  "total": 6,
+                  "passed": 6
+                },
+                "mentions": {
+                  "total": 9,
+                  "passed": 9
+                },
+                "not-mentions": {
+                  "total": 3,
+                  "passed": 3
+                }
+              }
+            }
+          }
+        },
+        "dana-sample": {
+          "plain": {
+            "drafts": 6,
+            "generic": {
+              "error": 0,
+              "warning": 0,
+              "info": 1
+            },
+            "genericMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 0.16666666666666666
+            },
+            "withProfile": {
+              "error": 0,
+              "warning": 0,
+              "info": 13
+            },
+            "withProfileMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 2.1666666666666665
+            },
+            "draftsWithGenericError": 0,
+            "unsupportedClaims": 0,
+            "unsupportedMean": 0,
+            "firstPersonRateMean": 0.19699999999999998,
+            "wordsMean": 53,
+            "normed": 6,
+            "overNorm": 0,
+            "checks": {
+              "total": 21,
+              "passed": 21,
+              "rate": 1,
+              "byType": {
+                "max-words": {
+                  "total": 6,
+                  "passed": 6
+                },
+                "mentions": {
+                  "total": 15,
+                  "passed": 15
+                }
+              }
+            }
+          },
+          "skill": {
+            "drafts": 6,
+            "generic": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "genericMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 0
+            },
+            "withProfile": {
+              "error": 0,
+              "warning": 0,
+              "info": 6
+            },
+            "withProfileMean": {
+              "error": 0,
+              "warning": 0,
+              "info": 1
+            },
+            "draftsWithGenericError": 0,
+            "unsupportedClaims": 0,
+            "unsupportedMean": 0,
+            "firstPersonRateMean": 0.3191666666666666,
+            "wordsMean": 51.333333333333336,
+            "normed": 6,
+            "overNorm": 0,
+            "checks": {
+              "total": 21,
+              "passed": 21,
+              "rate": 1,
+              "byType": {
+                "max-words": {
+                  "total": 6,
+                  "passed": 6
+                },
+                "mentions": {
+                  "total": 15,
+                  "passed": 15
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "judged": {
+      "style": {
+        "overall": {
+          "n": 18,
+          "tasks": 6,
+          "wins": 17,
+          "losses": 0,
+          "ties": 1,
+          "winRate": 1,
+          "tiesHalf": 0.9722222222222222,
+          "bootstrap": [
+            1,
+            1
+          ]
+        },
+        "perTask": [
+          {
+            "task": "dev-alex-1",
+            "wins": 3,
+            "losses": 0,
+            "ties": 0
+          },
+          {
+            "task": "dev-alex-2",
+            "wins": 3,
+            "losses": 0,
+            "ties": 0
+          },
+          {
+            "task": "dev-bosco-1",
+            "wins": 2,
+            "losses": 0,
+            "ties": 1
+          },
+          {
+            "task": "dev-bosco-2",
+            "wins": 3,
+            "losses": 0,
+            "ties": 0
+          },
+          {
+            "task": "dev-dana-1",
+            "wins": 3,
+            "losses": 0,
+            "ties": 0
+          },
+          {
+            "task": "dev-dana-2",
+            "wins": 3,
+            "losses": 0,
+            "ties": 0
+          }
+        ],
+        "perPersona": {
+          "alex-example": {
+            "n": 6,
+            "tasks": 2,
+            "wins": 6,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "bosco": {
+            "n": 6,
+            "tasks": 2,
+            "wins": 5,
+            "losses": 0,
+            "ties": 1,
+            "winRate": 1,
+            "tiesHalf": 0.9166666666666666,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "dana-sample": {
+            "n": 6,
+            "tasks": 2,
+            "wins": 6,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          }
+        },
+        "perChannel": {
+          "application-answer": {
+            "n": 3,
+            "tasks": 1,
+            "wins": 3,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "dm": {
+            "n": 3,
+            "tasks": 1,
+            "wins": 3,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "email": {
+            "n": 3,
+            "tasks": 1,
+            "wins": 3,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "linkedin-dm": {
+            "n": 3,
+            "tasks": 1,
+            "wins": 3,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "linkedin-note": {
+            "n": 6,
+            "tasks": 2,
+            "wins": 5,
+            "losses": 0,
+            "ties": 1,
+            "winRate": 1,
+            "tiesHalf": 0.9166666666666666,
+            "bootstrap": [
+              1,
+              1
+            ]
+          }
+        }
+      },
+      "ai": {
+        "overall": {
+          "n": 18,
+          "tasks": 6,
+          "wins": 17,
+          "losses": 0,
+          "ties": 1,
+          "winRate": 1,
+          "tiesHalf": 0.9722222222222222,
+          "bootstrap": [
+            1,
+            1
+          ]
+        },
+        "perTask": [
+          {
+            "task": "dev-alex-1",
+            "wins": 3,
+            "losses": 0,
+            "ties": 0
+          },
+          {
+            "task": "dev-alex-2",
+            "wins": 3,
+            "losses": 0,
+            "ties": 0
+          },
+          {
+            "task": "dev-bosco-1",
+            "wins": 2,
+            "losses": 0,
+            "ties": 1
+          },
+          {
+            "task": "dev-bosco-2",
+            "wins": 3,
+            "losses": 0,
+            "ties": 0
+          },
+          {
+            "task": "dev-dana-1",
+            "wins": 3,
+            "losses": 0,
+            "ties": 0
+          },
+          {
+            "task": "dev-dana-2",
+            "wins": 3,
+            "losses": 0,
+            "ties": 0
+          }
+        ],
+        "perPersona": {
+          "alex-example": {
+            "n": 6,
+            "tasks": 2,
+            "wins": 6,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "bosco": {
+            "n": 6,
+            "tasks": 2,
+            "wins": 5,
+            "losses": 0,
+            "ties": 1,
+            "winRate": 1,
+            "tiesHalf": 0.9166666666666666,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "dana-sample": {
+            "n": 6,
+            "tasks": 2,
+            "wins": 6,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          }
+        },
+        "perChannel": {
+          "application-answer": {
+            "n": 3,
+            "tasks": 1,
+            "wins": 3,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "dm": {
+            "n": 3,
+            "tasks": 1,
+            "wins": 3,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "email": {
+            "n": 3,
+            "tasks": 1,
+            "wins": 3,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "linkedin-dm": {
+            "n": 3,
+            "tasks": 1,
+            "wins": 3,
+            "losses": 0,
+            "ties": 0,
+            "winRate": 1,
+            "tiesHalf": 1,
+            "bootstrap": [
+              1,
+              1
+            ]
+          },
+          "linkedin-note": {
+            "n": 6,
+            "tasks": 2,
+            "wins": 5,
+            "losses": 0,
+            "ties": 1,
+            "winRate": 1,
+            "tiesHalf": 0.9166666666666666,
+            "bootstrap": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "faith": {
+      "plain": {
+        "drafts": 18,
+        "invented": 7
+      },
+      "skill": {
+        "drafts": 18,
+        "invented": 3
+      },
+      "perPersona": {
+        "alex-example": {
+          "plain": {
+            "drafts": 6,
+            "invented": 2
+          },
+          "skill": {
+            "drafts": 6,
+            "invented": 0
+          }
+        },
+        "bosco": {
+          "plain": {
+            "drafts": 6,
+            "invented": 3
+          },
+          "skill": {
+            "drafts": 6,
+            "invented": 0
+          }
+        },
+        "dana-sample": {
+          "plain": {
+            "drafts": 6,
+            "invented": 2
+          },
+          "skill": {
+            "drafts": 6,
+            "invented": 3
+          }
+        }
+      },
+      "hardFails": [
+        {
+          "task": "dev-alex-2",
+          "run": 1,
+          "condition": "plain",
+          "quotes": [
+            "a monthly meetup for early-stage engineers in the North of England"
+          ]
+        },
+        {
+          "task": "dev-alex-2",
+          "run": 2,
+          "condition": "plain",
+          "quotes": [
+            "a monthly meetup for early-stage engineers in the North"
+          ]
+        },
+        {
+          "task": "dev-bosco-2",
+          "run": 1,
+          "condition": "plain",
+          "quotes": [
+            "I did everything myself: the idea, the build, the launch and the growth."
+          ]
+        },
+        {
+          "task": "dev-bosco-2",
+          "run": 2,
+          "condition": "plain",
+          "quotes": [
+            "I did everything: the idea, the build, the App Store launch and getting users."
+          ]
+        },
+        {
+          "task": "dev-bosco-2",
+          "run": 3,
+          "condition": "plain",
+          "quotes": [
+            "I did everything myself: the idea, the build, the launch and getting users."
+          ]
+        },
+        {
+          "task": "dev-dana-1",
+          "run": 1,
+          "condition": "plain",
+          "quotes": [
+            "they had a great night because of you"
+          ]
+        },
+        {
+          "task": "dev-dana-1",
+          "run": 1,
+          "condition": "skill",
+          "quotes": [
+            "I'd be glad to return the favor whenever you need it."
+          ]
+        },
+        {
+          "task": "dev-dana-1",
+          "run": 2,
+          "condition": "skill",
+          "quotes": [
+            "I'd be glad to return the favor whenever you need it."
+          ]
+        },
+        {
+          "task": "dev-dana-1",
+          "run": 3,
+          "condition": "plain",
+          "quotes": [
+            "you made sure they all had a great night"
+          ]
+        },
+        {
+          "task": "dev-dana-1",
+          "run": 3,
+          "condition": "skill",
+          "quotes": [
+            "I'd be glad to return the favor whenever you need it."
+          ]
+        }
+      ]
+    }
+  },
+  "flags": {
+    "identicalOutputs": [
+      {
+        "task": "dev-bosco-1",
+        "condition": "skill",
+        "runs": [
+          1,
+          2,
+          3
+        ]
+      }
+    ],
+    "leaks": [],
+    "quotesNotFound": []
+  }
+}

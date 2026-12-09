@@ -1,5 +1,6 @@
 // Text clean-up shared by every reader: normalise whitespace, remove invisible characters, strip quoted replies,
 // forwards and signatures. Everything here is a linear scan or a linear regex; inputs are untrusted.
+import { isNameLine, isSignatureLine } from "../profile/text.ts";
 
 /** Samples under this many words are dropped as too short to show a style. */
 export const MIN_WORDS = 5;
@@ -130,6 +131,60 @@ export function stripQuotedAndSignature(text: string): string {
     out.push(lines[i] ?? "");
   }
   return out.join("\n");
+}
+
+/** Sign-off phrases that can end a message, compared in lower case without trailing punctuation. */
+const SIGN_OFF_PHRASES = new Set([
+  "thanks", "thanks so much", "thank you", "thank you so much", "many thanks", "thanks again", "thank you again", "thx",
+  "ta", "cheers", "best", "best wishes", "best regards", "kind regards", "kindest regards", "warm regards", "warmest regards",
+  "regards", "all the best", "all best", "warmly", "speak soon", "talk soon", "sincerely", "yours", "yours sincerely",
+  "yours faithfully", "yours truly", "love", "lots of love", "take care", "warm wishes", "with thanks", "with best wishes",
+  "have a good one", "have a great day", "have a lovely weekend", "looking forward", "thanks in advance", "many thanks again",
+]);
+
+function isSignOffPhrase(line: string): boolean {
+  return SIGN_OFF_PHRASES.has(line.trim().replace(/[,.!:\-\s]+$/u, "").toLowerCase());
+}
+
+/**
+ * Cut a signature block that follows the sign-off: "Best regards,\nJamie Rowe\nFounder, Northwind\nemail\nlink",
+ * sometimes twice over. The sign-off phrase and the name line after it are kept; everything after them is cut when
+ * every remaining line looks like part of a signature (a name, a job title, contact details, links, an address,
+ * "Registered office", a company number). Without a sign-off phrase, a lone name line counts as the sign-off when
+ * what follows includes at least one contact, title or address line.
+ */
+export function stripSignatureBlock(text: string): string {
+  const lines = text.split("\n");
+  const n = lines.length;
+  const blank = lines.map((l) => l.trim() === "");
+  const sig = lines.map((l) => isSignatureLine(l));
+  const name = lines.map((l) => isNameLine(l));
+  // From each line to the end: is every non-empty line signature-like, and is there a contact or title line?
+  const allSig: boolean[] = new Array<boolean>(n + 1).fill(true);
+  const strong: boolean[] = new Array<boolean>(n + 1).fill(false);
+  const nonEmpty: boolean[] = new Array<boolean>(n + 1).fill(false);
+  for (let i = n - 1; i >= 0; i--) {
+    allSig[i] = (allSig[i + 1] ?? true) && (blank[i] || sig[i] || name[i]) === true;
+    strong[i] = (strong[i + 1] ?? false) || sig[i] === true;
+    nonEmpty[i] = (nonEmpty[i + 1] ?? false) || !blank[i];
+  }
+  let seenProse = false;
+  for (let i = 0; i < n; i++) {
+    if (blank[i]) continue;
+    const line = lines[i] ?? "";
+    if (seenProse && isSignOffPhrase(line)) {
+      // The name after the phrase, if there is one, is part of the sign-off.
+      let end = i;
+      let j = i + 1;
+      while (j < n && blank[j]) j++;
+      if (j < n && name[j] && !sig[j]) end = j;
+      if (nonEmpty[end + 1] && allSig[end + 1]) return lines.slice(0, end + 1).join("\n");
+    } else if (seenProse && name[i] && !sig[i] && nonEmpty[i + 1] && allSig[i + 1] && strong[i + 1]) {
+      return lines.slice(0, i + 1).join("\n");
+    }
+    if (!sig[i] && !name[i]) seenProse = true;
+  }
+  return text;
 }
 
 /** Cut text longer than MAX_SAMPLE_CHARS at the last line break or space before the limit. */
