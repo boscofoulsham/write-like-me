@@ -1,7 +1,7 @@
 # Evals
 
-The question: with the write-like-me skill and a voice profile, does an agent's draft sound more like the person, read
-less like AI, and stay faithful to the facts, compared with the same agent asked plainly to write as the person?
+These evals test whether an agent with the write-like-me skill and a voice profile writes drafts that sound more like the
+person, read less like AI and stay faithful to the facts, compared with the same agent asked plainly to write as them.
 
 The harness runs in packet mode only. It makes no API calls. Claude Code subagents do the generating and the judging by
 reading packet files and writing answer files; the harness builds the packets, keeps the keys, checks the answers and

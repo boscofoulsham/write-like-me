@@ -8,7 +8,11 @@ Part of a set: [mcp-commonplace](https://github.com/boscofoulsham/mcp-commonplac
 
 An Agent Skill that makes anything an agent writes as you sound like you wrote it: emails, DMs, LinkedIn notes, posts, application answers, cover notes and follow-ups. It learns your voice from your own writing, drafts only from facts you gave it, strips the tells that make text read as AI, and asks you instead of guessing.
 
-Same request, same facts, same model. The only difference is the skill and a voice profile:
+It is for founders and operators who let an agent draft messages that go out under their name. An Agent Skill is a folder of plain instructions that agents such as Claude load when a task matches; this one comes with a small command-line tool that checks drafts.
+
+In blind tests, judges who had real messages from each person picked the skill's draft as the one that person wrote about 9 times in 10, and the skill invented facts far less often (details below).
+
+Same request, same facts, same model (Claude Sonnet). The only difference is the skill and a voice profile:
 
 | Plain agent | With write-like-me |
 |---|---|
@@ -74,7 +78,10 @@ And build a profile from your own messages (this one is fictional). It prints th
 
 ```bash
 node src/cli.ts profile build --name Jamie --paste examples/my-messages.txt
+node src/cli.ts profile build --name Jamie --paste examples/my-messages.txt --write --out jamie.md
 ```
+
+`voice/bosco.md` is the maintainer's own profile, used here as a worked example. Use your own once you have built it.
 
 Both `check` and `facts` exit 1 when they find something, so they work as a gate in scripts and CI.
 
@@ -82,8 +89,13 @@ Both `check` and `facts` exit 1 when they find something, so they work as a gate
 
 The skill is [skills/write-like-me/SKILL.md](skills/write-like-me/SKILL.md). It works with no code at all: the agent loads your profile, lists the facts it may use, drafts, checks itself against [the tell list](skills/write-like-me/references/tells.md) and your profile, rewrites, and gives you only the clean draft. If it is missing a fact, it asks. Say "show changes" to see what it cut.
 
-- **Claude Code**: copy `skills/write-like-me` into `~/.claude/skills/` and put your profile next to `SKILL.md` as `profile.md`.
-- **Claude apps**: `node src/cli.ts package --profile <your profile> --out dist/write-like-me.skill`, then upload the `.skill` file as a skill.
+- **Claude Code**:
+  ```bash
+  mkdir -p ~/.claude/skills
+  cp -R skills/write-like-me ~/.claude/skills/
+  cp jamie.md ~/.claude/skills/write-like-me/profile.md   # your own profile
+  ```
+- **Claude apps**: `node src/cli.ts package --profile jamie.md --out dist/write-like-me.skill`, then upload the `.skill` file as a skill. A package with a profile holds your samples, so keep it private; without `--profile` it is safe to share.
 - More in [docs/install.md](docs/install.md).
 
 No profile yet? Ask the agent to learn how you write. It offers a ladder: your sent mail (through whatever Gmail tool it has) and your LinkedIn data export, approved drafts from a memory store, or pasted messages. See [docs/onboarding.md](docs/onboarding.md).
