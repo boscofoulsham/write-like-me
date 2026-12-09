@@ -1,5 +1,5 @@
 // The claims gate: claims pass only on a fresh, complete run with enough tasks, and fail otherwise.
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { ClaimsFileSchema, readClaims } from "../../src/evals/claims.ts";
@@ -113,9 +113,10 @@ describe("gate", () => {
     expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "ai", level: "uplift", persona: "nobody" }] }).success).toBe(false);
   });
 
-  it("the committed evals/claims.yml parses and has no claims yet, and the flag file exists", () => {
+  it("the committed evals/claims.yml parses, makes claims, and no longer has the no-claims flag", () => {
     const repo = join(import.meta.dirname, "..", "..");
-    expect(readClaims(join(repo, "evals", "claims.yml"))).toEqual([]);
-    expect(judgeClaims(repo).at(-1)).toBe("RESULT: PASS (no claims yet)");
+    const claims = readClaims(join(repo, "evals", "claims.yml"));
+    expect(claims.length).toBeGreaterThan(0);
+    expect(existsSync(join(repo, "evals", ".no-claims-yet"))).toBe(false);
   });
 });
