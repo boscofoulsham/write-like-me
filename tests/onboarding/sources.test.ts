@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  GmailJsonError,
   findQuotes,
+  hasSentLabel,
   guessChannel,
   readGmailJson,
   readGmailJsonReport,
@@ -71,11 +73,31 @@ describe("readGmailJson (fixture)", () => {
 });
 
 describe("readGmailJson (failure cases)", () => {
-  it("returns nothing for invalid JSON, non-arrays and wrong shapes", () => {
-    expect(readGmailJson("{not json", ME)).toEqual([]);
-    expect(readGmailJson('"a string"', ME)).toEqual([]);
-    expect(readGmailJson("null", ME)).toEqual([]);
+  it("throws a clear error for invalid JSON and for JSON that is not an array of messages", () => {
+    // A broken export must not look like an empty one.
+    expect(() => readGmailJson("{not json", ME)).toThrow(GmailJsonError);
+    expect(() => readGmailJson("{not json", ME)).toThrow(/not valid JSON/);
+    expect(() => readGmailJson("", ME)).toThrow(/not valid JSON/);
+    expect(() => readGmailJson('"a string"', ME)).toThrow(/expected a JSON array/);
+    expect(() => readGmailJson("null", ME)).toThrow(/expected a JSON array/);
+    expect(() => readGmailJson('{"msgs": []}', ME)).toThrow(/expected a JSON array/);
+    expect(() => readGmailJsonReport("42", ME)).toThrow(/expected a JSON array/);
+  });
+  it("never quotes the input in the error", () => {
+    try {
+      readGmailJson('{"body": "my secret plans', ME);
+      expect.unreachable();
+    } catch (e) {
+      expect(String((e as Error).message)).not.toContain("secret");
+    }
+  });
+  it("skips entries of the wrong shape inside an array", () => {
     expect(readGmailJson('[1, "x", null, {"id": 1}]', ME)).toEqual([]);
+    expect(readGmailJson("[]", ME)).toEqual([]);
+  });
+  it("reports a message over 1 MB as too long", () => {
+    const json = JSON.stringify([{ id: "big", from: ME[0], body: "word ".repeat(250_000) }]);
+    expect(readGmailJsonReport(json, ME).dropped).toEqual([{ id: "gmail-big", reason: "too-long" }]);
   });
   it("accepts {messages: [...]} and numeric ids", () => {
     const json = JSON.stringify({ messages: [{ id: 7, from: ME[0], body: "a message with enough words in it" }] });
@@ -148,6 +170,27 @@ describe("readMbox (fixture)", () => {
   it("skips messages over 1 MB", () => {
     const big = `From x@xxx Mon\nFrom: ${ME[0]}\n\n${"word ".repeat(220_000)}\n`;
     expect(readMbox(big, ME)).toEqual([]);
+    expect(readMboxReport(big, ME).dropped).toEqual([{ id: "mbox-1", reason: "too-long" }]);
+  });
+});
+
+describe("readMbox (X-Gmail-Labels)", () => {
+  const body = "a message body with plenty of words in it";
+  const msg = (labels?: string) =>
+    `From 1@xxx Mon\nFrom: ${ME[0]}\n${labels === undefined ? "" : `X-Gmail-Labels: ${labels}\n`}Subject: hi\n\n${body}\n\n`;
+  it("needs the Sent label when the header is present, so a spoofed From in the inbox is not the person's writing", () => {
+    const report = readMboxReport(msg("Inbox,Important,Opened") + msg("Sent,Opened") + msg() + msg('"Sent"') + msg("Category Updates,Inbox"), ME);
+    expect(report.samples.map((s) => s.id)).toEqual(["mbox-2", "mbox-3", "mbox-4"]);
+    expect(report.dropped).toEqual([
+      { id: "mbox-1", reason: "not-authored-by-person" },
+      { id: "mbox-5", reason: "not-authored-by-person" },
+    ]);
+  });
+  it("hasSentLabel matches the whole label, in any case", () => {
+    expect(hasSentLabel(undefined)).toBe(true);
+    expect(hasSentLabel("Opened, sent")).toBe(true);
+    expect(hasSentLabel("Unsent drafts,Inbox")).toBe(false);
+    expect(hasSentLabel("")).toBe(false);
   });
 });
 
@@ -251,6 +294,32 @@ describe("memory helpers", () => {
   it("findQuotes stops on unclosed quotes", () => {
     expect(findQuotes('a "never closed')).toEqual([]);
     expect(findQuotes("a 'never closed and 'again")).toEqual([]);
+  });
+  it("findQuotes pairs a curly opener with a straight closer, and keeps going after it", () => {
+    const line = '\u201Cone" then \u201Ctwo" then "three"';
+    expect(findQuotes(line).map((q) => line.slice(q.start, q.end))).toEqual(["one", "two", "three"]);
+  });
+  it("findQuotes is linear on a long line of openers with no closer (1 MB in under 1 s)", () => {
+    // Was quadratic: every curly opener searched the rest of the line for a closer (29.8 s on 256 KB).
+    const MB = 1024 * 1024;
+    for (const unit of ['\u201Ca" ', "\u201Ca ", '"a ', " 'a", " 'ab"]) {
+      const line = unit.repeat(Math.ceil(MB / unit.length));
+      const t0 = performance.now();
+      findQuotes(line);
+      expect(performance.now() - t0, JSON.stringify(unit)).toBeLessThan(1000);
+    }
+  });
+  it("readMemory skips a line over 20,000 characters and reports it as too long", () => {
+    const long = '- [stated] approved post: "' + "word ".repeat(5000) + '"';
+    const md = `${long}\n- [stated] approved post: "one two three four five six seven eight"`;
+    const t0 = performance.now();
+    const report = readMemoryReport("- [stated] " + '\u201Ca" '.repeat(300_000) + "\n" + md, "m");
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(report.dropped).toEqual([
+      { id: "m-line-1", reason: "too-long" },
+      { id: "m-line-2", reason: "too-long" },
+    ]);
+    expect(report.samples.map((s) => s.text)).toEqual(["one two three four five six seven eight"]);
   });
   it("guessChannel picks the nearest channel word before the quote", () => {
     const g = (prefix: string) => guessChannel(prefix + ': "x"', prefix.length + 2, 0);

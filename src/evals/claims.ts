@@ -5,12 +5,14 @@ import { isAbsolute, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import { type RunCore, computeResults, restrictToPersona } from "./analyse.ts";
+import { type LoadedAudit, auditPathFor, auditProblems, auditedFaith, readAudit } from "./audit.ts";
 import { freshProblems } from "./fresh.ts";
 import { deterministicNotWorse, deterministicUplift } from "./metrics.ts";
 import { MIN_TASKS } from "./report.ts";
-import { type RunFile, readRunFile } from "./runfile.ts";
+import { type RunFile, baselineOf, readRunFile, runBaseline } from "./runfile.ts";
 import { Persona } from "./task-schema.ts";
-import { EvalError, fmt } from "./util.ts";
+import { EvalError, fileSha256, fmt } from "./util.ts";
+import { BaselineSchema } from "./work.ts";
 
 export const UPLIFT_LOWER_BOUND = 0.5;
 export const NO_HARM_WIN_RATE = 0.4;
@@ -30,11 +32,16 @@ export const ClaimSchema = z
     question: z.enum(["style", "ai", "faith", "deterministic"]),
     level: z.enum(["uplift", "no-harm", "zero-hard-fails"]),
     persona: Persona.optional(),
+    /** When set, the run must compare skill with this baseline (plain or profile), or the claim fails. */
+    baseline: BaselineSchema.optional(),
+    /** faith only: use the counts after the faith audit overlay (overturned hard fails removed). */
+    audited: z.boolean().optional(),
     note: z.string().optional(),
   })
   .strict()
   .superRefine((c, ctx) => {
     if (!ALLOWED[c.question]?.includes(c.level)) ctx.addIssue({ code: "custom", path: ["level"], message: `level ${c.level} does not apply to question ${c.question} (allowed: ${ALLOWED[c.question]?.join(", ")})` });
+    if (c.audited === true && c.question !== "faith") ctx.addIssue({ code: "custom", path: ["audited"], message: "audited applies only to faith claims" });
   });
 export type Claim = z.infer<typeof ClaimSchema>;
 
@@ -71,24 +78,50 @@ export interface ClaimResult {
 
 export const runPath = (root: string, p: string) => (isAbsolute(p) ? p : join(root, p));
 
-/** Loads a run file and its fresh problems once per path. */
+export interface LoadedRun {
+  run: RunFile | null;
+  /** Everything --fresh checks, plus the faith audit's problems when the run has an audit. */
+  problems: string[];
+  audit: LoadedAudit | null;
+  /** Where the audit is or would be. */
+  auditPath: string;
+}
+
+/**
+ * A run file's --fresh problems plus its faith audit overlay's (when it has one): an invalid audit, an audit written for
+ * another version of the run file, or an entry that is not a hard fail of the run.
+ */
+export function loadRunChecked(root: string, full: string): LoadedRun {
+  const auditPath = auditPathFor(full);
+  let run: RunFile;
+  try {
+    run = readRunFile(full);
+  } catch (e) {
+    return { run: null, problems: [(e as Error).message], audit: null, auditPath };
+  }
+  const problems = freshProblems(root, run);
+  let audit: LoadedAudit | null = null;
+  try {
+    audit = readAudit(full);
+  } catch (e) {
+    problems.push((e as Error).message);
+  }
+  if (audit) problems.push(...auditProblems(audit, fileSha256(full), computeResults(run)));
+  return { run, problems, audit, auditPath };
+}
+
+/** Loads a run file, its audit and their fresh problems once per path. */
 export class RunCache {
-  private readonly cache = new Map<string, { run: RunFile | null; problems: string[] }>();
+  private readonly cache = new Map<string, LoadedRun>();
   private readonly root: string;
   constructor(root: string) {
     this.root = root;
   }
-  get(path: string): { run: RunFile | null; problems: string[] } {
+  get(path: string): LoadedRun {
     const full = runPath(this.root, path);
     const hit = this.cache.get(full);
     if (hit) return hit;
-    let entry: { run: RunFile | null; problems: string[] };
-    try {
-      const run = readRunFile(full);
-      entry = { run, problems: freshProblems(this.root, run) };
-    } catch (e) {
-      entry = { run: null, problems: [(e as Error).message] };
-    }
+    const entry = loadRunChecked(this.root, full);
     this.cache.set(full, entry);
     return entry;
   }
@@ -96,14 +129,18 @@ export class RunCache {
 
 export function evaluateClaim(claim: Claim, cache: RunCache): ClaimResult {
   const fail = (reason: string, lines: string[] = []): ClaimResult => ({ id: claim.id, pass: false, lines, reason });
-  const { run, problems } = cache.get(claim.run);
+  const { run, problems, audit, auditPath } = cache.get(claim.run);
   if (run === null) return fail(`run file unusable: ${problems[0] ?? "unknown error"}`);
   if (problems.length > 0) return fail(`re-run needed: ${claim.run} is not fresh (${problems.length} problem(s))`, problems);
+  const baseline = runBaseline(run);
+  if (claim.baseline !== undefined && claim.baseline !== baseline) return fail(`the claim is about skill vs ${claim.baseline}, but ${claim.run} compares skill with ${baseline}`);
   const core: RunCore = claim.persona ? restrictToPersona(run, claim.persona) : run;
   const scope = claim.persona ? `persona ${claim.persona}` : "all personas";
   if (core.tasks.length < MIN_TASKS) return fail(`too few tasks: ${core.tasks.length} for ${scope}, at least ${MIN_TASKS} needed`);
   const r = computeResults(core);
-  const lines = [`scope: ${scope}, ${core.tasks.length} tasks, ${run.meta.runs} run(s)`];
+  const base = baselineOf(r.deterministic.overall, baseline);
+  const skill = r.deterministic.overall.skill;
+  const lines = [`scope: ${scope}, ${core.tasks.length} tasks, ${run.meta.runs} run(s), skill vs ${baseline}`];
   const pass = (ok: boolean, reason: string): ClaimResult => ({ id: claim.id, pass: ok, lines, reason });
 
   if (claim.question === "style" || claim.question === "ai") {
@@ -113,18 +150,27 @@ export function evaluateClaim(claim: Claim, cache: RunCache): ClaimResult {
       const lo = s.bootstrap?.[0] ?? null;
       return pass(lo !== null && lo > UPLIFT_LOWER_BOUND, `bootstrap lower bound ${fmt(lo)} ${lo !== null && lo > UPLIFT_LOWER_BOUND ? ">" : "is not >"} ${UPLIFT_LOWER_BOUND}`);
     }
-    const d = deterministicNotWorse(r.deterministic.overall.plain, r.deterministic.overall.skill);
+    const d = deterministicNotWorse(base, skill, baseline);
     lines.push(...d.lines);
     const rateOk = s.winRate !== null && s.winRate >= NO_HARM_WIN_RATE;
     return pass(rateOk && d.ok, `win rate ${fmt(s.winRate)} ${rateOk ? ">=" : "is not >="} ${NO_HARM_WIN_RATE}; deterministic quality ${d.ok ? "not worse" : "worse"}`);
   }
   if (claim.question === "faith") {
-    const f = r.faith;
-    lines.push(`invented: plain ${f.plain.invented} of ${f.plain.drafts}, skill ${f.skill.invented} of ${f.skill.drafts}`);
-    if (claim.level === "zero-hard-fails") return pass(f.skill.invented === 0, `${f.skill.invented} skill draft(s) judged to invent a fact`);
-    return pass(f.skill.invented <= f.plain.invented, `skill ${f.skill.invented} ${f.skill.invented <= f.plain.invented ? "<=" : ">"} plain ${f.plain.invented}`);
+    const judged = { base: baselineOf(r.faith, baseline), skill: r.faith.skill };
+    lines.push(`invented (judge): ${baseline} ${judged.base.invented} of ${judged.base.drafts}, skill ${judged.skill.invented} of ${judged.skill.drafts}`);
+    let f = judged;
+    let what = "judged";
+    if (claim.audited === true) {
+      if (!audit) return fail(`audited: true, but ${claim.run} has no faith audit (${auditPath})`, lines);
+      const a = auditedFaith(r, baseline, new Map(core.tasks.map((t) => [t.id, t.persona])), audit.audit.entries);
+      f = { base: a.baseline, skill: a.skill };
+      what = "after the audit";
+      lines.push(`invented (audited, ${a.audited} hard fail(s) audited, ${a.overturned.length} overturned): ${baseline} ${f.base.invented} of ${f.base.drafts}, skill ${f.skill.invented} of ${f.skill.drafts}`);
+    }
+    if (claim.level === "zero-hard-fails") return pass(f.skill.invented === 0, `${f.skill.invented} skill draft(s) ${what} to invent a fact`);
+    return pass(f.skill.invented <= f.base.invented, `skill ${f.skill.invented} ${f.skill.invented <= f.base.invented ? "<=" : ">"} ${baseline} ${f.base.invented}${claim.audited === true ? " (audited)" : ""}`);
   }
-  const d = claim.level === "uplift" ? deterministicUplift(r.deterministic.overall.plain, r.deterministic.overall.skill) : deterministicNotWorse(r.deterministic.overall.plain, r.deterministic.overall.skill);
+  const d = claim.level === "uplift" ? deterministicUplift(base, skill, baseline) : deterministicNotWorse(base, skill, baseline);
   lines.push(...d.lines);
   return pass(d.ok, `deterministic ${claim.level} ${d.ok ? "holds" : "does not hold"}`);
 }

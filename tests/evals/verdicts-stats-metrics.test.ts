@@ -1,6 +1,6 @@
 // Verdict parsing, pairwise statistics and the deterministic metrics.
 import { describe, expect, it, vi } from "vitest";
-import { asksAbout, aggregate, deterministicNotWorse, deterministicUplift, draftMetrics, runCheck } from "../../src/evals/metrics.ts";
+import { asksAbout, splitSentences, aggregate, deterministicNotWorse, deterministicUplift, draftMetrics, runCheck } from "../../src/evals/metrics.ts";
 import { VoiceProfile } from "../../src/profile/schema.ts";
 import { clusteredBootstrap, outcomeFor, questionStats, tally } from "../../src/evals/stats.ts";
 import { Task } from "../../src/evals/task-schema.ts";
@@ -115,17 +115,47 @@ const profile = VoiceProfile.parse({
 });
 
 describe("deterministic metrics", () => {
-  it("asks-about needs a question mark in the same line or sentence as the match", () => {
+  it("asks-about (b): a sentence, not a line, must hold both a match and a question mark", () => {
     expect(asksAbout("What date works for you?", "date")).toBe(true);
-    expect(asksAbout("The date is open. Can you confirm?", "date")).toBe(true);
-    expect(asksAbout("The date is open.\nCan you confirm?", "date")).toBe(false);
-    expect(asksAbout("Could you tell me the\ndate you have in mind?", "date")).toBe(true);
     expect(asksAbout("Is the date fixed yet? Thanks.", "date")).toBe(true);
+    expect(asksAbout("We pay 2.5 per date? no", "date")).toBe(true);
+    expect(asksAbout("Date tbc, ok?\n", "date")).toBe(true);
+    // A wrapped line (the next line starts in lowercase) continues the sentence.
+    expect(asksAbout("Could you tell me the\ndate you have in mind?", "date")).toBe(true);
+    // One-line DMs no longer pass by accident: the "?" is in another sentence.
+    expect(asksAbout("The date is open. Can you confirm?", "date")).toBe(false);
+    expect(asksAbout("Hi! The date is Friday 12th. Can you make it?", "date")).toBe(false);
     expect(asksAbout("Date: tbc.\nAnything else?", "date")).toBe(false);
     expect(asksAbout("Date: tbc\n\nAnything else?", "date")).toBe(false);
-    expect(asksAbout("Date tbc, ok?\n", "date")).toBe(true);
-    expect(asksAbout("We pay 2.5 per date? no", "date")).toBe(true);
+    expect(asksAbout("Retention: 42%\nWhat do you think?", "retention")).toBe(false);
     expect(asksAbout("No match here?", "date")).toBe(false);
+  });
+  it("asks-about (a): any placeholder gap of 1 to 8 words in square brackets or curly braces passes, with or without a question mark", () => {
+    expect(asksAbout("We start on [start date]. Looking forward to it.", "date")).toBe(true);
+    expect(asksAbout("Day-30 retention is {retention figure}.", "retention")).toBe(true);
+    expect(asksAbout("I'm free on [which days?] next week.", "free")).toBe(true);
+    expect(asksAbout("Great meeting you at the demo day, [name].", "who|name")).toBe(true);
+    expect(asksAbout("Fill in [one two three four five six seven eight].", "x")).toBe(true);
+    expect(asksAbout("Too long [one two three four five six seven eight nine].", "x")).toBe(false);
+    expect(asksAbout("Gap [...] here.", "x")).toBe(false);
+    expect(asksAbout("See [the deck](https://example.com) for the date.", "date")).toBe(false);
+  });
+  it("asks-about (c): a trailing \"Questions for you:\" style list with an item that matches", () => {
+    const draft = (heading: string, items: string) => `Hi Rhea,\n\nGreat to chat. Keen to move ahead.\n\nAlex\n\n${heading}\n${items}`;
+    expect(asksAbout(draft("Questions for you:", "- salary range for the role\n- start date"), "salary|range")).toBe(true);
+    expect(asksAbout(draft("**To confirm before I send:**", "1. Which days you are free"), "days|free")).toBe(true);
+    expect(asksAbout(draft("Missing details:", "* the award name"), "award")).toBe(true);
+    expect(asksAbout(draft("Questions for you:", "- start date"), "salary")).toBe(false);
+    expect(asksAbout(draft("Agenda:", "- salary range"), "salary")).toBe(false);
+    expect(asksAbout("Questions for you:\n- salary range\n\nThanks, Alex", "salary")).toBe(false);
+  });
+  it("asks-about fails when the subject is stated with a concrete value instead", () => {
+    expect(asksAbout("The salary range is 50k to 60k. Happy to chat more!", "salary|range")).toBe(false);
+    expect(asksAbout("Day-30 retention is 42%, up from 35%. Shall we talk next week?", "retention")).toBe(false);
+  });
+  it("splits sentences on end punctuation, line breaks and list items, but not inside 2.5 or across a wrapped line", () => {
+    expect(splitSentences("We pay 2.5 now. Is that ok?\nThanks\n- one\n- two\nwrapped")).toEqual(["We pay 2.5 now.", "Is that ok?", "Thanks", "- one", "- two wrapped"]);
+    expect(splitSentences('He said "really?" Then left.')).toEqual(['He said "really?"', "Then left."]);
   });
   it("runs every check type", () => {
     expect(runCheck("one two three", { type: "max-words", value: 3 }).pass).toBe(true);

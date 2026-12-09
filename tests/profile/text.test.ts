@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { detectGreeting, detectSignOff } from "../../src/profile/lines.ts";
-import { countSpelling, SPELLING_PAIR_COUNT } from "../../src/profile/spelling.ts";
+import { countSpelling, FOR_AMERICAN, FOR_BRITISH, SPELLING_PAIRS } from "../../src/text/spelling.ts";
+import { prepare } from "../../src/tells/text.ts";
 import {
   countEmoji,
   countWords,
@@ -153,13 +154,44 @@ describe("detectSignOff", () => {
 
 describe("countSpelling", () => {
   it("has about 60 pairs", () => {
-    expect(SPELLING_PAIR_COUNT).toBeGreaterThanOrEqual(60);
+    expect(SPELLING_PAIRS.length).toBeGreaterThanOrEqual(60);
   });
 
   it("counts both varieties, with inflections", () => {
     expect(countSpelling("The colour of the organised centre")).toEqual({ british: 3, american: 0 });
     expect(countSpelling("The color of the organized center, colors, organizing")).toEqual({ british: 0, american: 5 });
     expect(countSpelling("nothing to see")).toEqual({ british: 0, american: 0 });
+  });
+
+  it("uses the checker's list: a word counts only where the checker would flag it for the other variety", () => {
+    // program, judgment, license and the plural analyses are fine in British writing; dialogue is fine in American.
+    expect(countSpelling("program judgment license analyses dialogue")).toEqual({ british: 0, american: 0 });
+    for (const american of FOR_BRITISH.keys()) expect(countSpelling(american), american).toEqual({ british: 0, american: 1 });
+    for (const british of FOR_AMERICAN.keys()) expect(countSpelling(british), british).toEqual({ british: 1, american: 0 });
+    expect(countSpelling("my favourite colours")).toEqual({ british: 2, american: 0 });
+  });
+});
+
+describe("one sentence splitter for the profile builder and the checker", () => {
+  const texts = [
+    "We met in Jan. and talked. Fine.",
+    "I spoke to I. Then left.",
+    "Sam Jr. said yes. Then no.",
+    "We moved to the U.K. Then it rained.",
+    "See https://example.com/a.b for more. Mail jo@example.co.uk. Thanks",
+    "This is a long line that has been hard wrapped by the mail client\nat about seventy characters. Next.",
+    "Hi Max,\nThanks for this\n\nSam",
+    "well... maybe. Really?! Yes. Wait\u2026 Now go.",
+  ];
+  for (const text of texts) {
+    it(`splits ${JSON.stringify(text.slice(0, 30))} the same way`, () => {
+      expect(splitSentences(text)).toEqual(prepare(text).sentences.map((sp) => sp.text));
+    });
+  }
+
+  it("keeps month abbreviations and the pronoun I right", () => {
+    expect(splitSentences("We met in Jan. and talked. Fine.")).toEqual(["We met in Jan. and talked.", "Fine."]);
+    expect(splitSentences("It was me and I. Then we left.")).toEqual(["It was me and I.", "Then we left."]);
   });
 });
 

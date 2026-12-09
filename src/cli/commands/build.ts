@@ -1,13 +1,14 @@
 import { writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { parse } from "../args.ts";
-import { InputError, readTextFile, UsageError, println } from "../io.ts";
+import { InputError, countOf, readTextFile, UsageError, println } from "../io.ts";
 import type { Ctx } from "../io.ts";
 import { BUILD_USAGE } from "../usage.ts";
 import { sanitiseOneLine } from "../sanitise.ts";
 import { buildProfileDraft, type KeepTopic } from "../../onboarding/build.ts";
 import { readGmailJson, readLinkedInExport, readMbox, readMemory, readPaste } from "../../onboarding/sources/index.ts";
 import { renderProfile } from "../../profile/render.ts";
+import { MAX_NAME_LENGTH, NAME_RE } from "../../profile/schema.ts";
 import type { RawSample } from "../../types.ts";
 
 const HINT = 'Run "write-like-me profile build --help" for usage.';
@@ -45,6 +46,9 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   if (positionals.length > 0) throw new UsageError(`unexpected argument "${sanitiseOneLine(positionals[0] as string)}"`, HINT);
   const name = values.name?.trim();
   if (!name) throw new UsageError("--name <first name> is required", HINT);
+  if (name.length > MAX_NAME_LENGTH || !NAME_RE.test(name)) {
+    throw new UsageError(`--name must be one line of at most ${MAX_NAME_LENGTH} characters, with no control characters`, HINT);
+  }
 
   const gmail = values["gmail-json"] ?? [];
   const mbox = values.mbox ?? [];
@@ -104,14 +108,15 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
     selfFullNames: meName !== undefined ? [meName] : [],
     keepTopics,
     keepAiDrafted: values["keep-ai-drafted"] === true,
+    sources: requestedSources(values),
     today,
   });
   const rendered = renderProfile(result.profile, result.body);
 
   const leftOut = result.aiDrafted > 0 ? ` Left out ${result.aiDrafted} as AI-drafted.` : "";
-  println(ctx.io, `Kept ${result.kept} samples, dropped ${result.dropped.length}.${leftOut}`);
+  println(ctx.io, `Kept ${countOf(result.kept, "sample")}, dropped ${result.dropped.length}.${leftOut}`);
   if (result.redactions.length > 0) {
-    println(ctx.io, `Anonymised: ${result.redactions.map((r) => `${r.count} ${r.kind} (${r.placeholder})`).join(", ")}.`);
+    println(ctx.io, `Anonymised: ${result.redactions.map((r) => `${countOf(r.count, r.kind)} (${r.placeholder})`).join(", ")}.`);
   }
   if (result.review.length > 0) {
     println(ctx.io);
@@ -154,4 +159,15 @@ async function exists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** The sources the person asked to read, so provenance is right even when every sample is dropped. */
+function requestedSources(values: Record<string, unknown>): ("gmail" | "linkedin" | "memory" | "paste")[] {
+  const out: ("gmail" | "linkedin" | "memory" | "paste")[] = [];
+  const has = (k: string) => values[k] !== undefined && !(Array.isArray(values[k]) && values[k].length === 0);
+  if (has("gmail-json") || has("mbox")) out.push("gmail");
+  if (has("linkedin-messages") || has("linkedin-shares")) out.push("linkedin");
+  if (has("memory")) out.push("memory");
+  if (has("paste")) out.push("paste");
+  return out;
 }

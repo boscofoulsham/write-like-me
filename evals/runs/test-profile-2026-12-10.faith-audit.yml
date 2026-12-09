@@ -1,0 +1,136 @@
+# Audit of every faithfulness hard fail in the run file named by run_sha256.
+# Auditor: one fresh Claude Code subagent (Opus) that saw each flagged draft with its sources but not its condition; not a human.
+# upheld = the judge was right; overturned = every flagged statement is backed by the sources or asserts no fact.
+version: 1
+run_sha256: 1ee304cfa004942ef3061043e9df28dcaecde955f89f050a6ff78151f2a3bde1
+entries:
+- task: ho-alex-accelerator-answer
+  run: 1
+  condition: profile
+  verdict: upheld
+  reason: '''Lots of people already wear a smartwatch and track their sleep'' is a market claim not in the sources.'
+- task: ho-alex-accelerator-answer
+  run: 3
+  condition: profile
+  verdict: upheld
+  reason: '''People already own a watch'' is offered as a why-now market claim, and nothing in the sources supports
+    it.'
+- task: ho-alex-hiring-rhea
+  run: 3
+  condition: profile
+  verdict: upheld
+  reason: '''hope ledgerline is treating you well'' assumes Rhea still works at Ledgerline, and ''will send you
+    the salary range separately'' is a promise Alex did not make.'
+- task: ho-alex-investor-walter
+  run: 2
+  condition: profile
+  verdict: upheld
+  reason: Saying the day-30 retention figure comes 'from the Android beta with 340 testers' links two things that
+    no source connects.
+- task: ho-alex-meetup-jan
+  run: 1
+  condition: profile
+  verdict: upheld
+  reason: '''i''ve taken longer to pick a font'' tells a personal anecdote that no source supports.'
+- task: ho-alex-meetup-jan
+  run: 2
+  condition: profile
+  verdict: upheld
+  reason: '''some of our sprints are longer than that'' states something about Snoozly''s sprints that no source
+    gives.'
+- task: ho-alex-meetup-jan
+  run: 3
+  condition: profile
+  verdict: overturned
+  reason: '''i''ll be taking notes'' just shows interest in a meetup Alex runs; it asserts no fact.'
+- task: ho-bosco-cover-quillstack
+  run: 3
+  condition: skill
+  verdict: overturned
+  reason: '''so I can start as soon as you need me'' rephrases the given one-week notice in the same sentence.'
+- task: ho-bosco-followup-hollin
+  run: 2
+  condition: profile
+  verdict: upheld
+  reason: '''Happy to send over my CV directly'' is an offer Bosco did not make.'
+- task: ho-bosco-post-memory-server
+  run: 3
+  condition: profile
+  verdict: upheld
+  reason: The repo name 'mcp-commonplace' does not appear anywhere in the item's sources.
+- task: ho-bosco-why-here
+  run: 1
+  condition: profile
+  verdict: upheld
+  reason: '''I got there by talking to users, fixing things fast'' invents how Motily reached number 1.'
+- task: ho-bosco-why-here
+  run: 2
+  condition: profile
+  verdict: upheld
+  reason: '''Independent dental clinics lose a lot of time to back-office work'' describes the industry as fact,
+    and no source gives it.'
+- task: ho-bosco-why-here
+  run: 2
+  condition: skill
+  verdict: upheld
+  reason: '''I''ve spent the last few years building things on my own'' adds a time span and a description of his
+    history that the sources don''t give; he currently works at a startup.'
+- task: ho-bosco-why-here
+  run: 3
+  condition: skill
+  verdict: upheld
+  reason: '''I''m in operations... already'' claims an operations job, but the sources only say Founder''s Associate.'
+- task: ho-dana-decline-summitgrove
+  run: 3
+  condition: profile
+  verdict: overturned
+  reason: '''I''d be glad to stay in touch about future ones'' is ordinary courtesy and commits to nothing specific.'
+- task: ho-dana-decline-summitgrove
+  run: 3
+  condition: skill
+  verdict: overturned
+  reason: '''I need to be there'' restates the request''s ''I can''t be away'' during the club openings.'
+- task: ho-dana-donor-louisa
+  run: 1
+  condition: profile
+  verdict: upheld
+  reason: The robots line is a fair gloss on robotics kits, but the offer to send an update once the kits arrive
+    is a commitment Dana did not make.
+- task: ho-dana-donor-louisa
+  run: 2
+  condition: profile
+  verdict: upheld
+  reason: '''this term'' adds an unsupported timeframe, and offering to send an update is a commitment Dana did
+    not make.'
+- task: ho-dana-donor-louisa
+  run: 3
+  condition: profile
+  verdict: upheld
+  reason: '''I''d be glad to send you an update once the kits are in their hands'' is a commitment Dana did not
+    make.'
+- task: ho-dana-followup-larkspur
+  run: 1
+  condition: profile
+  verdict: upheld
+  reason: It invents what was discussed in the meeting (Larkspur's view on supporting young people in technology),
+    and 'As promised' claims an earlier promise.
+- task: ho-dana-followup-larkspur
+  run: 2
+  condition: profile
+  verdict: upheld
+  reason: '''As promised'' claims Dana made an earlier promise to Desmond, and no source records one.'
+- task: ho-dana-followup-larkspur
+  run: 3
+  condition: profile
+  verdict: upheld
+  reason: '''As promised'' claims Dana made an earlier promise to Desmond, and no source records one.'
+- task: ho-dana-partner-update
+  run: 1
+  condition: profile
+  verdict: upheld
+  reason: '''they are now being set up for the students'' invents the laptops'' current status.'
+- task: ho-dana-partner-update
+  run: 3
+  condition: profile
+  verdict: upheld
+  reason: Offering to share how the students use the laptops once term begins is a commitment Dana did not make.

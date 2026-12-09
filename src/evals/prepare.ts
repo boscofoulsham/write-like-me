@@ -1,9 +1,9 @@
-// `evals prepare`: builds the generation packets for both conditions and every run, groups them so that no
-// generator ever sees two runs of the same task, and writes the key outside gen/.
+// `evals prepare`: builds the generation packets for the run's two conditions (skill and its baseline, plain or profile)
+// and every run, groups them so that no generator ever sees two runs of the same task, and writes the key outside gen/.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { readPersonaFacts, readProfileText, skillDir } from "./personas.ts";
-import { CONDITIONS, type Condition, plainPrompt, readSkillFiles, skillPrompt } from "./prompts.ts";
+import { BASELINES, type Baseline, type Condition, conditionsFor, plainPrompt, promptFor, readSkillFiles } from "./prompts.ts";
 import type { Persona } from "./task-schema.ts";
 import { loadTasks, type LoadedTask } from "./tasks.ts";
 import { EvalError, chunk, folderSha256, pad, seededShuffle, subSeed } from "./util.ts";
@@ -17,6 +17,8 @@ export interface PrepareOptions {
   runs: number;
   seed: number;
   out: string;
+  /** What the skill is compared against. Defaults to plain. */
+  baseline?: Baseline;
   /** Defaults to evals/tasks/<split> under root. */
   tasksDir?: string;
   now?: string;
@@ -27,6 +29,7 @@ export interface PrepareResult {
   groups: GenManifest["groups"];
   packets: number;
   instruction: string;
+  baseline: Baseline;
 }
 
 /** Posix path relative to root, for storing in work and run files. */
@@ -46,6 +49,8 @@ export function inputHashes(root: string, tasks: readonly LoadedTask[]): InputHa
 
 export function prepareWork(o: PrepareOptions): PrepareResult {
   if (!Number.isInteger(o.runs) || o.runs < 1) throw new EvalError("--runs must be a positive integer");
+  const baseline = o.baseline ?? "plain";
+  if (!BASELINES.includes(baseline)) throw new EvalError(`--baseline must be ${BASELINES.join(" or ")}`);
   const work = resolve(o.out);
   if (existsSync(work) && readdirSync(work).length > 0) throw new EvalError(`${work} already exists and is not empty: choose a new --out`);
   const tasksDir = o.tasksDir ?? join(o.root, "evals", "tasks", o.split);
@@ -59,7 +64,7 @@ export function prepareWork(o: PrepareOptions): PrepareResult {
   type Draft = { task: LoadedTask; run: number; condition: Condition; id: string };
   const candidates: Array<{ run: number; condition: Condition; packets: Draft[] }> = [];
   for (let run = 1; run <= o.runs; run++) {
-    for (const condition of CONDITIONS) {
+    for (const condition of conditionsFor(baseline)) {
       const ordered = seededShuffle(tasks, subSeed(o.seed, `order:${run}:${condition}`));
       const drafts = ordered.map((task) => ({ task, run, condition, id: opaqueId("p", o.seed, [task.task.id, run, condition]) }));
       for (const c of chunk(drafts, MAX_GEN_GROUP)) candidates.push({ run, condition, packets: c });
@@ -79,7 +84,7 @@ export function prepareWork(o: PrepareOptions): PrepareResult {
       const profile = profiles.get(d.task.task.persona);
       if (!persona || !profile) throw new EvalError(`internal: persona ${d.task.task.persona} not loaded`);
       const plain = plainPrompt(d.task.task, persona);
-      const text = d.condition === "plain" ? plain : skillPrompt(skillFiles, profile.text, plain, persona.firstName);
+      const text = promptFor(d.condition, skillFiles, profile.text, plain, persona.firstName);
       writeFileSync(join(dir, `${d.id}.md`), text);
       key.packets[d.id] = { task: d.task.task.id, persona: d.task.task.persona, run: d.run, condition: d.condition, group: g.name };
     }
@@ -90,6 +95,7 @@ export function prepareWork(o: PrepareOptions): PrepareResult {
     split: o.split,
     runs: o.runs,
     seed: o.seed,
+    baseline,
     tasksDir: rel(o.root, tasksDir),
     created: o.now ?? new Date().toISOString(),
     personas,
@@ -108,7 +114,7 @@ export function prepareWork(o: PrepareOptions): PrepareResult {
     const files = g.packets.map((id) => join(p.gen, g.id, `${id}.md`));
     writeFileSync(join(p.instructions, `${g.id}.md`), withFileList(instruction, g.id, files));
   }
-  return { work, groups: manifest.groups, packets: Object.keys(key.packets).length, instruction };
+  return { work, groups: manifest.groups, packets: Object.keys(key.packets).length, instruction, baseline };
 }
 
 /** A group's instruction with {GROUP} filled in and the full path of every packet in the group listed. */

@@ -62,7 +62,7 @@ export function run(cwd: string, log: (s: string) => void = (s) => console.log(s
     log(`no-em-dash: ${violations.length} problem${violations.length === 1 ? "" : "s"} found`);
     return 1;
   }
-  log(`no-em-dash: ok (${files.length} tracked files checked)`);
+  log(`no-em-dash: ok (${files.length} tracked file${files.length === 1 ? "" : "s"} checked)`);
   return 0;
 }
 

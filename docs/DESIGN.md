@@ -41,25 +41,32 @@ worse than sounding like AI, because the person is the one who sends it.
 
 ## Contracts
 
-- `src/types.ts`: Rule, Finding, CheckResult, Claim, FactCheckResult, RawSample, Redaction. Read-only for builders.
-- `src/profile/schema.ts`: the profile schema. Read-only for builders.
-- `src/evals/task-schema.ts`: the eval task schema. Read-only for builders.
+- `src/types.ts`: Rule, Finding, CheckResult, Claim, FactCheckResult, RawSample, Redaction.
+- `src/profile/schema.ts`: the profile schema.
+- `src/evals/task-schema.ts`: the eval task schema.
+
+These were written first and the modules were built against them in parallel, so each module depends on the
+contracts rather than on each other.
 - Personas: `evals/personas/<id>/facts.md` (what an agent may say about that person).
 
 ## Evals (written before the features)
 
-The question is: with this skill and a profile, does an agent's draft sound more like the person, read less like
-AI, and stay faithful, compared with the same agent asked plainly to write as the person?
+The evals test whether an agent with this skill and a profile writes drafts that sound more like the person, read
+less like AI and stay faithful, compared with the same agent asked plainly to write as the person, and compared
+with the same agent given the profile but not the skill.
 
 - **Tasks**: `evals/tasks/dev/` (for iterating on the skill) and `evals/tasks/test/` (held out). All tasks were
   written blind by a separate subagent that saw only the task schema and the persona fact sheets, never the skill,
-  the profiles or the samples. Three personas: Bosco (real, anonymised samples) and two fictional people with
-  deliberately different voices.
+  the profiles or the samples. Three personas: Bosco (real, anonymised texts that he approved, most of them first
+  drafted with an agent and then edited by him) and two fictional people with deliberately different voices. The
+  brief the task writer received is in `evals/tasks/WRITER-BRIEF.md`.
 - **Zero overlap, enforced**: `tests/evals/contamination.test.ts` fails if a distinctive token from a held-out
   task (a figure, a five-word phrase) appears in the skill, a profile or the judge samples, and if a profile
   sample shares a five-word phrase with the judge samples for the same persona.
-- **Conditions**: `plain` (the task, the facts and "write this as <name>") and `skill` (the same, plus the
-  skill and the persona's profile).
+- **Conditions**: `plain` (the task and the facts, framed as "You are an AI assistant drafting a message that
+  <name> will send"; exact prompts in `evals/README.md`), `profile` (the persona's voice profile, then the plain
+  prompt) and `skill` (the skill and its references, the profile, then the plain prompt). `profile` answers the
+  obvious objection: is the gain just from showing the model some samples?
 - **Generation**: Claude Code subagents in packet mode, no API spend. One generator per (run, condition), and never
   two runs of the same task in one generator, so runs are independent samples.
 - **Judges** (blind, A/B order balanced and shuffled by seed):
@@ -85,5 +92,7 @@ AI, and stay faithful, compared with the same agent asked plainly to write as th
 - The anonymiser runs before anything is written. Health, finance, government ID and credential samples are
   dropped, not redacted.
 - Nothing is saved until the person has seen the draft profile (`profile build` prints it; `--write` saves it).
-- The public repo carries only anonymised samples. A denylist check (from a git-ignored file locally, a secret
-  in CI) keeps the maintainer's personal details out.
+- The public repo carries only anonymised samples. A denylist check keeps the maintainer's personal details out:
+  locally it reads a git-ignored file and runs before every commit; in CI it runs only when the `WLM_DENYLIST`
+  secret is set, and warns on pushes to main when it is not. A built-in check for phone numbers and email
+  addresses runs everywhere with no secret.

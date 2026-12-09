@@ -222,3 +222,86 @@ describe("anonymise: live-run regressions", () => {
     expect(anonymise("hello there, Jamie here", { selfNames: ["Jamie"], privateTerms: ["hello", "jamie", "x"] }).text).toBe("hello there, Jamie here");
   });
 });
+
+// Regression cases from an independent review: each of these leaked with the old anonymiser. The texts are fictional.
+describe("anonymise: review regressions", () => {
+  it.each([
+    ["you can reach me at jamie dot rowe at gmail dot com any time", "you can reach me at {email} any time"],
+    ["email jamie(at)gmail(dot)com when you can", "email {email} when you can"],
+    ["email jamie [at] gmail [dot] com when you can", "email {email} when you can"],
+    ["email jamie [at] gmail.com when you can", "email {email} when you can"],
+    ["mail jamie @ gmail.com when you can", "mail {email} when you can"],
+  ])("obfuscated emails: %s", (input, output) => {
+    expect(a(input)).toBe(output);
+  });
+
+  it.each([
+    ["call me on ٠٧٧٠٠٩٠٠١٢٣ tomorrow", "call me on {phone} tomorrow"],
+    ["call me on ०७७०० ९००१२३ tomorrow", "call me on {phone} tomorrow"],
+    ["call me on 07700‑900‑123 tomorrow", "call me on {phone} tomorrow"],
+    ["call me on 07700–900–123 tomorrow", "call me on {phone} tomorrow"],
+    ["it cost £١٢٣٤ in the end", "it cost {number} in the end"],
+  ])("digits from any script: %s", (input, output) => {
+    expect(a(input)).toBe(output);
+  });
+
+  it.each([
+    ["come round to 14 acacia avenue tomorrow", "come round to {address} tomorrow"],
+    ["it's 3 MILL LANE, the blue door", "it's {address}, the blue door"],
+    ["I'm at 12 rue de la Paix until Friday", "I'm at {address} until Friday"],
+    ["I'm at Hauptstraße 5 until Friday", "I'm at {address} until Friday"],
+    ["she's at 4 calle Mayor now", "she's at {address} now"],
+    ["we stayed at Via Roma 12 last summer", "we stayed at {address} last summer"],
+    ["they moved to 22 Kerkweg recently", "they moved to {address} recently"],
+  ])("street addresses: %s", (input, output) => {
+    expect(a(input)).toBe(output);
+  });
+
+  it.each([
+    "a 3 hour drive from London",
+    "we walked 5 miles down the road",
+    "sent 3 via Slack this morning",
+    "about 10 minutes walk from the station",
+  ])("not addresses: %s", (text) => {
+    expect(a(text)).not.toContain("{address}");
+  });
+
+  it.each([
+    ["my handle is jamierowe_ops on most things", "my handle is {handle} on most things"],
+    ["my insta is jamie.rowe.99 so add me", "my insta is {handle} so add me"],
+  ])("usernames: %s", (input, output) => {
+    expect(a(input)).toBe(output);
+  });
+
+  it("does not treat versions or abbreviations as usernames", () => {
+    expect(a("on v1.2 and No.1 in the list, see pt.3")).toBe("on v1.2 and No.1 in the list, see pt.3");
+  });
+
+  it.each([
+    ["the link is localhost:3000/reset?token=abcdef12345 ok", "the link is {link} ok"],
+    ["open reset?token=abcdef12345 now", "open {link} now"],
+    ["the box is 192.168.1.20:8080 for now", "the box is {link} for now"],
+    ["my calendly is calendly .com/jamie-rowe ok", "my calendly is calendly {link} ok"],
+  ])("links: %s", (input, output) => {
+    expect(a(input)).toBe(output);
+  });
+
+  it.each([
+    ["the booking ref is XK7P9Q and the gate is 23", "the booking ref is {number} and the gate is 23"],
+    ["my staff ID is E1234567 for the forms", "my staff ID is {number} for the forms"],
+    ["my vat number is GB123456789 thanks", "my vat number is {number} thanks"],
+    ["mine is MORGA657054SM9IJ thanks", "mine is {number} thanks"],
+  ])("all-caps codes: %s", (input, output) => {
+    expect(a(input)).toBe(output);
+  });
+
+  it.each([
+    ["login is jamie and pw is Hunter22 for the telly", "login is jamie and pw is {handle} for the telly"],
+    ["the wifi is Netgear55 ok", "the wifi is {handle} ok"],
+    ["use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123 for now", "use {handle} for now"],
+    ["here: Zx81kQ0pLm2Nb7Vc9XyT4wE6rU thanks", "here: {handle} thanks"],
+    ["AWS secret is wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY so", "AWS secret is {handle} so"],
+  ])("secrets as a second line of defence: %s", (input, output) => {
+    expect(a(input)).toBe(output);
+  });
+});

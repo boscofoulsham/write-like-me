@@ -1,6 +1,8 @@
-// British and American spelling pairs, for the profile spelling rule. Curated for precision: a word is only listed
-// when one spelling is clearly wrong for the other variety. Words that are right in both in some sense (program
-// for software, license as a verb, practice as a noun, meter as a device, tire as a verb) are listed one way only.
+// The one list of British and American spelling pairs, shared by the profile builder (which counts them to guess a
+// person's spelling) and the tell checker (which flags the other variety). Curated for precision: a word is only
+// listed when one spelling is clearly wrong for the other variety. Words that are right in both in some sense
+// (program for software, license as a verb, practice as a noun, meter as a device, tire as a verb, judgment in a
+// British court) are listed one way only, and words used in both (dialogue, analyses as a plural) count for neither.
 
 /** "both": flag either way. "us-only": only flag the British form for an American writer. "uk-only": the reverse. */
 type Direction = "both" | "us-only" | "uk-only";
@@ -66,6 +68,11 @@ const EXPLICIT: Pair[] = [
   ["aeroplane", "airplane"], ["aeroplanes", "airplanes"],
   ["storey", "story", "us-only"], ["draught", "draft", "us-only"], ["whilst", "while", "us-only"],
   ["amongst", "among", "us-only"], ["learnt", "learned", "us-only"], ["spelt", "spelled", "us-only"],
+  // From the profile builder's old list: the British form is British evidence, the American one is also common in
+  // British writing (a court's judgment, a museum artifact, a medical specialty), so it is never flagged.
+  ["judgement", "judgment", "us-only"], ["acknowledgement", "acknowledgment", "us-only"],
+  ["sulphur", "sulfur", "us-only"], ["artefact", "artifact", "us-only"], ["artefacts", "artifacts", "us-only"],
+  ["speciality", "specialty", "us-only"],
 ];
 
 function buildPairs(): Pair[] {
@@ -89,4 +96,20 @@ export const FOR_AMERICAN = new Map<string, string>();
 for (const [british, american, direction = "both"] of SPELLING_PAIRS) {
   if (direction !== "us-only") FOR_BRITISH.set(american, british);
   if (direction !== "uk-only") FOR_AMERICAN.set(british, american);
+}
+
+/**
+ * Counts British and American spellings in a text (whole words, case-insensitive). A word counts as British only
+ * when the checker would flag it for an American writer, and as American only when it would flag it for a British
+ * one, so the spelling a profile guesses is the spelling its checker enforces.
+ */
+export function countSpelling(text: string): { british: number; american: number } {
+  let british = 0;
+  let american = 0;
+  for (const m of text.toLowerCase().matchAll(/(?<![\p{L}\p{N}])[\p{L}]+(?![\p{L}\p{N}])/gu)) {
+    const w = m[0];
+    if (FOR_AMERICAN.has(w)) british++;
+    else if (FOR_BRITISH.has(w)) american++;
+  }
+  return { british, american };
 }

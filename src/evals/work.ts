@@ -1,7 +1,8 @@
 // The packet-mode work folder: what prepare writes, what generators and judges read and write, and the keys
 // that unblind it. Everything the subagents see is under gen/ and judge/; the keys live in key/.
 //
-//   work.json             split, runs, seed, tasks folder and the hashes of every input, taken at prepare and judge-prepare
+//   work.json             split, runs, seed, baseline, tasks folder and the hashes of every input, taken at prepare and
+//                         judge-prepare
 //   manifest.json         generator groups (opaque names, packet ids only)
 //   gen/<group>/<id>.md   one generation packet per (task, run, condition)
 //   answers/<id>.md       written by generators
@@ -14,11 +15,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { BASELINES, type Baseline, CONDITIONS } from "./prompts.ts";
 import { Persona } from "./task-schema.ts";
 import { EvalError, sha256, zodProblems } from "./util.ts";
 
 export const Sha = z.string().regex(/^[0-9a-f]{64}$/);
-export const ConditionSchema = z.enum(["plain", "skill"]);
+export const ConditionSchema = z.enum(CONDITIONS);
+/** What the skill is compared against. Absent in older work and run files, which means plain. */
+export const BaselineSchema = z.enum(BASELINES);
 export const Side = z.enum(["A", "B"]);
 
 export const InputHashes = z
@@ -37,6 +41,8 @@ export const WorkMeta = z
     split: z.enum(["dev", "test"]),
     runs: z.number().int().positive(),
     seed: z.number().int().nonnegative(),
+    /** The condition the skill is compared against. Absent (older work folders) means plain. */
+    baseline: BaselineSchema.optional(),
     /** Relative to the repo root, with forward slashes. */
     tasksDir: z.string().min(1),
     created: z.string(),
@@ -53,6 +59,8 @@ export const WorkMeta = z
   })
   .strict();
 export type WorkMeta = z.infer<typeof WorkMeta>;
+
+export const workBaseline = (meta: { baseline?: Baseline | undefined }): Baseline => meta.baseline ?? "plain";
 
 export const GenManifest = z
   .object({ groups: z.array(z.object({ id: z.string().regex(/^g\d+$/), packets: z.array(z.string()) }).strict()) })
@@ -75,19 +83,25 @@ export const JudgeManifest = z
   .strict();
 export type JudgeManifest = z.infer<typeof JudgeManifest>;
 
-export const JudgePair = z
+const JudgePairObject = z
   .object({
     task: z.string(),
     run: z.number().int().positive(),
-    /** Which side the skill draft is on. The plain draft is on the other side. */
+    /** Which side the skill draft is on. The baseline draft is on the other side. */
     skillIs: Side,
     voicePacket: z.string(),
     faithPacket: z.string(),
-    /** Generation packet ids of the plain and skill drafts. */
-    plainPacket: z.string(),
+    /** Generation packet ids of the baseline and skill drafts. */
+    baselinePacket: z.string(),
     skillPacket: z.string(),
   })
   .strict();
+/** Older work folders call the baseline packet plainPacket (the baseline was always plain); read them unchanged. */
+export const JudgePair = z.preprocess((v) => {
+  if (typeof v !== "object" || v === null || Array.isArray(v) || !("plainPacket" in v) || "baselinePacket" in v) return v;
+  const { plainPacket, ...rest } = v as Record<string, unknown>;
+  return { ...rest, baselinePacket: plainPacket };
+}, JudgePairObject);
 export type JudgePair = z.infer<typeof JudgePair>;
 
 export const JudgeKey = z.object({ pairs: z.array(JudgePair) }).strict();

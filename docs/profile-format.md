@@ -18,7 +18,7 @@ The format is checked by `src/profile/schema.ts`. If a file breaks the rules, th
 ### Person
 
 - `schema`: always `write-like-me/v1`.
-- `name`: first name only. This is the name the person signs with.
+- `name`: first name only. This is the name the person signs with. 1 to 60 characters on one line, with no control characters.
 - `person`: `first` for I, me and my. `first-plural` for we and our, for someone who writes for a team.
 - `spelling`: `british` or `american`.
 - `register`: a few plain words, such as `warm, informal, direct`.
@@ -26,7 +26,7 @@ The format is checked by `src/profile/schema.ts`. If a file breaks the rules, th
 ### Sentences
 
 - `sentences.target_words`: how many words a typical sentence has.
-- `sentences.max_words`: the longest sentence they would write. Never less than `target_words`.
+- `sentences.max_words`: about as long as their sentences usually get. Most of their sentences are no longer, but the odd one can be. Never less than `target_words`. The checker warns about a sentence over it (`sentence-too-long`, a warning, never an error), with a message such as "Sentence has 31 words, longer than this person usually writes (about 22 words at most)".
 
 ### Punctuation
 
@@ -165,10 +165,10 @@ Rewriting the file with the tool puts the keys back in the standard order and tu
 
 When a profile is built from real samples, `styleStats` measures these fields. Every value comes from the samples, not from a guess.
 
-- Sentence length: `target_words` is the median words per sentence. `max_words` is the 90th percentile, never below the target. With no sentences at all, it falls back to 12 and 20.
+- Sentence length: `target_words` is the median words per sentence. `max_words` is the 90th percentile (nine in ten of their sentences are no longer), never below the target, so it is not their longest sentence. With fewer than five prose sentences, it falls back to 12 and 20. Sentences are split, and words counted, by the same code the checker uses (`src/text/sentences.ts`): a word is anything between spaces with a letter or digit in it, so "e.g.", "3.5" and a link each count as one.
 - Exclamation marks, semicolons and emoji: the share of samples with at least one. None is `never`. Under 15% is `rarely`. Under 50% is `sometimes`. 50% or more is `often`.
 - Em dashes: `never` if no sample has an em dash or a spaced en dash. Otherwise `allowed`.
-- Spelling: counted from a list of about 60 British and American pairs. It says `unknown` with fewer than three hits or a tie.
+- Spelling: counted from the same list of British and American pairs that the checker's `spelling` rule uses (`src/text/spelling.ts`). A word counts only where the checker would flag it for the other variety, so "program" and "judgment" count for neither. It says `unknown` with fewer than three hits or a tie.
 - Lower case channels: at least three samples in the channel, and at least 80% of them with no capital letter at a sentence start.
 - Greeting and sign-off: the first line and the last one to three lines, kept only when seen in at least two samples of that channel. A name in a greeting becomes `{first_name}`.
 - Own phrases: phrases of two to five words in at least three different samples. Up to 15 are kept.

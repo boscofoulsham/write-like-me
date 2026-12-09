@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeRepo, runScript } from "./helpers.ts";
+import { commit, makeRepo, runScript } from "./helpers.ts";
 import type { Repo } from "./helpers.ts";
 import { maskTerm } from "../../scripts/denylist-check.ts";
 
@@ -107,5 +107,123 @@ describe("denylist-check: built-in patterns (no denylist needed)", () => {
     await repo.add({ "a.md": "someone@gmail.test\n" });
     const r = runScript("denylist-check.ts", repo.dir, { WLM_DENYLIST: "Zebediah" });
     expect(r.code).toBe(1);
+  });
+});
+
+describe("denylist-check: international numbers", () => {
+  it("flags +<country code> mobile numbers with or without spaces", async () => {
+    await repo.add({
+      "a.md": "us +1 415 555 0123\nfr +33 6 12 34 56 78\nde +4915112345678\nin +91 98765 43210\nau +61 412 345 678\n",
+    });
+    const r = runScript("denylist-check.ts", repo.dir);
+    expect(r.code).toBe(1);
+    for (const n of [1, 2, 3, 4, 5]) expect(r.out).toContain(`a.md:${n}: international phone number`);
+    expect(r.out).not.toContain("5555");
+    expect(r.out).not.toContain("345");
+  });
+
+  it("still calls a UK mobile a UK mobile, once", async () => {
+    await repo.add({ "a.md": "+44 7123 456789\n" });
+    const r = runScript("denylist-check.ts", repo.dir);
+    expect(r.out).toContain("a.md:1: UK mobile number");
+    expect(r.out).not.toContain("international");
+  });
+
+  it("does not flag short codes, sums or numbers without a plus", async () => {
+    await repo.add({ "a.md": "+1 555 0123\n2+2 = 4\nid 33612345678\nversion 1.2.3+20261209\n" });
+    expect(runScript("denylist-check.ts", repo.dir).code).toBe(0);
+  });
+});
+
+describe("denylist-check: GitHub Actions warning", () => {
+  const PUSH_MAIN = { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+
+  it("warns with an annotation on a push to main with no denylist, and still exits 0", async () => {
+    await repo.add({ "a.md": "hello\n" });
+    const r = runScript("denylist-check.ts", repo.dir, PUSH_MAIN);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/^::warning title=Denylist not set::.*WLM_DENYLIST.*not set.*personal terms were not checked/m);
+  });
+
+  it("exits 1 with the warning when WLM_DENYLIST_REQUIRED=true", async () => {
+    await repo.add({ "a.md": "hello\n" });
+    const r = runScript("denylist-check.ts", repo.dir, { ...PUSH_MAIN, WLM_DENYLIST_REQUIRED: "true" });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("::warning");
+  });
+
+  it("does not warn on a pull request, another branch, outside Actions, or with an empty secret on a PR", async () => {
+    await repo.add({ "a.md": "hello\n" });
+    const envs: Record<string, string>[] = [
+      { ...PUSH_MAIN, GITHUB_EVENT_NAME: "pull_request" },
+      { ...PUSH_MAIN, GITHUB_REF: "refs/heads/feature" },
+      { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" },
+      { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request", WLM_DENYLIST: "" },
+    ];
+    for (const env of envs) {
+      const r = runScript("denylist-check.ts", repo.dir, env);
+      expect(r.code).toBe(0);
+      expect(r.out).not.toContain("::warning");
+    }
+  });
+
+  it("does not warn when the denylist is set", async () => {
+    await repo.add({ "a.md": "hello\n" });
+    const r = runScript("denylist-check.ts", repo.dir, { ...PUSH_MAIN, WLM_DENYLIST: "Zebediah" });
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain("::warning");
+  });
+
+  it("treats an empty secret as not set", async () => {
+    await repo.add({ "a.md": "hello\n" });
+    const r = runScript("denylist-check.ts", repo.dir, { ...PUSH_MAIN, WLM_DENYLIST: "" });
+    expect(r.out).toContain("::warning");
+  });
+});
+
+describe("denylist-check --history", () => {
+  it("finds a term and a contact detail that were committed and later removed", async () => {
+    await repo.add({ "a.md": "fine\n" });
+    commit(repo.dir, "first");
+    await repo.add({ "notes.md": "one\ntwo\nSpoke to Zebediah Quill\ncall +33 6 12 34 56 78\n" });
+    commit(repo.dir, "second");
+    commit(repo.dir, "remove it", ["notes.md"]);
+    const tree = runScript("denylist-check.ts", repo.dir, { WLM_DENYLIST: "zebediah quill" });
+    expect(tree.code).toBe(0);
+    const r = runScript("denylist-check.ts", repo.dir, { WLM_DENYLIST: "zebediah quill" }, ["--history"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/^[0-9a-f]{12}:notes\.md:3: denylist term z\*\*\*\*$/m);
+    expect(r.out).toMatch(/^[0-9a-f]{12}:notes\.md:4: international phone number$/m);
+    expect(r.out.toLowerCase()).not.toContain("quill");
+    expect(r.out).toContain("2 hits");
+  });
+
+  it("only looks at added lines, reports their line numbers in that commit, and passes a clean history", async () => {
+    await repo.add({ "a.md": "l1\nl2\nl3\n" });
+    commit(repo.dir, "first");
+    await repo.add({ "a.md": "l1\nl2\nl3\nl4 Zebediah\n" });
+    commit(repo.dir, "second");
+    const r = runScript("denylist-check.ts", repo.dir, { WLM_DENYLIST: "Zebediah" }, ["--history"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/:a\.md:4: denylist term Z\*\*\*\*/);
+    expect(r.out).not.toMatch(/:a\.md:[123]:/);
+    const clean = runScript("denylist-check.ts", repo.dir, { WLM_DENYLIST: "Nobody" }, ["--history"]);
+    expect(clean.code).toBe(0);
+    expect(clean.out).toContain("denylist-check --history: ok (2 commits");
+  });
+
+  it("does not mistake an added line starting with ++ for a file header", async () => {
+    await repo.add({ "a.md": "x\n" });
+    commit(repo.dir, "first");
+    await repo.add({ "a.md": "x\n++ b/fake.md Zebediah\n" });
+    commit(repo.dir, "second");
+    const r = runScript("denylist-check.ts", repo.dir, { WLM_DENYLIST: "Zebediah" }, ["--history"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/:a\.md:2: denylist term/);
+  });
+
+  it("rejects unknown arguments with exit 2", async () => {
+    await repo.add({ "a.md": "x\n" });
+    expect(runScript("denylist-check.ts", repo.dir, {}, ["--nope"]).code).toBe(2);
   });
 });

@@ -1,6 +1,6 @@
 // `write-like-me package`: builds a reproducible .skill zip (a zip with one top-level folder) for upload.
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { parse as parseYaml } from "yaml";
@@ -22,6 +22,8 @@ export class PackageError extends Error {
 export interface PackageOptions {
   skillDir: string;
   profilePath?: string;
+  /** Package a profile whose provenance.reviewed_by_person is false. Off by default. */
+  allowUnreviewed?: boolean;
 }
 
 export interface PackageResult {
@@ -61,11 +63,56 @@ export function validateSkillMd(text: string, folderName: string): string {
   return name as string;
 }
 
+/** C0 and C1 controls, the Arabic letter mark, zero-width and directional marks, bidi embeddings, overrides and isolates, line and paragraph separators, and the BOM. */
+function hasControlOrBidi(name: string): boolean {
+  for (let i = 0; i < name.length; i++) {
+    const c = name.charCodeAt(i);
+    if (
+      c <= 0x1f ||
+      (c >= 0x7f && c <= 0x9f) ||
+      c === 0x061c ||
+      (c >= 0x200b && c <= 0x200f) ||
+      (c >= 0x2028 && c <= 0x202e) ||
+      (c >= 0x2066 && c <= 0x2069) ||
+      c === 0xfeff
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A file name safe to print: control and bidi characters shown as \u escapes. */
+function shown(name: string): string {
+  let out = "";
+  for (const ch of name) out += hasControlOrBidi(ch) ? `\\u${(ch.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}` : ch;
+  return out;
+}
+
+/** Parse a profile for the package: it must be valid and, unless allowed, reviewed by the person. */
+function checkProfile(data: Buffer, label: string, allowUnreviewed: boolean): void {
+  let reviewed: unknown;
+  try {
+    reviewed = parseProfile(data.toString("utf8"), label).profile.provenance?.reviewed_by_person;
+  } catch (e) {
+    const issues = (e as { issues?: unknown }).issues;
+    throw new PackageError(`profile is invalid: ${(e as Error).message}`, Array.isArray(issues) ? issues.map(String) : []);
+  }
+  if (reviewed !== true && !allowUnreviewed) {
+    throw new PackageError(
+      `refusing ${label}: provenance.reviewed_by_person is not true. Read the whole profile, set it to true, then package again (or pass --allow-unreviewed).`,
+    );
+  }
+}
+
 function collect(skillDir: string): { rel: string; data: Buffer; mode: number }[] {
   const out: { rel: string; data: Buffer; mode: number }[] = [];
   const walk = (abs: string, rel: string): void => {
     for (const name of readdirSync(abs).sort(byteOrder)) {
       const r = rel === "" ? name : `${rel}/${name}`;
+      if (hasControlOrBidi(name)) {
+        throw new PackageError(`refusing ${shown(r)}: the name has control or bidi characters (rename it)`);
+      }
       if (name.startsWith(".")) throw new PackageError(`refusing hidden file: ${r} (remove it or move it out of the skill folder)`);
       const p = join(abs, name);
       const st = lstatSync(p);
@@ -98,8 +145,13 @@ export function buildPackage(opts: PackageOptions): PackageResult {
   if (!skillMd) throw new PackageError(`SKILL.md not found in ${opts.skillDir}`);
   const skillName = validateSkillMd(skillMd.data.toString("utf8"), folder);
 
+  const allowUnreviewed = opts.allowUnreviewed === true;
   let includesProfile = files.some((f) => f.rel === "profile.md");
-  if (opts.profilePath !== undefined) {
+  if (opts.profilePath === undefined) {
+    // A profile.md already in the skill folder ships too, so it gets the same checks as one passed with --profile.
+    const inFolder = files.find((f) => f.rel === "profile.md");
+    if (inFolder) checkProfile(inFolder.data, join(opts.skillDir, "profile.md"), allowUnreviewed);
+  } else {
     const pp = resolve(opts.profilePath);
     let pst;
     try {
@@ -111,12 +163,7 @@ export function buildPackage(opts: PackageOptions): PackageResult {
     if (!pst.isFile()) throw new PackageError(`profile is not a file: ${opts.profilePath}`);
     if (pst.size > MAX_FILE_BYTES) throw new PackageError(`refusing profile: ${pst.size} bytes is over the 5 MB limit`);
     const data = readFileSync(pp);
-    try {
-      parseProfile(data.toString("utf8"), opts.profilePath);
-    } catch (e) {
-      const issues = (e as { issues?: unknown }).issues;
-      throw new PackageError(`profile is invalid: ${(e as Error).message}`, Array.isArray(issues) ? issues.map(String) : []);
-    }
+    checkProfile(data, opts.profilePath, allowUnreviewed);
     const i = files.findIndex((f) => f.rel === "profile.md");
     if (i >= 0) files.splice(i, 1);
     files.push({ rel: "profile.md", data, mode: 0o644 });
@@ -135,15 +182,17 @@ export function buildPackage(opts: PackageOptions): PackageResult {
   };
 }
 
-const USAGE = `Usage: write-like-me package [--skill-dir <dir>] [--profile <file>] [--out <file>]
+const USAGE = `Usage: write-like-me package [--skill-dir <dir>] [--profile <file>] [--out <file>] [--force] [--allow-unreviewed]
 
-  --skill-dir  skill folder to package (default: skills/write-like-me)
-  --profile    validate this profile and include it as <name>/profile.md
-  --out        output path (default: dist/write-like-me.skill)
+  --skill-dir         skill folder to package (default: skills/write-like-me)
+  --profile           validate this profile and include it as <name>/profile.md
+  --out               output path (default: dist/write-like-me.skill)
+  --force             overwrite --out if it already exists
+  --allow-unreviewed  package a profile whose provenance.reviewed_by_person is false
 `;
 
 export async function runPackageCli(argv: string[], io: { out: (s: string) => void; err: (s: string) => void }): Promise<number> {
-  let values: { "skill-dir"?: string; profile?: string; out?: string; help?: boolean };
+  let values: { "skill-dir"?: string; profile?: string; out?: string; force?: boolean; "allow-unreviewed"?: boolean; help?: boolean };
   try {
     const parsed = parseArgs({
       args: argv,
@@ -153,6 +202,8 @@ export async function runPackageCli(argv: string[], io: { out: (s: string) => vo
         "skill-dir": { type: "string" },
         profile: { type: "string" },
         out: { type: "string" },
+        force: { type: "boolean" },
+        "allow-unreviewed": { type: "boolean" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -167,9 +218,21 @@ export async function runPackageCli(argv: string[], io: { out: (s: string) => vo
   }
   const out = resolve(values.out ?? "dist/write-like-me.skill");
   try {
-    const r = buildPackage({ skillDir: values["skill-dir"] ?? "skills/write-like-me", profilePath: values.profile });
+    if (values.force !== true && existsSync(out)) {
+      throw new PackageError(`${out} already exists. Pass --force to overwrite it, or pick another --out.`);
+    }
+    const r = buildPackage({
+      skillDir: values["skill-dir"] ?? "skills/write-like-me",
+      profilePath: values.profile,
+      allowUnreviewed: values["allow-unreviewed"] === true,
+    });
     mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, r.zip);
+    try {
+      writeFileSync(out, r.zip, { flag: values.force === true ? "w" : "wx" });
+    } catch (e) {
+      if ((e as { code?: string }).code === "EEXIST") throw new PackageError(`${out} already exists. Pass --force to overwrite it, or pick another --out.`);
+      throw e;
+    }
     if (r.includesProfile) {
       io.err("warning: this package contains a profile, which includes that person's writing samples. Do not share it publicly.");
     }

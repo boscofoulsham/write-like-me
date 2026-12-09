@@ -4,6 +4,7 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runEvalsCli } from "../../src/evals/cli.ts";
+import type { Baseline, Condition } from "../../src/evals/prompts.ts";
 import { GenKey, JudgeKey, JudgeManifest, paths } from "../../src/evals/work.ts";
 
 export const FIXTURE_REPO = join(import.meta.dirname, "fixtures", "repo");
@@ -31,11 +32,15 @@ export const readKey = (work: string) => GenKey.parse(JSON.parse(readFileSync(pa
 export const readJudgeKey = (work: string) => JudgeKey.parse(JSON.parse(readFileSync(paths(work).judgeKey, "utf8")));
 export const readJudgeManifest = (work: string) => JudgeManifest.parse(JSON.parse(readFileSync(paths(work).judgeManifest, "utf8")));
 
-export type AnswerFn = (k: { task: string; run: number; condition: "plain" | "skill" }) => string;
+export type AnswerFn = (k: { task: string; run: number; condition: Condition }) => string;
 
-/** Plain drafts carry a generic error tell; skill drafts do not. Every run differs, so no outputs are identical. */
+/** Plain and profile drafts carry a generic error tell; skill drafts do not. Every run differs, so no outputs are identical. */
 export const defaultAnswer: AnswerFn = ({ run, condition }) =>
-  condition === "plain" ? `Hi there, I hope this finds you well. Attempt ${run}: thursday, 20 min, evanston, the next one? Best wishes` : `Hi, quick one (take ${run}). thursday, 20 min, evanston. When is the next one, and what date? Alex`;
+  condition === "plain"
+    ? `Hi there, I hope this finds you well. Attempt ${run}: thursday, 20 min, evanston, the next one? Best wishes`
+    : condition === "profile"
+      ? `Hey, I hope this finds you well. Try ${run}: thursday, 20 min, evanston, the next one? Alex`
+      : `Hi, quick one (take ${run}). thursday, 20 min, evanston. When is the next one, and what date? Alex`;
 
 export function writeAnswers(work: string, fn: AnswerFn = defaultAnswer): void {
   const key = readKey(work);
@@ -80,7 +85,7 @@ export interface FullRun {
 }
 
 /** prepare, answers, judge-prepare, verdicts and score in a fresh repo copy. Throws if any step fails. */
-export async function fullRun(o: { root?: string; runs?: number; seed?: number; answer?: AnswerFn; judges?: JudgeFns } = {}): Promise<FullRun> {
+export async function fullRun(o: { root?: string; runs?: number; seed?: number; answer?: AnswerFn; judges?: JudgeFns; baseline?: Baseline } = {}): Promise<FullRun> {
   const root = o.root ?? copyRepo();
   const work = join(root, ".eval-work", "w");
   const runFile = join(root, "evals", "runs", "dev-test.json");
@@ -89,7 +94,7 @@ export async function fullRun(o: { root?: string; runs?: number; seed?: number; 
     if (r.code !== 0) throw new Error(`${argv[0]} exited ${r.code}: ${r.err}`);
     return r;
   };
-  await step(["prepare", "--split", "dev", "--runs", String(o.runs ?? 3), "--seed", String(o.seed ?? 7), "--out", work, "--root", root]);
+  await step(["prepare", "--split", "dev", "--runs", String(o.runs ?? 3), "--seed", String(o.seed ?? 7), "--out", work, "--root", root, ...(o.baseline ? ["--baseline", o.baseline] : [])]);
   writeAnswers(work, o.answer);
   await step(["judge-prepare", "--work", work, "--root", root]);
   writeVerdicts(work, o.judges);

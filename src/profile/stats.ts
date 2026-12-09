@@ -2,7 +2,7 @@ import type { RawSample } from "../types.ts";
 import type { Channel, ChannelStyle, Frequency } from "./schema.ts";
 import { CHANNELS } from "./schema.ts";
 import { detectGreeting, detectSignOff } from "./lines.ts";
-import { countSpelling } from "./spelling.ts";
+import { countSpelling } from "../text/spelling.ts";
 import {
   STOPWORDS,
   countWords,

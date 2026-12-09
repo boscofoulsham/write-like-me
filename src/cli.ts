@@ -17,6 +17,20 @@ async function readAllStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+/**
+ * When the reader goes away (`write-like-me check x | head -3`), writing to the pipe fails with EPIPE. That is not an
+ * error in the run: stop quietly instead of crashing with a stack trace.
+ */
+export function exitQuietlyOnEpipe(stream: NodeJS.WritableStream, exit: (code: number) => void = (c) => process.exit(c)): void {
+  stream.on("error", (e: NodeJS.ErrnoException) => {
+    if (e.code === "EPIPE") {
+      exit(0);
+      return;
+    }
+    throw e;
+  });
+}
+
 const realIo: CliIo = {
   out: (s) => void process.stdout.write(s),
   err: (s) => void process.stderr.write(s),
@@ -34,5 +48,7 @@ function isDirectRun(): boolean {
 }
 
 if (isDirectRun()) {
+  exitQuietlyOnEpipe(process.stdout);
+  exitQuietlyOnEpipe(process.stderr);
   process.exitCode = await main(process.argv.slice(2), realIo);
 }

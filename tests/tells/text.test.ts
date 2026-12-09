@@ -9,10 +9,10 @@ import {
   maskText,
   phraseRegex,
   prepare,
-  splitSentences,
   stripControl,
   wordsOf,
 } from "../../src/tells/text.ts";
+import { sentenceSpans } from "../../src/text/sentences.ts";
 
 function sentences(text: string): string[] {
   return prepare(text).sentences.map((s) => s.text);
@@ -71,8 +71,8 @@ describe("splitSentences", () => {
   });
 
   it("returns nothing for empty or blank text", () => {
-    expect(splitSentences("")).toEqual([]);
-    expect(splitSentences("   \n\n \t")).toEqual([]);
+    expect(sentenceSpans("")).toEqual([]);
+    expect(sentenceSpans("   \n\n \t")).toEqual([]);
   });
 
   it("gives offsets into the original text", () => {

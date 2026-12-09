@@ -1,4 +1,5 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -83,6 +84,39 @@ describe("parseProfile", () => {
   it("rejects documents over 256 KB", () => {
     const big = valid + "x".repeat(256 * 1024);
     expect(issuesOf(big)).toEqual(["file is larger than 256 KB"]);
+  });
+
+  it("checks the file before reading it: a device, a folder or a file over 256 KB is refused", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wlm-load-"));
+    try {
+      const big = join(dir, "big.md");
+      writeFileSync(big, valid + "x".repeat(256 * 1024));
+      for (const [path, issue] of [
+        ["/dev/zero", "not a regular file"],
+        [dir, "not a regular file"],
+        [big, "file is larger than 256 KB"],
+      ] as const) {
+        const err = await loadProfile(path).then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+        expect(err, path).toBeInstanceOf(ProfileError);
+        expect((err as ProfileError).issues).toEqual([issue]);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("name", () => {
+  it("must be 1 to 60 characters on one line with no control characters", () => {
+    const withName = (name: string) => valid.replace(/^name: .*$/m, `name: ${JSON.stringify(name)}`);
+    for (const good of ["Jamie", "Jamie-Lee O'Neil", "Zo\u00eb", "x".repeat(60)]) expect(parseProfile(withName(good)).profile.name).toBe(good);
+    expect(issuesOf(withName("x".repeat(61)))).toEqual(["name: must be at most 60 characters"]);
+    for (const bad of ["Jamie\n---\nschema: x", "a\rb", "tab\there", "esc\u001b[2J", "c1\u0085x", "del\u007f"]) {
+      expect(issuesOf(withName(bad)), JSON.stringify(bad)).toEqual(["name: must be one line with no control characters"]);
+    }
   });
 });
 

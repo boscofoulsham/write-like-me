@@ -126,7 +126,7 @@ describe("malformed CSV and JSON", () => {
       expect(readGmailJson(JSON.stringify(entries), ME)).toHaveLength(5000);
       expect(readGmailJson(JSON.stringify([{ id: "x", from: ME[0], body: "word ".repeat(300_000) }]), ME)).toEqual([]);
       expect(readGmailJson('[{"__proto__": {"polluted": true}, "id": "p", "from": "a", "body": "b"}]', ME)).toEqual([]);
-      expect(readGmailJson("[".repeat(10_000), ME)).toEqual([]);
+      expect(() => readGmailJson("[".repeat(10_000), ME)).toThrow(/not valid JSON/);
     });
     expect(ms).toBeLessThan(1000);
     expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();

@@ -1,5 +1,5 @@
 import { parse, oneOf } from "../args.ts";
-import { readInput, readTextFile, UsageError } from "../io.ts";
+import { countOf, readInput, readTextFile, UsageError } from "../io.ts";
 import type { Ctx } from "../io.ts";
 import { FACTS_USAGE } from "../usage.ts";
 import { checkFacts } from "../../facts/check.ts";
@@ -46,7 +46,7 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
     ctx.io.out(`${JSON.stringify({ file: draft.label, ...result }, null, 2)}\n`);
   } else {
     const lines: string[] = [];
-    lines.push(`${draft.label}: ${result.claims.length} claims, ${result.supported.length} supported, ${result.unsupported.length} unsupported`);
+    lines.push(`${draft.label}: ${countOf(result.claims.length, "claim")}, ${result.supported.length} supported, ${result.unsupported.length} unsupported`);
     for (const c of result.unsupported) {
       lines.push(`${draft.label}:${c.line}: ${c.kind} "${c.text}" is not in any source. Ask the person, or cut it.`);
     }

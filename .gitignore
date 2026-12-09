@@ -5,3 +5,15 @@ coverage/
 /dist/
 .denylist
 *.local.md
+
+# Raw exports and personal builds: a `git add .` must never publish someone's mail, messages or profile.
+*.mbox
+sent*.json
+gmail*.json
+messages.csv
+Shares.csv
+skills/write-like-me/profile.md
+*.skill
+private/
+# The synthetic onboarding fixtures (fictional people, example domains) are meant to be committed.
+!/fixtures/onboarding/**

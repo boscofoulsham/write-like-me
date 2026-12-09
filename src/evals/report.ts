@@ -1,7 +1,9 @@
 // The readable report. Every judged number is recomputed from the stored verdicts; deterministic numbers are the
 // stored ones (report --fresh recomputes and compares them). Strings from the run file are escaped before printing.
+import { type LoadedAudit, auditedFaith } from "./audit.ts";
 import type { ConditionAggregate } from "./metrics.ts";
-import type { Results, RunFile } from "./runfile.ts";
+import type { Baseline } from "./prompts.ts";
+import { type Results, type RunFile, baselineOf, runBaseline } from "./runfile.ts";
 import type { QuestionStats } from "./stats.ts";
 import { fmt, oneLine } from "./util.ts";
 
@@ -20,8 +22,14 @@ function statsRow(label: string, s: QuestionStats): string[] {
 }
 const STATS_HEADER = ["", "tasks", "verdicts", "won", "lost", "tied", "win rate (ties excluded)", "ties as half", "95% interval (task bootstrap)"];
 
-function deterministicTable(d: { plain: ConditionAggregate; skill: ConditionAggregate }): string {
-  const row = (name: string, f: (a: ConditionAggregate) => string) => [name, f(d.plain), f(d.skill)];
+/** How each task check type is named in the report. */
+export const CHECK_LABELS: Record<string, string> = {
+  "asks-about": "gap tasks where the draft asked or left a gap",
+};
+
+function deterministicTable(d: { plain?: ConditionAggregate; profile?: ConditionAggregate; skill: ConditionAggregate }, baseline: Baseline): string {
+  const base = baselineOf(d, baseline);
+  const row = (name: string, f: (a: ConditionAggregate) => string) => [name, f(base), f(d.skill)];
   const rate = (a: ConditionAggregate) => (a.checks.rate === null ? "n/a" : `${a.checks.passed}/${a.checks.total} (${fmt(a.checks.rate, 2)})`);
   const rows = [
     row("drafts", (a) => String(a.drafts)),
@@ -38,33 +46,43 @@ function deterministicTable(d: { plain: ConditionAggregate; skill: ConditionAggr
     row("over the channel norm", (a) => `${a.overNorm} of ${a.normed}`),
     row("task checks passed", rate),
   ];
-  const types = [...new Set([...Object.keys(d.plain.checks.byType), ...Object.keys(d.skill.checks.byType)])].sort();
+  const types = [...new Set([...Object.keys(base.checks.byType), ...Object.keys(d.skill.checks.byType)])].sort();
   for (const t of types) {
     const f = (a: ConditionAggregate) => {
       const x = a.checks.byType[t];
       return x ? `${x.passed}/${x.total}` : "0/0";
     };
-    rows.push(row(`  ${t}`, f));
+    rows.push(row(`  ${CHECK_LABELS[t] ?? t}`, f));
   }
-  return table(["measure", "plain", "skill"], rows);
+  return table(["measure", baseline, "skill"], rows);
 }
 
-export function renderReport(run: RunFile, results: Results, label: string): string {
+export interface ReportOptions {
+  /** The faith audit overlay, when the run has one. */
+  audit?: LoadedAudit | null;
+  /** sha256 of the run file, printed so an audit can name it. */
+  runSha256?: string;
+}
+
+export function renderReport(run: RunFile, results: Results, label: string, opts: ReportOptions = {}): string {
   const out: string[] = [];
   const m = run.meta;
+  const baseline = runBaseline(run);
   const personaCounts = new Map<string, number>();
   for (const t of run.tasks) personaCounts.set(t.persona, (personaCounts.get(t.persona) ?? 0) + 1);
   out.push(`write-like-me evals: ${oneLine(label)}`);
   out.push(`Date ${m.date}, split ${m.split}, ${m.runs} run(s) per task, seed ${m.seed}.`);
   out.push(`Generator: ${oneLine(m.generatorModel)}. Judge: ${oneLine(m.judgeModel)}. Method: Claude Code subagents reading packet files.`);
   out.push(`Tasks: ${run.tasks.length} (${[...personaCounts].map(([p, n]) => `${p} ${n}`).join(", ")}).`);
+  out.push(`Conditions: skill vs ${baseline}${m.baseline === undefined ? " (the run file names no baseline, which means plain)" : ""}.`);
+  if (opts.runSha256) out.push(`Run file sha256: ${opts.runSha256}`);
   if (m.notes.trim() !== "") out.push(`Notes: ${oneLine(m.notes)}`);
   if (run.tasks.length < MIN_TASKS) out.push(`Too few tasks (${run.tasks.length}, fewer than ${MIN_TASKS}): the intervals are not meaningful and no claim can rest on this run.`);
 
   const j = results.judged;
-  out.push("", "JUDGED: the skill draft against the plain draft, blind, A/B order balanced");
+  out.push("", `JUDGED: skill vs ${baseline}, the skill draft against the ${baseline} draft, blind, A/B order balanced`);
   out.push('A win for "style" means the judge picked the skill draft as the one this person wrote.');
-  out.push('A win for "ai" means the judge picked the plain draft as the one that reads more like AI.');
+  out.push(`A win for "ai" means the judge picked the ${baseline} draft as the one that reads more like AI.`);
   out.push("", table(["question", ...STATS_HEADER.slice(1)], [statsRow("style", j.style.overall), statsRow("ai", j.ai.overall)]));
   for (const [title, key] of [["By persona", "perPersona"], ["By channel", "perChannel"]] as const) {
     const rows: string[][] = [];
@@ -88,15 +106,32 @@ export function renderReport(run: RunFile, results: Results, label: string): str
   );
 
   const f = results.faith;
-  out.push("", "FAITHFULNESS: drafts the judge found stating something the sources do not support (each is a hard fail)", "");
-  const faithRows = [["all", `${f.plain.invented} of ${f.plain.drafts}`, `${f.skill.invented} of ${f.skill.drafts}`]];
-  for (const [p, x] of Object.entries(f.perPersona)) faithRows.push([p, `${x.plain.invented} of ${x.plain.drafts}`, `${x.skill.invented} of ${x.skill.drafts}`]);
-  out.push(table(["", "plain", "skill"], faithRows));
+  const n = (c: { invented: number; drafts: number }) => `${c.invented} of ${c.drafts}`;
+  out.push("", `FAITHFULNESS (skill vs ${baseline}): drafts the judge found stating something the sources do not support (each is a hard fail)`, "");
+  const audit = opts.audit ?? null;
+  const a = audit ? auditedFaith(results, baseline, new Map(run.tasks.map((t) => [t.id, t.persona])), audit.audit.entries) : null;
+  const faithRow = (name: string, x: { plain?: { invented: number; drafts: number }; profile?: { invented: number; drafts: number }; skill: { invented: number; drafts: number } }, ax?: { baseline: { invented: number; drafts: number }; skill: { invented: number; drafts: number } }) => [
+    name,
+    n(baselineOf(x, baseline)),
+    n(x.skill),
+    ...(ax ? [n(ax.baseline), n(ax.skill)] : []),
+  ];
+  const faithRows = [faithRow("all", f, a ? { baseline: a.baseline, skill: a.skill } : undefined)];
+  for (const [p, x] of Object.entries(f.perPersona)) faithRows.push(faithRow(p, x, a?.perPersona[p]));
+  const faithHeader = a ? ["", `${baseline} (judge)`, "skill (judge)", `${baseline} (audited)`, "skill (audited)"] : ["", baseline, "skill"];
+  out.push(table(faithHeader, faithRows));
   for (const h of f.hardFails) out.push(`  ${h.task} run ${h.run} ${h.condition}: ${h.quotes.map((q) => `"${oneLine(q).slice(0, 120)}"`).join("; ")}`);
+  if (audit && a) {
+    out.push(
+      "",
+      `Faith audit ${oneLine(audit.path)} (sha256 ${audit.sha256.slice(0, 12)}): ${a.audited} of ${f.hardFails.length} hard fail(s) audited, ${a.overturned.length} overturned, ${a.upheld.length} upheld. Audited counts remove overturned hard fails; unaudited ones stay counted.`,
+    );
+    for (const o of a.overturned) out.push(`  overturned: ${o.task} run ${o.run} ${o.condition}: ${oneLine(o.reason).slice(0, 200)}`);
+  }
 
-  out.push("", "DETERMINISTIC: computed from the stored drafts (tell checker, fact checker, task checks)", "");
-  out.push(deterministicTable(results.deterministic.overall));
-  for (const [p, d] of Object.entries(results.deterministic.perPersona)) out.push("", `Deterministic, ${p}`, "", deterministicTable(d));
+  out.push("", `DETERMINISTIC (skill vs ${baseline}): computed from the stored drafts (tell checker, fact checker, task checks)`, "");
+  out.push(deterministicTable(results.deterministic.overall, baseline));
+  for (const [p, d] of Object.entries(results.deterministic.perPersona)) out.push("", `Deterministic, ${p}`, "", deterministicTable(d, baseline));
 
   const fl = run.flags;
   out.push("", "FLAGS");

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../src/profile/load.ts", () => ({
   parseProfile: (md: string) => {
     if (md.includes("INVALID")) throw Object.assign(new Error("bad profile"), { issues: ["channels.email.max_words: expected a positive integer"] });
-    return { profile: {}, body: "" };
+    return { profile: { provenance: { reviewed_by_person: !md.includes("UNREVIEWED") } }, body: "" };
   },
 }));
 
@@ -119,6 +119,53 @@ describe("package", () => {
     expect(existsSync(out)).toBe(false);
   });
 
+  it("validates a profile.md already in the skill folder", async () => {
+    writeFileSync(join(skill, "profile.md"), "INVALID not a profile at all");
+    const r = await run(["--skill-dir", skill, "--out", out]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("profile is invalid");
+    expect(r.err).toContain("channels.email.max_words");
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("includes a valid profile.md already in the skill folder, with the warning", async () => {
+    writeFileSync(join(skill, "profile.md"), "---\nx: 1\n---\nmine");
+    const r = await run(["--skill-dir", skill, "--out", out]);
+    expect(r.code).toBe(0);
+    expect(r.err).toMatch(/warning/);
+    expect(readZip(readFileSync(out)).has("write-like-me/profile.md")).toBe(true);
+  });
+
+  it("refuses a profile the person has not reviewed unless --allow-unreviewed", async () => {
+    const prof = join(root, "me.md");
+    writeFileSync(prof, "UNREVIEWED draft");
+    const r = await run(["--skill-dir", skill, "--profile", prof, "--out", out]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("reviewed_by_person");
+    expect(r.err).toContain("--allow-unreviewed");
+    expect(existsSync(out)).toBe(false);
+    expect((await run(["--skill-dir", skill, "--profile", prof, "--out", out, "--allow-unreviewed"])).code).toBe(0);
+    expect(existsSync(out)).toBe(true);
+  });
+
+  it("refuses an unreviewed profile.md already in the skill folder too", async () => {
+    writeFileSync(join(skill, "profile.md"), "UNREVIEWED draft");
+    const r = await run(["--skill-dir", skill, "--out", out]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("reviewed_by_person");
+  });
+
+  it("needs --force to overwrite an existing --out file", async () => {
+    mkdirSync(join(root, "out"), { recursive: true });
+    writeFileSync(out, "keep me");
+    const r = await run(["--skill-dir", skill, "--out", out]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("--force");
+    expect(readFileSync(out, "utf8")).toBe("keep me");
+    expect((await run(["--skill-dir", skill, "--out", out, "--force"])).code).toBe(0);
+    expect(readFileSync(out).subarray(0, 4).readUInt32LE(0)).toBe(0x04034b50);
+  });
+
   it("does not warn without a profile", async () => {
     expect((await run(["--skill-dir", skill, "--out", out])).err).toBe("");
   });
@@ -137,6 +184,20 @@ describe("refusals", () => {
     const link = join(root, "linked");
     symlinkSync(skill, link);
     expect((await run(["--skill-dir", link, "--out", out])).code).toBe(1);
+  });
+
+  it("refuses file names with control or bidi characters, and does not print them raw", async () => {
+    for (const bad of ["x\u001b[31mred\u0007", "a\u202egnp.md", "tab\tname.md", "zw\u200bj.md"]) {
+      const p = join(skill, "references", bad);
+      writeFileSync(p, "x");
+      const r = await run(["--skill-dir", skill, "--out", out]);
+      expect(r.code, JSON.stringify(bad)).toBe(1);
+      expect(r.err).toContain("control or bidi");
+      const raw = [...r.err].filter((ch) => ch !== "\n" && (ch.charCodeAt(0) < 0x20 || ch === "\u202e" || ch === "\u200b"));
+      expect(raw).toEqual([]);
+      expect(existsSync(out)).toBe(false);
+      rmSync(p);
+    }
   });
 
   it("refuses dotfiles", async () => {

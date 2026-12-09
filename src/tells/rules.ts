@@ -4,7 +4,8 @@
 import type { Rule, RuleContext, RuleHit, Severity } from "../types.ts";
 import type { VoiceProfile } from "../profile/schema.ts";
 import { FIRST_PLURAL, FIRST_SINGULAR, dashHits } from "./stats.ts";
-import { FOR_AMERICAN, FOR_BRITISH } from "./spelling.ts";
+import { countWords } from "../text/sentences.ts";
+import { FOR_AMERICAN, FOR_BRITISH } from "../text/spelling.ts";
 import {
   MAX_HITS_PER_RULE,
   around,
@@ -115,7 +116,7 @@ const emDash: TellRule = {
   source: "generic",
   severity: "warning",
   title: "Em dash used as a dash",
-  why: "Em dashes are the best known sign of AI text. Most people type a comma, a full stop or brackets instead.",
+  why: "Em dashes are the best known sign of AI text. Most people type a comma, a full stop or brackets instead. With a profile loaded this rule is silent: em-dash-never flags them when the profile says never, and a profile that allows them means the person really uses them.",
   fix: "Use a comma, a full stop or brackets, or split the sentence.",
   example: "Thanks for the intro \u2014 it was really helpful.",
   check(text, ctx) {
@@ -822,10 +823,10 @@ export const PROFILE_RULE_INFO: ProfileRuleInfo[] = [
   {
     id: "sentence-too-long",
     severity: "warning",
-    title: "Sentence longer than this person writes",
-    why: "Their longest sentences are shorter than this one.",
+    title: "Sentence longer than this person usually writes",
+    why: "Most of their sentences are no longer than the profile's max_words (a built profile sets it so nine in ten are), so a longer one stands out. They do write the odd longer one, so this is a warning, not an error.",
     fix: "Split it into two short sentences.",
-    example: "A 45-word sentence for someone whose max is 30.",
+    example: "A 45-word sentence for someone whose max_words is 30.",
     field: "sentences.max_words",
   },
   {
@@ -1017,8 +1018,15 @@ export function profileRules(profile: VoiceProfile): TellRule[] {
       const p = prepare(text);
       const hits: RuleHit[] = [];
       for (const sp of p.sentences) {
-        const n = sentenceWords(p, sp).length;
-        if (n > maxWords) hits.push({ index: sp.start, length: sp.end - sp.start, message: `Sentence has ${n} words, this person's longest is about ${maxWords}` });
+        // Counted exactly as the profile builder counts the samples that set max_words.
+        const n = countWords(sp.text);
+        if (n > maxWords) {
+          hits.push({
+            index: sp.start,
+            length: sp.end - sp.start,
+            message: `Sentence has ${n} words, longer than this person usually writes (about ${maxWords} words at most)`,
+          });
+        }
       }
       return hits;
     }),

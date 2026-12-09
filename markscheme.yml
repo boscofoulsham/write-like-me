@@ -66,7 +66,8 @@ cases:
         value: '/\nRESULT: PASS 7dc7befe\n?$/'
       - type: not-contains
         value: "RESULT: FAIL"
-  # Every run file named in evals/claims.yml matches the current skill, profiles, fact sheets, judge samples and tasks.
+  # Every run file named in evals/claims.yml matches the current skill, profiles, fact sheets, judge samples and tasks,
+  # and its faith audit overlay, if it has one, fits the run file.
   - id: runs-fresh
     input: runs-fresh
     assert:

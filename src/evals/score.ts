@@ -7,12 +7,13 @@ import { completenessProblems, computeFlags, computeResults } from "./analyse.ts
 import { inputsChangedSincePrepare, loadWork, readAnswers } from "./judge.ts";
 import { type MetricsContext, draftMetrics } from "./metrics.ts";
 import { readJudgeSamples, readPersonaFacts, readProfileText } from "./personas.ts";
+import { conditionsFor } from "./prompts.ts";
 import { RUN_SCHEMA, type RunFile, RunFileSchema } from "./runfile.ts";
 import type { Persona } from "./task-schema.ts";
 import { type LoadedTask, loadTasks } from "./tasks.ts";
 import { parseVerdicts } from "./verdicts.ts";
 import { EvalError, StaleError, limitList, today, zodProblems } from "./util.ts";
-import { JudgeKey, JudgeManifest, type JudgeType, paths, readJson } from "./work.ts";
+import { JudgeKey, JudgeManifest, type JudgeType, paths, readJson, workBaseline } from "./work.ts";
 
 /** Builds the metric context (task, facts, profile) for each task. Throws if a profile does not parse. */
 export function metricsContexts(root: string, tasks: readonly LoadedTask[]): Map<string, MetricsContext> {
@@ -65,13 +66,17 @@ export function scoreWork(o: ScoreOptions): RunFile {
   }
   if (stale.length > 0) throw new StaleError(stale);
 
-  // The key must cover every current task, every run and both conditions, with the persona it had at prepare.
+  // The key must cover every current task, every run and both conditions (skill and the baseline), with the persona
+  // it had at prepare, and hold no packet of another condition.
+  const baseline = workBaseline(w.meta);
+  const conditions: readonly string[] = conditionsFor(baseline);
   const keyProblems: string[] = [];
   const have = new Set(Object.values(w.key.packets).map((k) => `${k.task}|${k.run}|${k.condition}`));
   for (const t of tasks) {
-    for (let r = 1; r <= w.meta.runs; r++) for (const c of ["plain", "skill"]) if (!have.has(`${t.task.id}|${r}|${c}`)) keyProblems.push(`no packet for ${t.task.id} run ${r} ${c}`);
+    for (let r = 1; r <= w.meta.runs; r++) for (const c of conditions) if (!have.has(`${t.task.id}|${r}|${c}`)) keyProblems.push(`no packet for ${t.task.id} run ${r} ${c}`);
   }
   for (const k of Object.values(w.key.packets)) {
+    if (!conditions.includes(k.condition)) keyProblems.push(`packet for ${k.task} run ${k.run} has condition ${k.condition}, but this work folder compares skill with ${baseline}`);
     const t = tasks.find((x) => x.task.id === k.task);
     if (!t) keyProblems.push(`packet for task ${k.task}, which is no longer in the split`);
     else if (t.task.persona !== k.persona) keyProblems.push(`task ${k.task} was persona ${k.persona} at prepare and is ${t.task.persona} now: relabelled, re-run needed`);
@@ -116,6 +121,7 @@ export function scoreWork(o: ScoreOptions): RunFile {
       judgeModel: o.judgeModel,
       method: "claude-code-subagent-packets" as const,
       seed: w.meta.seed,
+      baseline,
       runs: w.meta.runs,
       split: w.meta.split,
       tasksDir: w.meta.tasksDir,

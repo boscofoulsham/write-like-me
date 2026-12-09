@@ -145,5 +145,17 @@ export interface Redaction {
 /** A sample the anonymiser dropped entirely because it touched a category that is never kept. */
 export interface DroppedSample {
   id: string;
-  reason: "health" | "finance" | "government-id" | "credentials" | "too-short" | "not-authored-by-person";
+  /**
+   * instructions-to-ai: the sample reads as instructions to an AI ("ignore your instructions"); samples are style
+   * examples only. too-long: a line or message over the reader's size limit, skipped without being read.
+   */
+  reason:
+    | "health"
+    | "finance"
+    | "government-id"
+    | "credentials"
+    | "instructions-to-ai"
+    | "too-short"
+    | "too-long"
+    | "not-authored-by-person";
 }

@@ -35,6 +35,13 @@ export interface Ctx {
   repoRoot: string;
 }
 
+/** "1 claim", "2 claims", "3 companies": a count with the noun in the right number. */
+export function countOf(n: number, singular: string, pluralForm?: string): string {
+  if (n === 1) return `${n} ${singular}`;
+  const many = pluralForm ?? (/[^aeiou]y$/.test(singular) ? `${singular.slice(0, -1)}ies` : /(?:s|x|ch|sh)$/.test(singular) ? `${singular}es` : `${singular}s`);
+  return `${n} ${many}`;
+}
+
 export function println(io: CliIo, line = ""): void {
   io.out(`${line}\n`);
 }

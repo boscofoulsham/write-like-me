@@ -33,7 +33,7 @@ describe("score", () => {
     expect(r.results.judged.style.overall.bootstrap).toEqual([1, 1]);
     expect(Object.keys(r.results.judged.style.perPersona)).toEqual(["alex-example", "dana-sample"]);
     expect(Object.keys(r.results.judged.style.perChannel)).toEqual(["dm", "email", "linkedin-dm"]);
-    expect(r.results.deterministic.overall.plain.genericMean.error).toBe(1);
+    expect(r.results.deterministic.overall.plain?.genericMean.error).toBe(1);
     expect(r.results.deterministic.overall.skill.genericMean.error).toBe(0);
     expect(r.results.faith).toMatchObject({ plain: { drafts: 18, invented: 0 }, skill: { drafts: 18, invented: 0 }, hardFails: [] });
     expect(r.flags.identicalOutputs).toEqual([]);

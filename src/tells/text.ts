@@ -2,16 +2,12 @@
 // Every regex here is linear time: a run-matching pattern either starts after a literal or after a one-character
 // lookbehind that stops it starting in the middle of a run, and no quantified group repeats an overlapping class.
 
+import { DOMAIN_RE, EMAIL_RE, TERMINATORS, URL_RE, isSpace, sentenceSpans, type Span } from "../text/sentences.ts";
+
+export type { Span } from "../text/sentences.ts";
+
 /** At most this many findings per rule per text. A real draft never gets near it; it keeps hostile input fast. */
 export const MAX_HITS_PER_RULE = 1000;
-
-export interface Span {
-  /** UTF-16 offset of the first character (inclusive). */
-  start: number;
-  /** UTF-16 offset after the last character (exclusive). */
-  end: number;
-  text: string;
-}
 
 export interface WordToken extends Span {
   lower: string;
@@ -19,12 +15,6 @@ export interface WordToken extends Span {
 
 /** Placeholders like {first_name}: filled in later from facts, never part of the prose. */
 export const PLACEHOLDER_RE = /\{[A-Za-z_][A-Za-z0-9_]*\}/g;
-// A URL or path never ends in sentence punctuation: "see https://x.io/a." ends the sentence after the link.
-const URL_RE = /(?<![\w/])(?:https?:\/\/|www\.)[^\s<>"'`]*[^\s<>"'`.,;:!?)\]]/gi;
-const EMAIL_RE = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-/** Bare domains such as example.com or motily.app/about. The lookbehind keeps it linear. */
-const DOMAIN_RE = /(?<![\w@./-])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|co|uk|org|net|io|ai|app|dev|me|so|xyz|gov|edu)(?![\w-])(?:\/(?:[^\s<>"'`]*[^\s<>"'`.,;:!?)\]])?)?/gi;
-
 /** Words: letters or digits, joined by an apostrophe or hyphen. Starts only after a non-word character. */
 export const WORD_RE = /(?<![\p{L}\p{N}])[\p{L}\p{N}]+(?:['\u2019][\p{L}]+|-[\p{L}\p{N}]+)*/gu;
 
@@ -114,128 +104,6 @@ export function excerpt(s: string, max = 80): string {
   return cps.slice(0, max - 3).join("").trimEnd() + "...";
 }
 
-// -------------------------------------------------------------------------------------------------------------
-// Sentence splitting
-// -------------------------------------------------------------------------------------------------------------
-
-/** Abbreviations that never end a sentence. Lower case, without the final dot. */
-const NEVER_END = new Set([
-  "mr", "mrs", "ms", "mx", "dr", "prof", "st", "vs", "v", "e.g", "i.e", "eg", "ie", "cf", "approx", "fig", "vol",
-  "dept", "ref", "rev", "hon", "capt", "lt", "col", "gen", "sgt", "jan", "feb", "mar", "apr", "jun", "jul", "aug",
-  "sep", "sept", "oct", "nov", "dec",
-]);
-/** Abbreviations that end a sentence only when the next word starts with a capital letter. */
-const MAYBE_END = new Set(["etc", "a.m", "p.m", "am", "pm", "u.k", "u.s", "u.s.a", "inc", "ltd", "co", "jr", "sr", "plc", "llc"]);
-
-const TERMINATORS = new Set([".", "!", "?", "\u2026"]);
-const CLOSERS = new Set(['"', "'", "\u2019", "\u201d", ")", "]", "*", "_"]);
-
-function isSpace(ch: string | undefined): boolean {
-  return ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f" || ch === "\v" || ch === "\u00a0";
-}
-function isUpper(ch: string | undefined): boolean {
-  return ch !== undefined && ch !== ch.toLowerCase() && ch === ch.toUpperCase();
-}
-function isLower(ch: string | undefined): boolean {
-  return ch !== undefined && ch !== ch.toUpperCase() && ch === ch.toLowerCase();
-}
-
-function nextNonSpace(
-  s: string,
-  from: number,
-): { ch: string | undefined; index: number; crossedNewline: boolean; lastNewline: number } {
-  let i = from;
-  let lastNewline = -1;
-  while (i < s.length && isSpace(s[i])) {
-    if (s[i] === "\n") lastNewline = i;
-    i++;
-  }
-  return { ch: s[i], index: i, crossedNewline: lastNewline !== -1, lastNewline };
-}
-
-/** Whether a "." at dotIndex ends the sentence, given what comes before and after. */
-function dotEnds(s: string, dotIndex: number, after: number): boolean {
-  let k = dotIndex;
-  while (k > 0 && !isSpace(s[k - 1]) && s[k - 1] !== "(" && s[k - 1] !== "[" && s[k - 1] !== '"') k--;
-  const tok = s.slice(k, dotIndex).toLowerCase();
-  const next = nextNonSpace(s, after);
-  if (next.ch === undefined || next.crossedNewline) return true;
-  if (NEVER_END.has(tok)) return false;
-  if (tok === "no" && next.ch >= "0" && next.ch <= "9") return false;
-  if (MAYBE_END.has(tok)) return isUpper(next.ch);
-  // A single capital letter is an initial (J. Smith), unless it is "I".
-  if (tok.length === 1 && isUpper(s[k]) && s[k] !== "I" && isUpper(next.ch)) return false;
-  // Dotted initialisms not in the lists (U.N., p.s.): end only before a capital.
-  if (/^[a-z](?:\.[a-z])+$/.test(tok)) return isUpper(next.ch);
-  return true;
-}
-
-/**
- * Splits text into sentences. Handles abbreviations (e.g., i.e., Mr., Dr., U.K.), decimals, URLs and emails
- * (pass masked text so their dots are gone), ellipses, closing quotes and brackets, and line breaks: a blank line
- * always ends a sentence, and a single line break ends one unless it looks like a hard-wrapped line (a long line
- * that does not end in punctuation followed by a line starting in lower case).
- */
-export function splitSentences(s: string): Span[] {
-  const out: Span[] = [];
-  let start = 0;
-  const push = (end: number): void => {
-    let a = start;
-    let b = end;
-    while (a < b && isSpace(s[a])) a++;
-    while (b > a && isSpace(s[b - 1])) b--;
-    if (b > a) out.push({ start: a, end: b, text: s.slice(a, b) });
-    start = end;
-  };
-  let lineStart = 0;
-  let i = 0;
-  while (i < s.length) {
-    const ch = s[i] as string;
-    if (ch === "\n") {
-      const next = nextNonSpace(s, i + 1);
-      const blank = next.crossedNewline || next.ch === undefined;
-      let p = i;
-      while (p > lineStart && isSpace(s[p - 1])) p--;
-      const prev = s[p - 1];
-      const lineLen = p - lineStart;
-      const wrapped = !blank && lineLen >= 40 && prev !== undefined && /[\p{L}\p{N},]/u.test(prev) && isLower(next.ch);
-      if (!wrapped) push(i + 1);
-      if (blank && next.lastNewline !== -1) {
-        // Skip the whole run of blank lines at once, so a long run of newlines stays linear.
-        i = next.lastNewline + 1;
-      } else i++;
-      lineStart = i;
-      continue;
-    }
-    if (TERMINATORS.has(ch)) {
-      let j = i;
-      let dots = 0;
-      let other = false;
-      while (j < s.length && TERMINATORS.has(s[j] as string)) {
-        if (s[j] === ".") dots++;
-        else other = true;
-        j++;
-      }
-      while (j < s.length && CLOSERS.has(s[j] as string)) j++;
-      if (j >= s.length || isSpace(s[j])) {
-        let ends: boolean;
-        const run = s.slice(i, j);
-        if (other && !run.includes("\u2026")) ends = true;
-        else if (dots >= 2 || run.includes("\u2026")) {
-          const next = nextNonSpace(s, j);
-          ends = next.ch === undefined || next.crossedNewline || isUpper(next.ch);
-        } else ends = dotEnds(s, i, j);
-        if (ends) push(j);
-      }
-      i = j;
-      continue;
-    }
-    i++;
-  }
-  push(s.length);
-  return out;
-}
-
 export function wordsOf(s: string, base = 0): WordToken[] {
   const out: WordToken[] = [];
   WORD_RE.lastIndex = 0;
@@ -257,7 +125,7 @@ export function prepare(text: string): Prepared {
     text,
     masked,
     placeholders,
-    sentences: splitSentences(masked).map((sp) => ({ ...sp, text: text.slice(sp.start, sp.end) })),
+    sentences: sentenceSpans(masked).map((sp) => ({ ...sp, text: text.slice(sp.start, sp.end) })),
     words: wordsOf(masked),
     lineStarts: lineStartsOf(text),
   };

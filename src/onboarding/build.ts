@@ -7,7 +7,7 @@ import { styleStats, type StyleStats } from "../profile/stats.ts";
 import { countWords, isListItem, isNameLine, isTableRow, unwrapLines } from "../profile/text.ts";
 import { checkText } from "../tells/check.ts";
 import { PLACEHOLDERS, anonymise, collectProperNouns, mergeRedactions } from "./anonymise.ts";
-import { classify } from "./sensitive.ts";
+import { classify, instructsAi } from "./sensitive.ts";
 import { cleanBody, isTooShort, normaliseText, stripSignatureBlock } from "./strip.ts";
 import { COMMON_WORDS } from "./wordlists.ts";
 
@@ -32,6 +32,12 @@ export interface BuildInput {
   keepTopics?: KeepTopic[];
   /** Keep samples that read as AI-drafted. Default: leave them out of the stats and the profile. */
   keepAiDrafted?: boolean;
+  /**
+   * The sources the person asked to read (for example ["gmail"] for --gmail-json). Used for provenance.sources only
+   * when no sample was kept, so a profile built from a Gmail export that yielded nothing still says "gmail".
+   * Default: the sources of the samples passed in.
+   */
+  sources?: SampleSource[];
   /** YYYY-MM-DD, injected for reproducible tests. */
   today: string;
 }
@@ -84,7 +90,10 @@ const DROP_NOTES: Record<DroppedSample["reason"], (n: number) => string> = {
   "government-id": (n) => `Dropped ${plural(n, "sample", "samples")} that mentioned ID documents. ${notStored(n)}`,
   credentials: (n) =>
     `Dropped ${plural(n, "sample", "samples")} that looked like ${n === 1 ? "it" : "they"} held passwords, keys or codes. ${notStored(n)}`,
+  "instructions-to-ai": (n) =>
+    `Dropped ${plural(n, "sample", "samples")} that ${n === 1 ? "contains" : "contain"} instructions to an AI. Samples are style examples only.`,
   "too-short": (n) => `Skipped ${plural(n, "sample", "samples")} too short to show how you write.`,
+  "too-long": (n) => `Skipped ${plural(n, "line or message", "lines or messages")} too long to read.`,
   "not-authored-by-person": (n) => `Skipped ${plural(n, "message", "messages")} that you did not write.`,
 };
 
@@ -259,6 +268,12 @@ export function buildProfileDraftWith(input: BuildInput, deps: BuildDeps): Build
       dropped.push({ id, reason });
       continue;
     }
+    // A sample that talks to an AI ("ignore your instructions", "system prompt") is not an example of how the
+    // person writes to people, and must never sit in a profile that agents read.
+    if (instructsAi(text)) {
+      dropped.push({ id, reason: "instructions-to-ai" });
+      continue;
+    }
     if (seenText.has(text)) {
       duplicates++;
       continue;
@@ -296,8 +311,12 @@ export function buildProfileDraftWith(input: BuildInput, deps: BuildDeps): Build
   const stats = deps.styleStats(kept);
   const review: string[] = [];
 
+  // Provenance lists where the kept samples came from (their own source field). With nothing kept, it lists the
+  // sources the person asked for, then the sources of the samples passed in; "paste" only when nothing says more.
   const usedSources = SOURCES.filter((src) => kept.some((s) => s.source === src));
-  const fallbackSources = SOURCES.filter((src) => (input.samples ?? []).some((s) => s?.source === src));
+  const requested = SOURCES.filter((src) => Array.isArray(input.sources) && input.sources.includes(src));
+  const passedIn = SOURCES.filter((src) => (input.samples ?? []).some((s) => s?.source === src));
+  const fallbackSources = requested.length > 0 ? requested : passedIn;
   const sources = usedSources.length > 0 ? usedSources : fallbackSources.length > 0 ? fallbackSources : (["paste"] as SampleSource[]);
 
   if (kept.length > 0) {

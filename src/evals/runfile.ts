@@ -6,7 +6,8 @@ import { z } from "zod";
 import { Channel } from "../profile/schema.ts";
 import { MessageKind, Persona } from "./task-schema.ts";
 import { EvalError, zodProblems } from "./util.ts";
-import { ConditionSchema, Sha, Side } from "./work.ts";
+import type { Baseline } from "./prompts.ts";
+import { BaselineSchema, ConditionSchema, Sha, Side } from "./work.ts";
 
 export const RUN_SCHEMA = "write-like-me/evals-run/v1";
 
@@ -53,7 +54,33 @@ export const AggregateSchema = z
   })
   .strict();
 
-const Pairwise = z.object({ plain: AggregateSchema, skill: AggregateSchema }).strict();
+/**
+ * Per-condition values keyed by the run's actual conditions: skill and its baseline (plain or profile). Exactly one
+ * baseline key is present. Older run files have plain and skill.
+ */
+export function byCondition<T extends z.ZodType>(value: T) {
+  return z
+    .object({ plain: value.optional(), profile: value.optional(), skill: value })
+    .strict()
+    .refine((v) => (v.plain === undefined) !== (v.profile === undefined), { message: "needs skill and exactly one baseline (plain or profile)" });
+}
+
+/** The baseline's entry of a per-condition record. Throws when the record has no entry for that baseline. */
+export function baselineOf<T>(rec: { plain?: T | undefined; profile?: T | undefined }, baseline: Baseline): T {
+  const v = rec[baseline];
+  if (v === undefined) throw new EvalError(`the results have no ${baseline} entry: the run compares skill with another baseline`);
+  return v;
+}
+
+/** A per-condition record for skill and the given baseline. */
+export function pairFor<T>(baseline: Baseline, base: T, skill: T): { plain?: T; profile?: T; skill: T } {
+  return baseline === "plain" ? { plain: base, skill } : { profile: base, skill };
+}
+
+/** The run's baseline: what the skill draft was compared against. Absent (older run files) means plain. */
+export const runBaseline = (run: { meta: { baseline?: Baseline | undefined } }): Baseline => run.meta.baseline ?? "plain";
+
+const Pairwise = byCondition(AggregateSchema);
 
 export const QuestionStatsSchema = z
   .object({
@@ -87,12 +114,14 @@ export const ResultsSchema = z
     judged: z.object({ style: QuestionResultSchema, ai: QuestionResultSchema }).strict(),
     faith: z
       .object({
-        plain: FaithCount,
+        plain: FaithCount.optional(),
+        profile: FaithCount.optional(),
         skill: FaithCount,
-        perPersona: z.record(z.string(), z.object({ plain: FaithCount, skill: FaithCount }).strict()),
+        perPersona: z.record(z.string(), byCondition(FaithCount)),
         hardFails: z.array(z.object({ task: z.string(), run: z.number().int(), condition: ConditionSchema, quotes: z.array(z.string()) }).strict()),
       })
-      .strict(),
+      .strict()
+      .refine((v) => (v.plain === undefined) !== (v.profile === undefined), { message: "needs skill and exactly one baseline (plain or profile)" }),
   })
   .strict();
 
@@ -117,6 +146,8 @@ export const RunFileSchema = z
         judgeModel: z.string().min(1),
         method: z.literal("claude-code-subagent-packets"),
         seed: z.number().int().nonnegative(),
+        /** What the skill was compared against. Absent (older run files) means plain. */
+        baseline: BaselineSchema.optional(),
         runs: z.number().int().positive(),
         split: z.enum(["dev", "test"]),
         /** Relative to the repo root. */

@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open } from "node:fs/promises";
 import { parseDocument } from "yaml";
 import type { ZodIssue } from "zod";
 import { VoiceProfile } from "./schema.ts";
@@ -72,9 +73,13 @@ function describeIssue(issue: ZodIssue): string[] {
       if (issue.origin === "array") return [at(`must have at least ${String(issue.minimum)} item(s)`)];
       return [at(issue.message)];
     case "too_big":
-      return [at(issue.origin === "number" ? `expected a number of at most ${String(issue.maximum)}` : issue.message)];
+      if (issue.origin === "number") return [at(`expected a number of at most ${String(issue.maximum)}`)];
+      if (issue.origin === "string") return [at(`must be at most ${String(issue.maximum)} characters`)];
+      return [at(issue.message)];
     case "invalid_format":
       if (issue.format === "safeint" || issue.format === "int") return [at("expected an integer")];
+      // A schema-written message ("must be one line with no control characters") beats the raw pattern.
+      if (issue.format === "regex" && !issue.message.startsWith("Invalid")) return [at(issue.message)];
       if (issue.format === "regex") return [at(`does not match the required format (${String(issue.pattern)})`)];
       return [at(issue.message)];
     default:
@@ -132,7 +137,29 @@ export function parseProfile(markdown: string, source = "<profile>"): ParsedProf
   return { profile: result.data, body: parts.body };
 }
 
+/**
+ * Reads and parses a profile file. Checks it is a regular file of at most MAX_PROFILE_BYTES before reading, so a
+ * device (/dev/zero), a FIFO or a huge file fails at once instead of hanging or filling memory.
+ */
 export async function loadProfile(path: string): Promise<ParsedProfile> {
-  const markdown = await readFile(path, "utf8");
-  return parseProfile(markdown, path);
+  const tooBig = `file is larger than ${MAX_PROFILE_BYTES / 1024} KB`;
+  // O_NONBLOCK so opening a FIFO with no writer returns at once; the fstat below then refuses it.
+  const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const st = await handle.stat();
+    if (!st.isFile()) fail(path, ["not a regular file"]);
+    if (st.size > MAX_PROFILE_BYTES) fail(path, [tooBig]);
+    // Read at most one byte past the limit, in case the file grew after the check.
+    const buf = Buffer.alloc(MAX_PROFILE_BYTES + 1);
+    let filled = 0;
+    while (filled < buf.length) {
+      const { bytesRead } = await handle.read(buf, filled, buf.length - filled, filled);
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    if (filled > MAX_PROFILE_BYTES) fail(path, [tooBig]);
+    return parseProfile(buf.subarray(0, filled).toString("utf8"), path);
+  } finally {
+    await handle.close();
+  }
 }

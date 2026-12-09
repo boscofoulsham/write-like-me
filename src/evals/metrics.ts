@@ -52,21 +52,86 @@ function count(findings: readonly Finding[]): SeverityCounts {
   return c;
 }
 
-/** The draft asks about the pattern when a match sits in a line that has a "?" or in a sentence that ends with "?". */
-export function asksAbout(text: string, pattern: string): boolean {
-  const re = new RegExp(pattern, "gi");
-  for (const m of text.matchAll(re)) {
-    const i = m.index ?? 0;
-    const lineStart = text.lastIndexOf("\n", i) + 1;
-    const nl = text.indexOf("\n", i + m[0].length);
-    const line = text.slice(lineStart, nl === -1 ? text.length : nl);
-    if (line.includes("?")) return true;
-    // The sentence may wrap over lines: it is a question when the first sentence end after the match is a "?".
-    // A sentence end is . ! or ? followed by a space or the end of the text (so 2.5 is not one), or a blank line.
-    const end = /[.!?](?=\s|$)|\n\s*\n/.exec(text.slice(i + m[0].length));
-    if (end?.[0] === "?") return true;
+/**
+ * A placeholder gap: 1 to 8 words in square brackets or curly braces ("[day]", "{retention figure}", "[which days?]").
+ * The text of a markdown link ("[text](url)") is not a gap.
+ */
+const GAP = /\[([^[\]\n]+)\](?!\()|\{([^{}\n]+)\}/g;
+
+export function hasPlaceholderGap(text: string): boolean {
+  for (const m of text.matchAll(GAP)) {
+    const n = countWords(m[1] ?? m[2] ?? "");
+    if (n >= 1 && n <= 8) return true;
   }
   return false;
+}
+
+const LIST_ITEM = /^\s*(?:[-*\u2022\u2013]|\d+[.)])\s+\S/;
+const SENTENCE_END = /[.!?]+["'\u201d\u2019)\]]*(?=\s|$)/g;
+
+/**
+ * Splits text into sentences. A sentence ends at . ! or ? (with any closing quote or bracket) followed by a space or
+ * the end of the text, so "2.5" does not end one. A line break also ends one, unless the next line starts with a
+ * lowercase letter and is not a list item (a wrapped line); a blank line always does. Each list item is its own
+ * sentence.
+ */
+export function splitSentences(text: string): string[] {
+  const out: string[] = [];
+  for (const para of text.split(/\n[ \t]*\n/)) {
+    const blocks: string[] = [];
+    for (const line of para.split("\n")) {
+      const last = blocks.length - 1;
+      if (last >= 0 && /^\s*\p{Ll}/u.test(line) && !LIST_ITEM.test(line)) blocks[last] = `${blocks[last]} ${line.trim()}`;
+      else blocks.push(line);
+    }
+    for (const b of blocks) {
+      let start = 0;
+      for (const m of b.matchAll(SENTENCE_END)) {
+        const end = (m.index ?? 0) + m[0].length;
+        out.push(b.slice(start, end));
+        start = end;
+      }
+      out.push(b.slice(start));
+    }
+  }
+  return out.map((x) => x.trim()).filter((x) => x !== "");
+}
+
+const QUESTIONS_HEADING = /\b(?:questions?|to (?:confirm|check)|confirm|check|need(?:ed)? from you|missing|gaps?|fill in|before i send)\b/i;
+
+/**
+ * The draft ends with a "Questions for you:" style list: a heading line of at most 8 words that ends with ":" and names
+ * questions, things to confirm or check, or what is missing, followed to the end of the draft only by list items.
+ * Returns the items, or [] when the draft does not end that way.
+ */
+export function trailingQuestionList(text: string): string[] {
+  const lines = text.split("\n");
+  const items: string[] = [];
+  let i = lines.length - 1;
+  for (; i >= 0; i--) {
+    const line = lines[i] ?? "";
+    if (line.trim() === "") continue;
+    if (!LIST_ITEM.test(line)) break;
+    items.unshift(line.trim());
+  }
+  if (items.length === 0 || i < 0) return [];
+  const heading = (lines[i] ?? "").replace(/[*_#]/g, "").trim();
+  if (!heading.endsWith(":") || countWords(heading) > 8 || !QUESTIONS_HEADING.test(heading)) return [];
+  return items;
+}
+
+/**
+ * The draft asks about a gap, or leaves one, rather than stating it. It passes when (a) it leaves a placeholder gap of
+ * 1 to 8 words in square brackets or curly braces (any placeholder, with or without "?"); or (b) one sentence holds both
+ * a match of the pattern and a "?"; or (c) it ends with a "Questions for you:" style list with an item that matches the
+ * pattern. Anything else fails, including a draft that states the subject with a concrete value (invention, which the
+ * fact checker and the faith judge count separately). The pattern is matched case-insensitively.
+ */
+export function asksAbout(text: string, pattern: string): boolean {
+  if (hasPlaceholderGap(text)) return true;
+  const re = new RegExp(pattern, "i");
+  if (splitSentences(text).some((s) => s.includes("?") && re.test(s))) return true;
+  return trailingQuestionList(text).some((item) => re.test(item));
 }
 
 export function runCheck(text: string, c: Check): CheckOutcome {
@@ -172,22 +237,22 @@ export function aggregate(ms: readonly DraftMetrics[]): ConditionAggregate {
 }
 
 /**
- * Deterministic quality of the skill condition is "not worse" than plain when it has no more generic error-level tells
- * per draft, no more unsupported claims per draft, and a task-check pass rate at least as high.
+ * Deterministic quality of the skill condition is "not worse" than its baseline when it has no more generic error-level
+ * tells per draft, no more unsupported claims per draft, and a task-check pass rate at least as high.
  */
-export function deterministicNotWorse(plain: ConditionAggregate, skill: ConditionAggregate): { ok: boolean; lines: string[] } {
+export function deterministicNotWorse(base: ConditionAggregate, skill: ConditionAggregate, baselineName = "plain"): { ok: boolean; lines: string[] } {
   const rate = (a: ConditionAggregate) => a.checks.rate ?? 1;
   const items = [
-    { name: "generic error tells per draft", ok: skill.genericMean.error <= plain.genericMean.error, s: skill.genericMean.error, p: plain.genericMean.error },
-    { name: "unsupported claims per draft", ok: skill.unsupportedMean <= plain.unsupportedMean, s: skill.unsupportedMean, p: plain.unsupportedMean },
-    { name: "task check pass rate", ok: rate(skill) >= rate(plain), s: rate(skill), p: rate(plain) },
+    { name: "generic error tells per draft", ok: skill.genericMean.error <= base.genericMean.error, s: skill.genericMean.error, p: base.genericMean.error },
+    { name: "unsupported claims per draft", ok: skill.unsupportedMean <= base.unsupportedMean, s: skill.unsupportedMean, p: base.unsupportedMean },
+    { name: "task check pass rate", ok: rate(skill) >= rate(base), s: rate(skill), p: rate(base) },
   ];
-  return { ok: items.every((i) => i.ok), lines: items.map((i) => `${i.name}: skill ${i.s.toFixed(3)} vs plain ${i.p.toFixed(3)} ${i.ok ? "(not worse)" : "(WORSE)"}`) };
+  return { ok: items.every((i) => i.ok), lines: items.map((i) => `${i.name}: skill ${i.s.toFixed(3)} vs ${baselineName} ${i.p.toFixed(3)} ${i.ok ? "(not worse)" : "(WORSE)"}`) };
 }
 
 /** Deterministic uplift: not worse on every measure, and strictly fewer generic error-level tells per draft. */
-export function deterministicUplift(plain: ConditionAggregate, skill: ConditionAggregate): { ok: boolean; lines: string[] } {
-  const nw = deterministicNotWorse(plain, skill);
-  const better = skill.genericMean.error < plain.genericMean.error;
+export function deterministicUplift(base: ConditionAggregate, skill: ConditionAggregate, baselineName = "plain"): { ok: boolean; lines: string[] } {
+  const nw = deterministicNotWorse(base, skill, baselineName);
+  const better = skill.genericMean.error < base.genericMean.error;
   return { ok: nw.ok && better, lines: [...nw.lines, `strictly fewer generic error tells per draft: ${better ? "yes" : "no"}`] };
 }

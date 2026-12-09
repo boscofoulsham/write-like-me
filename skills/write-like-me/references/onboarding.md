@@ -11,14 +11,16 @@ Say plainly what you will read, what you will keep and where it will be saved, f
 ## The ladder
 
 **a. Automated (most accurate).**
-- Sent mail: with a Gmail tool, search the user's sent mail (`in:sent`), fetch up to 50 recent messages they wrote, and save them as a JSON array of `{id, from, to, date, subject, body}`. A Google Takeout mbox of the Sent label also works.
+- Sent mail: with a Gmail tool, search the user's sent mail (`in:sent`), fetch 50 to 200 recent messages they wrote, and save them as a JSON array of `{id, from, to, date, subject, body}` in a temporary folder outside any git repository. A Google Takeout mbox of the Sent label also works.
 - LinkedIn: ask the user to download their data (LinkedIn Settings, Data privacy, Get a copy of your data) and give you `messages.csv` and `Shares.csv`. Do not scrape LinkedIn pages. If a browser is open on their own posts page, you may copy the text of their own posts into a paste file instead.
-- Then run, from a clone of the write-like-me repo:
+- Then run, from a clone of the write-like-me repo (paths point at the temporary folder):
 
 ```bash
-write-like-me profile build --name <first name> --gmail-json sent.json --me <their address> \
-  --linkedin-messages messages.csv --linkedin-shares Shares.csv --me-name "<name as on LinkedIn>"
+node src/cli.ts profile build --name <first name> --gmail-json /tmp/wlm/sent.json --me <their address> \
+  --linkedin-messages /tmp/wlm/messages.csv --linkedin-shares /tmp/wlm/Shares.csv --me-name "<name as on LinkedIn>"
 ```
+
+- Delete the raw exports once the profile is saved, and tell the user you did.
 
 **b. Approved drafts.** If the user keeps approved templates or notes in a memory store, read them and pass the files with `--memory <file>`.
 

@@ -29,10 +29,16 @@ export async function makeRepo(): Promise<Repo> {
   };
 }
 
-export function runScript(script: string, cwd: string, env: Record<string, string> = {}): { code: number; out: string } {
+/** Commits whatever is staged (or removes files first), with a fixed author so it works on any machine. */
+export function commit(dir: string, message: string, remove: string[] = []): void {
+  if (remove.length > 0) execFileSync("git", ["rm", "-q", "--", ...remove], { cwd: dir });
+  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", message], { cwd: dir });
+}
+
+export function runScript(script: string, cwd: string, env: Record<string, string> = {}, args: string[] = []): { code: number; out: string } {
   const clean = { ...process.env };
-  delete clean.WLM_DENYLIST;
-  delete clean.WLM_DENYLIST_REQUIRED;
-  const r = spawnSync("node", [join(SCRIPTS, script)], { cwd, env: { ...clean, ...env }, encoding: "utf8" });
+  // The scripts read these; a test run inside GitHub Actions must not see the real ones.
+  for (const k of ["WLM_DENYLIST", "WLM_DENYLIST_REQUIRED", "GITHUB_ACTIONS", "GITHUB_EVENT_NAME", "GITHUB_REF"]) delete clean[k];
+  const r = spawnSync("node", [join(SCRIPTS, script), ...args], { cwd, env: { ...clean, ...env }, encoding: "utf8" });
   return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { PROFILE_RULE_INFO, profileRules } from "../../src/tells/rules.ts";
-import { FOR_AMERICAN, FOR_BRITISH, SPELLING_PAIRS } from "../../src/tells/spelling.ts";
+import { PROFILE_RULE_INFO, RULES, profileRules } from "../../src/tells/rules.ts";
+import { styleStats } from "../../src/profile/stats.ts";
+import { countWords } from "../../src/text/sentences.ts";
+import { FOR_AMERICAN, FOR_BRITISH, SPELLING_PAIRS } from "../../src/text/spelling.ts";
 import { checkText } from "../../src/tells/check.ts";
 import { EM, EN, ctxWith, findingsFor, fires, makeProfile } from "./helpers.ts";
 
@@ -135,6 +137,41 @@ describe("sentence-too-long", () => {
   it("passes sentences at the limit", () => {
     const ctx = ctxWith({ sentences: { target_words: 5, max_words: 8 } });
     expect(fires("sentence-too-long", "One two three four five six seven eight.", ctx)).toBe(false);
+  });
+  it("says max_words is what the person usually writes, not their longest, and stays a warning", () => {
+    // Built from samples, max_words is the 90th percentile, so the person's own longest sentence can be over it.
+    const own = "I wanted to say thanks again for the call on Tuesday because it really helped me think it through.";
+    const samples = [
+      ...Array.from({ length: 10 }, (_, i) => `Thanks so much for the quick reply today ${i}.`),
+      own,
+    ].map((text, i) => ({ id: String(i), source: "paste" as const, channel: "email" as const, text }));
+    const max = styleStats(samples).sentences.max_words;
+    expect(max).toBeLessThan(19);
+    const f = findingsFor("sentence-too-long", own, ctxWith({ sentences: { target_words: Math.min(8, max), max_words: max } }));
+    expect(f).toHaveLength(1);
+    expect(f[0]?.severity).toBe("warning");
+    expect(f[0]?.message).toBe(`Sentence has 19 words, longer than this person usually writes (about ${max} words at most)`);
+    expect(f[0]?.message).not.toContain("longest");
+    const info = PROFILE_RULE_INFO.find((r) => r.id === "sentence-too-long");
+    expect(info?.why).not.toMatch(/longest sentences are shorter/);
+  });
+  it("counts words exactly as the profile builder does", () => {
+    // "e.g.", "3.5", "and/or" and a link are one word each to the profile builder, so they are one word here too.
+    const sentence = "We sell e.g. 3.5 tonnes and/or more via https://example.com/a.b now.";
+    expect(countWords(sentence)).toBe(10);
+    const ctx = ctxWith({ sentences: { target_words: 5, max_words: 10 } });
+    expect(fires("sentence-too-long", sentence, ctx)).toBe(false);
+    expect(fires("sentence-too-long", sentence, ctxWith({ sentences: { target_words: 5, max_words: 9 } }))).toBe(true);
+  });
+});
+
+describe("em-dash with a profile", () => {
+  it("is silent when the profile allows em dashes, and its why text says so", () => {
+    expect(fires("em-dash", `It works ${EM} mostly.`, ctxWith({ punctuation: { exclamation_marks: "often", em_dashes: "allowed", semicolons: "often", emoji: "often" } }))).toBe(false);
+    expect(fires("em-dash", `It works ${EM} mostly.`)).toBe(true);
+    const rule = RULES.find((r) => r.id === "em-dash");
+    expect(rule?.why).toMatch(/profile/);
+    expect(rule?.why).toMatch(/em-dash-never/);
   });
 });
 

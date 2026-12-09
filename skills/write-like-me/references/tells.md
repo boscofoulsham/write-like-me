@@ -33,7 +33,7 @@ Stock AI vocabulary
 Em dash used as a dash
 
 - Tell: "Thanks for the intro [em dash] it was really helpful."
-- Why: Em dashes are the best known sign of AI text. Most people type a comma, a full stop or brackets instead.
+- Why: Em dashes are the best known sign of AI text. Most people type a comma, a full stop or brackets instead. With a profile loaded this rule is silent: em-dash-never flags them when the profile says never, and a profile that allows them means the person really uses them.
 - Fix: Use a comma, a full stop or brackets, or split the sentence.
 
 ### ai-vocabulary (warning)
@@ -200,10 +200,10 @@ Spelling from the other side of the Atlantic. Field: `spelling`.
 
 ### sentence-too-long (warning)
 
-Sentence longer than this person writes. Field: `sentences.max_words`.
+Sentence longer than this person usually writes. Field: `sentences.max_words`.
 
-- Tell: "A 45-word sentence for someone whose max is 30."
-- Why: Their longest sentences are shorter than this one.
+- Tell: "A 45-word sentence for someone whose max_words is 30."
+- Why: Most of their sentences are no longer than the profile's max_words (a built profile sets it so nine in ten are), so a longer one stands out. They do write the odd longer one, so this is a warning, not an error.
 - Fix: Split it into two short sentences.
 
 ### we-for-i (warning)

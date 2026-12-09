@@ -1,13 +1,21 @@
-// The two generation prompts. The skill prompt is the skill's files, then the persona's voice profile, then exactly the
-// plain prompt, so the only difference between the conditions is the loaded skill and profile. No label in either
-// prompt names a condition or a task.
+// The generation prompts. The skill prompt is the skill's files, then the persona's voice profile, then exactly the
+// plain prompt, so the only difference between skill and plain is the loaded skill and profile. The profile prompt is
+// the voice profile then exactly the plain prompt (no skill files), so skill vs profile isolates the skill itself from
+// the profile's samples. No label in any prompt names a condition or a task.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Task } from "./task-schema.ts";
 import { EvalError, sha256 } from "./util.ts";
 
-export const CONDITIONS = ["plain", "skill"] as const;
+export const CONDITIONS = ["plain", "profile", "skill"] as const;
 export type Condition = (typeof CONDITIONS)[number];
+
+/** The condition the skill is compared against in a run. A run has exactly two conditions: skill and its baseline. */
+export const BASELINES = ["plain", "profile"] as const;
+export type Baseline = (typeof BASELINES)[number];
+
+/** The two conditions of a run, baseline first. */
+export const conditionsFor = (baseline: Baseline): readonly [Baseline, "skill"] => [baseline, "skill"];
 
 /** Wraps untrusted text in a delimiter that the text itself cannot close. */
 export function fenceData(text: string): string {
@@ -75,4 +83,16 @@ export function skillPrompt(skillFiles: readonly SkillFile[], profileText: strin
   });
   parts.push(`========== Voice profile for ${firstName} ==========`, "", profileText.trim(), "", "========== The request ==========", "", plain);
   return parts.join("\n");
+}
+
+/** The profile condition: the voice profile file (as the skill condition gets it), then exactly the plain prompt. */
+export function profilePrompt(profileText: string, plain: string, firstName: string): string {
+  return skillPrompt([], profileText, plain, firstName);
+}
+
+/** The prompt for one condition. */
+export function promptFor(condition: Condition, skillFiles: readonly SkillFile[], profileText: string, plain: string, firstName: string): string {
+  if (condition === "plain") return plain;
+  if (condition === "profile") return profilePrompt(profileText, plain, firstName);
+  return skillPrompt(skillFiles, profileText, plain, firstName);
 }

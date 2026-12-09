@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseProfile } from "../../src/profile/load.ts";
 import { renderProfile } from "../../src/profile/render.ts";
-import { CHANNELS } from "../../src/profile/schema.ts";
+import { CHANNELS, MAX_NAME_LENGTH, NAME_RE } from "../../src/profile/schema.ts";
 import type { Channel, VoiceProfile } from "../../src/profile/schema.ts";
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "../../fixtures/profile/jamie.md");
@@ -91,7 +91,8 @@ function randomProfile(seed: number): VoiceProfile {
   });
   const profile = {
     schema: "write-like-me/v1" as const,
-    name: text(),
+    // A name is one line of at most 60 characters, so only the one-line tricky strings qualify.
+    name: r.pick(TRICKY.filter((t) => t.length <= MAX_NAME_LENGTH && NAME_RE.test(t))),
     person: r.pick(["first", "first-plural"] as const),
     spelling: r.pick(["british", "american"] as const),
     register: text(),

@@ -2,6 +2,7 @@
 // style, a leak costs someone's privacy. Every pattern is either a linear scan or a regex whose quantifiers are
 // bounded, so the run time is linear in the input. Originals are never stored or returned.
 import type { Redaction } from "../types.ts";
+import { redactSecrets } from "./secrets.ts";
 import { removeInvisible } from "./strip.ts";
 import {
   ACRONYMS,
@@ -88,14 +89,59 @@ function isDomainLike(piece: string): boolean {
   return /^[A-Za-z]{2,24}$/.test(tld);
 }
 
+/** An IPv4 address, with or without a port: "192.168.1.20", "10.0.0.5:8080". */
+const IP_ADDRESS = /(?:^|[^\d.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![\d.]*\d)/;
+/** ".com/jamie-rowe" after a space ("calendly .com/jamie-rowe"). */
+const DETACHED_TLD = /^\.(?:com|co|uk|org|net|io|ai|me|app|dev|so|xyz|info|biz|eu|de|fr|us)(?:\.[a-z]{2})?(?:\/|$)/i;
+
 function looksLikeLink(core: string): boolean {
   const lower = core.toLowerCase();
   if (lower.includes("://") || lower.startsWith("www.") || lower.startsWith("mailto:")) return true;
+  // Query strings ("reset?token=..."), local servers and IP addresses.
+  if (core.includes("?") && core.includes("=")) return true;
+  if (lower.includes("localhost:") || IP_ADDRESS.test(core) || DETACHED_TLD.test(core)) return true;
   // Any piece between separators that looks like a domain ("site:example.com", "example.com/path").
   for (const piece of core.split(/[^A-Za-z0-9.-]/)) {
     if (piece.length <= 253 && isDomainLike(piece)) return true;
   }
   return false;
+}
+
+/**
+ * Usernames: words joined by underscores ("jamierowe_ops"), and dotted tokens with a word part of four or more
+ * letters and a number part ("jamie.rowe.99"). Not version numbers ("v1.2.3") or abbreviations ("No.1").
+ */
+function looksLikeHandle(core: string): boolean {
+  if (core.length > 100) return false;
+  if (/^[\p{L}\p{N}]+(?:_[\p{L}\p{N}]+)+$/u.test(core)) return true;
+  if (/^[\p{L}\p{N}]+(?:\.[\p{L}\p{N}]+)+$/u.test(core)) {
+    const parts = core.split(".");
+    return parts.some((p) => /^\p{L}{4,}$/u.test(p)) && parts.some((p) => /^\p{N}+$/u.test(p));
+  }
+  return false;
+}
+
+// Obfuscated emails: "max(at)example(dot)com", "max [at] example [dot] com", "max at example dot com",
+// "max @ example.com". Bounded quantifiers only.
+const LOCAL = "[\\p{L}\\p{N}._%+-]{1,64}";
+const LABEL = "[\\p{L}\\p{N}-]{1,63}";
+const TLD_WORDS = "com|co|uk|org|net|io|ai|me|app|dev|edu|gov|biz|info|eu|de|fr|us|ie";
+const BRACKET_AT = "\\s?[\\[({<]\\s?at\\s?[\\])}>]\\s?";
+const BRACKET_DOT = "\\s?[\\[({<]\\s?dot\\s?[\\])}>]\\s?";
+const OBFUSCATED_EMAILS: RegExp[] = [
+  new RegExp(`(?<![\\p{L}\\p{N}._%+-])${LOCAL}${BRACKET_AT}${LABEL}(?:(?:${BRACKET_DOT}|\\.)${LABEL}){1,4}`, "giu"),
+  new RegExp(
+    `(?<![\\p{L}\\p{N}._%+-])${LOCAL}(?: dot ${LABEL}){0,3} at ${LABEL}(?: dot ${LABEL}){0,3} dot (?:${TLD_WORDS})(?![\\p{L}\\p{N}])`,
+    "giu",
+  ),
+  new RegExp(`(?<![\\p{L}\\p{N}._%+-])${LOCAL} ?@ ${LABEL}(?:\\.${LABEL}){1,4}`, "giu"),
+  new RegExp(`(?<![\\p{L}\\p{N}._%+-])${LOCAL} @ ?${LABEL}(?:\\.${LABEL}){1,4}`, "giu"),
+];
+
+function redactObfuscatedEmails(text: string): string {
+  let t = text;
+  for (const re of OBFUSCATED_EMAILS) t = t.replace(re, PLACEHOLDERS.email);
+  return t;
 }
 
 function redactTokens(text: string): string {
@@ -121,6 +167,8 @@ function redactTokens(text: string): string {
       placeholder = PLACEHOLDERS.email;
     } else if (looksLikeLink(core)) {
       placeholder = PLACEHOLDERS.url;
+    } else if (looksLikeHandle(core)) {
+      placeholder = PLACEHOLDERS.handle;
     }
     if (!placeholder) return token;
     return token.slice(0, start) + placeholder + tail + token.slice(end);
@@ -160,8 +208,46 @@ const NOT_POSTCODES = new Set(["B2B", "B2C", "B2G", "E2E", "P2P", "CO2", "SO2", 
 /** A house number left in front of an address placeholder: "71-{address}", "12, {address}", "4a {address}". */
 const HOUSE_NUMBER = /(?<![\p{L}\p{N}])\d{1,4}[A-Za-z]?(?:[-\u2013/]\d{1,4}[A-Za-z]?)?(?: ?[-\u2013,/] ?| )\{address\}/gu;
 
+/** Street words matched in any case after a house number ("14 acacia avenue"): the full words only. */
+const LOWER_STREET_WORDS =
+  "street|road|lane|avenue|close|drive|crescent|terrace|mews|gardens|grove|boulevard|parade|embankment|square|walk";
+const NUMBERED_STREET_ANY_CASE = new RegExp(
+  `(?<![\\p{L}\\p{N}])\\d{1,4}[A-Za-z]?,? ((?:[\\p{L}'\u2019-]{1,30} ){1,3})(?:${LOWER_STREET_WORDS})(?![\\p{L}\\p{N}])\\.?`,
+  "giu",
+);
+/** Words between a number and a street word that show it is not an address ("a 3 hour drive", "5 miles down the road"). */
+const NOT_STREET_WORDS = new Set([
+  "the", "a", "an", "down", "up", "along", "to", "on", "of", "in", "at", "by", "my", "our", "your", "his", "her",
+  "their", "this", "that", "across", "over", "from", "for", "and", "or", "into", "off", "per", "more", "less",
+  "hour", "hours", "hr", "hrs", "minute", "minutes", "min", "mins", "mile", "miles", "km", "day", "days", "week",
+  "weeks", "month", "months", "year", "years", "second", "seconds", "people", "times", "metres", "meters", "feet",
+  "steps", "yards", "stops", "doors", "houses", "blocks", "car", "cars",
+]);
+/**
+ * Foreign street words after a number: "12 rue de la Paix", "4 calle Mayor", "22 Kerkweg". Not "via": "sent 3 via
+ * Slack" is far more common than a number before "via" (Italian addresses put it after: "Via Roma 12").
+ */
+const FOREIGN_STREET_AFTER_NUMBER = new RegExp(
+  `(?<![\\p{L}\\p{N}])\\d{1,4}[A-Za-z]?,? (?:(?:rue|calle|avenida|rua|carrer|viale|corso|piazza|plaza|strasse|stra\u00DFe|laan|weg|gasse|platz)` +
+    `(?: (?:de|del|della|delle|dei|di|da|do|dos|das|la|le|les|du|des|van|der|den|het|von|y|e|el|los|las|[\\p{Lu}][\\p{L}'\u2019-]{0,30})){1,4}` +
+    `|[\\p{Lu}][\\p{L}-]{0,30}(?:stra\u00DFe|strasse|weg|laan|gasse|platz|allee|straat|gade|vej|v\u00E4gen|gatan))(?![\\p{L}\\p{N}])`,
+  "gu",
+);
+/** Foreign street names with the number after: "Via Roma 12", "Hauptstra\u00DFe 5", "Kerkweg 3". */
+const FOREIGN_STREET_BEFORE_NUMBER = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:(?:Rue|Via|Calle|Avenida|Rua|Carrer|Viale|Corso|Piazza|Plaza)(?: (?:de|del|della|di|da|do|la|le|du|des|el|[\\p{Lu}][\\p{L}'\u2019-]{0,30})){1,4}` +
+    `|[\\p{Lu}][\\p{L}-]{0,30}(?:stra\u00DFe|strasse|str\\.|weg|laan|gasse|platz|allee|straat|gade|vej|v\u00E4gen|gatan))(?: \\d{1,4}[a-z]?)(?![\\p{L}\\p{N}])`,
+  "gu",
+);
+
 function redactAddresses(text: string): string {
   return text
+    .replace(NUMBERED_STREET_ANY_CASE, (whole, words: string) => {
+      const parts = words.trim().split(" ");
+      return parts.some((w) => NOT_STREET_WORDS.has(lookupKey(w))) ? whole : PLACEHOLDERS.address;
+    })
+    .replace(FOREIGN_STREET_AFTER_NUMBER, PLACEHOLDERS.address)
+    .replace(FOREIGN_STREET_BEFORE_NUMBER, PLACEHOLDERS.address)
     .replace(NUMBERED_STREET, PLACEHOLDERS.address)
     .replace(UNIT, PLACEHOLDERS.address)
     .replace(POSTCODE, (m) => (/\d/.test(m) && /[A-Za-z]{2}$/.test(m) ? PLACEHOLDERS.address : m))
@@ -234,7 +320,7 @@ function scanFigure(text: string, i: number): Figure | null {
     // Separator of at most two characters, followed by a digit.
     let k = j;
     let spaces = 0;
-    while (k < n && k - j < 2 && " -./(),".includes(text[k] ?? "x")) {
+    while (k < n && k - j < 2 && " -./(),\u2010\u2011\u2012\u2013".includes(text[k] ?? "x")) {
       if (text[k] === " ") spaces++;
       k++;
     }
@@ -281,6 +367,35 @@ function scanFigure(text: string, i: number): Figure | null {
   else if (digits >= 3 || currency || suffix) kind = "number";
   if (kind !== "phone" && paren) start = i + 1;
   return { start, end, kind };
+}
+
+/**
+ * All-caps codes of six or more characters that mix letters and digits: booking references ("XK7P9Q"), staff ids
+ * ("E1234567"), VAT and licence numbers. Matched whole, before figures, so no part of the code is left.
+ */
+const CAPS_CODE = /(?<![\p{L}\p{N}_{])[A-Z0-9]{6,40}(?![\p{L}\p{N}_}])/gu;
+
+function redactCodes(text: string): string {
+  return text.replace(CAPS_CODE, (m) => (/[A-Z]/.test(m) && /\d/.test(m) && !ACRONYMS.has(m) ? PLACEHOLDERS.number : m));
+}
+
+/** Every Unicode decimal digit (Arabic-Indic, Devanagari, full-width...) as an ASCII digit, so figures are caught. */
+const ND = /\p{Nd}/gu;
+const digitCache = new Map<string, string>();
+export function asciiDigits(text: string): string {
+  return text.replace(ND, (d) => {
+    if (d >= "0" && d <= "9") return d;
+    let ascii = digitCache.get(d);
+    if (ascii === undefined) {
+      // Decimal digits come in runs of ten (some runs are back to back): count back to the start of the run.
+      const cp = d.codePointAt(0) ?? 0;
+      let start = cp;
+      while (start > 0 && cp - start < 60 && /\p{Nd}/u.test(String.fromCodePoint(start - 1))) start--;
+      ascii = String((cp - start) % 10);
+      digitCache.set(d, ascii);
+    }
+    return ascii;
+  });
 }
 
 function redactFigures(text: string): string {
@@ -627,12 +742,16 @@ export function collectProperNouns(texts: string[], selfNames: string[] = []): s
 export function anonymise(input: string, options: AnonymiseOptions = {}): AnonymiseResult {
   const self = selfSet(options.selfNames);
   const before = new Map(KINDS.map((k) => [k, countOccurrences(input, PLACEHOLDERS[k])]));
-  let t = removeInvisible(input);
+  let t = asciiDigits(removeInvisible(input));
   // Proper nouns in this text, found before anything is replaced, so "Max said yes. Thanks Max!" loses both.
   const ownNouns = collectProperNouns([t], options.selfNames ?? []);
+  t = redactObfuscatedEmails(t);
   t = redactTokens(t);
+  // Second line of defence: a password, key or token the classifier missed becomes {handle}.
+  t = redactSecrets(t, PLACEHOLDERS.handle);
   t = redactAddresses(t);
   t = redactPrivateTerms(t, privateTermList(options.privateTerms, self));
+  t = redactCodes(t);
   t = redactFigures(t);
   t = t.replace(SPELLED_MONEY, PLACEHOLDERS.number);
   t = redactGlued(t, self);

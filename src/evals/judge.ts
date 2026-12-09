@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import { type JudgeSample, readJudgeSamples, readPersonaFacts } from "./personas.ts";
 import { inputHashes, withFileList } from "./prepare.ts";
-import { fenceData } from "./prompts.ts";
+import { type Baseline, fenceData } from "./prompts.ts";
 import type { Persona, Task } from "./task-schema.ts";
 import { loadTasks } from "./tasks.ts";
 import { EvalError, StaleError, chunk, pad, seededShuffle, subSeed } from "./util.ts";
@@ -19,6 +19,7 @@ import {
   type JudgeType,
   WorkMeta,
   opaqueId,
+  workBaseline,
   paths,
   readJson,
   writeJson,
@@ -212,6 +213,7 @@ export function judgeInstruction(work: string, type: JudgeType): string {
 }
 
 export interface JudgePrepareResult {
+  baseline: Baseline;
   groups: JudgeManifest["groups"];
   pairs: number;
   instructions: Record<JudgeType, string>;
@@ -226,10 +228,12 @@ export function judgePrepare(root: string, workDir: string): JudgePrepareResult 
   if (changed.length > 0) throw new StaleError(changed);
   const tasks = new Map(loadTasks(join(root, w.meta.tasksDir), w.meta.split).map((t) => [t.task.id, t.task]));
 
-  const byTaskRun = new Map<string, { plain?: string; skill?: string }>();
+  const baseline = workBaseline(w.meta);
+  const byTaskRun = new Map<string, { baseline?: string; skill?: string }>();
   for (const [id, k] of Object.entries(w.key.packets)) {
+    if (k.condition !== "skill" && k.condition !== baseline) throw new EvalError(`key/gen.json has a ${k.condition} packet (${id}) but this work folder compares skill with ${baseline}`);
     const slot = byTaskRun.get(`${k.task}\0${k.run}`) ?? {};
-    slot[k.condition] = id;
+    slot[k.condition === "skill" ? "skill" : "baseline"] = id;
     byTaskRun.set(`${k.task}\0${k.run}`, slot);
   }
   const pairKeys = [...byTaskRun.keys()].sort();
@@ -247,18 +251,18 @@ export function judgePrepare(root: string, workDir: string): JudgePrepareResult 
     const run = Number(runStr);
     const slot = byTaskRun.get(k);
     const task = tasks.get(taskId);
-    if (!slot?.plain || !slot.skill || !task) throw new EvalError(`key/gen.json is incomplete for ${taskId} run ${run}`);
+    if (!slot?.baseline || !slot.skill || !task) throw new EvalError(`key/gen.json is incomplete for ${taskId} run ${run}`);
     const skillIs = sides[i] ?? "A";
     const skillText = answers.get(slot.skill) ?? "";
-    const plainText = answers.get(slot.plain) ?? "";
-    const [a, b] = skillIs === "A" ? [skillText, plainText] : [plainText, skillText];
+    const baselineText = answers.get(slot.baseline) ?? "";
+    const [a, b] = skillIs === "A" ? [skillText, baselineText] : [baselineText, skillText];
     const voiceId = opaqueId("j", w.meta.seed, [taskId, run, "voice"]);
     const faithId = opaqueId("j", w.meta.seed, [taskId, run, "faith"]);
     texts.set(voiceId, voicePacket(voiceId, samples.get(task.persona)?.samples ?? [], task, a, b));
     texts.set(faithId, faithPacket(faithId, facts.get(task.persona)?.facts ?? "", task, a, b));
     voiceIds.push(voiceId);
     faithIds.push(faithId);
-    pairs.push({ task: taskId, run, skillIs, voicePacket: voiceId, faithPacket: faithId, plainPacket: slot.plain, skillPacket: slot.skill });
+    pairs.push({ task: taskId, run, skillIs, voicePacket: voiceId, faithPacket: faithId, baselinePacket: slot.baseline, skillPacket: slot.skill });
   });
 
   const typed = [
@@ -276,7 +280,7 @@ export function judgePrepare(root: string, workDir: string): JudgePrepareResult 
   const key: JudgeKey = { pairs };
   writeJson(p.judgeManifest, manifest);
   writeJson(p.judgeKey, key);
-  const meta: WorkMeta = { ...w.meta, judge: { prepared: new Date().toISOString(), judgeSamples: Object.fromEntries(personaIds.map((x) => [x, samples.get(x)?.sha256 ?? ""])) } };
+  const meta: WorkMeta = { ...w.meta, baseline, judge: { prepared: new Date().toISOString(), judgeSamples: Object.fromEntries(personaIds.map((x) => [x, samples.get(x)?.sha256 ?? ""])) } };
   writeJson(p.meta, meta);
   const instructions = { voice: judgeInstruction(w.work, "voice"), faith: judgeInstruction(w.work, "faith") };
   mkdirSync(p.instructions, { recursive: true });
@@ -288,5 +292,5 @@ export function judgePrepare(root: string, workDir: string): JudgePrepareResult 
     const files = g.packets.map((id) => join(p.judge, g.id, `${id}.md`));
     writeFileSync(join(p.instructions, `${g.id}.md`), withFileList(instructions[g.type], g.id, files));
   }
-  return { groups, pairs: pairs.length, instructions };
+  return { baseline, groups, pairs: pairs.length, instructions };
 }

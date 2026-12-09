@@ -1,5 +1,7 @@
 // Readers that turn exports into RawSamples. Every reader is a pure function over strings, treats its input as
-// untrusted data, never executes or follows anything in it, and never throws on malformed input.
+// untrusted data and never executes or follows anything in it. Malformed input yields fewer samples, with one
+// exception: a Gmail JSON file that is not JSON, or not an array of messages, throws, so a broken export is not
+// mistaken for an empty one.
 import { z } from "zod";
 import { CHANNELS, type Channel } from "../../profile/schema.ts";
 import type { DroppedSample, RawSample } from "../../types.ts";
@@ -48,18 +50,33 @@ const GmailMessage = z.object({
   body: z.string(),
 });
 
+/** A Gmail JSON file that cannot be read at all. The CLI shows the message and exits with code 2. */
+export class GmailJsonError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GmailJsonError";
+  }
+}
+
+/**
+ * Throws GmailJsonError when the text is not valid JSON, or is valid JSON but not an array of messages (or an
+ * object with a "messages" array). Entries in the array that do not fit the shape are skipped, not fatal.
+ */
 export function readGmailJsonReport(json: string, me: string[]): ReadReport {
   const report = emptyReport();
   let data: unknown;
   try {
     data = JSON.parse(json);
   } catch {
-    return report;
+    // The parser's own message quotes the input, which may be private: say only what is wrong.
+    throw new GmailJsonError("the Gmail export is not valid JSON");
   }
   if (data && typeof data === "object" && !Array.isArray(data) && Array.isArray((data as { messages?: unknown }).messages)) {
     data = (data as { messages: unknown[] }).messages;
   }
-  if (!Array.isArray(data)) return report;
+  if (!Array.isArray(data)) {
+    throw new GmailJsonError('the Gmail export is not in the expected shape: expected a JSON array of messages, or an object with a "messages" array');
+  }
   const mine = addressSet(me);
   const seen = new Set<string>();
   data.slice(0, MAX_MESSAGES).forEach((entry, index) => {
@@ -69,7 +86,10 @@ export function readGmailJsonReport(json: string, me: string[]): ReadReport {
     let id = `gmail-${safeIdPart(msg.id) || String(index + 1)}`;
     if (seen.has(id)) id = `${id}-${index + 1}`;
     seen.add(id);
-    if (msg.body.length > MAX_MESSAGE_CHARS) return;
+    if (msg.body.length > MAX_MESSAGE_CHARS) {
+      report.dropped.push({ id, reason: "too-long" });
+      return;
+    }
     if (!mine.has(extractAddress(msg.from))) {
       report.dropped.push({ id, reason: "not-authored-by-person" });
       return;
@@ -79,7 +99,10 @@ export function readGmailJsonReport(json: string, me: string[]): ReadReport {
   return report;
 }
 
-/** JSON array of {id, from, to, date, subject, body} as an agent saves it from a Gmail MCP. Keeps only messages from `me`. */
+/**
+ * JSON array of {id, from, to, date, subject, body} as an agent saves it from a Gmail MCP. Keeps only messages from
+ * `me`. Throws GmailJsonError on text that is not JSON or not an array of messages.
+ */
 export function readGmailJson(json: string, me: string[]): RawSample[] {
   return readGmailJsonReport(json, me).samples;
 }
@@ -93,9 +116,14 @@ export function readMboxReport(mbox: string, me: string[]): ReadReport {
   const mine = addressSet(me);
   splitMbox(mbox, MAX_MESSAGES).forEach((raw, index) => {
     const id = `mbox-${index + 1}`;
-    if (raw.length > MAX_MESSAGE_CHARS) return;
+    if (raw.length > MAX_MESSAGE_CHARS) {
+      report.dropped.push({ id, reason: "too-long" });
+      return;
+    }
     const part = parsePart(unescapeFromLines(raw));
-    if (!mine.has(extractAddress(part.headers["from"] ?? ""))) {
+    // From can be forged; Takeout's own label header cannot be set by a sender. When it is there, the message must
+    // carry the Sent label to count as the person's writing.
+    if (!mine.has(extractAddress(part.headers["from"] ?? "")) || !hasSentLabel(part.headers["x-gmail-labels"])) {
       report.dropped.push({ id, reason: "not-authored-by-person" });
       return;
     }
@@ -109,7 +137,19 @@ export function readMboxReport(mbox: string, me: string[]): ReadReport {
   return report;
 }
 
-/** An mbox file (Google Takeout "Sent" label). Keeps only messages from `me`. */
+/** True when there is no X-Gmail-Labels header, or when it lists the Sent label. */
+export function hasSentLabel(labels: string | undefined): boolean {
+  if (labels === undefined) return true;
+  return labels
+    .slice(0, 10_000)
+    .split(",")
+    .some((l) => l.trim().replace(/^"|"$/g, "").toLowerCase() === "sent");
+}
+
+/**
+ * An mbox file (Google Takeout "Sent" label). Keeps only messages from `me`, and, when Takeout's X-Gmail-Labels
+ * header is present, only messages labelled Sent.
+ */
 export function readMbox(mbox: string, me: string[]): RawSample[] {
   return readMboxReport(mbox, me).samples;
 }
@@ -205,17 +245,33 @@ interface Quote {
 const OPEN_BEFORE = /[\s(:[\u2014\u2013-]/;
 const CLOSE_AFTER = /[\s.,;:!?)\]]/;
 
+/**
+ * The next index of a character at or after `from`, for a `from` that only grows. Each character is searched for at
+ * most once past any point of the line, so a line full of openers with no closer stays linear.
+ */
+function nextIndexFinder(line: string): (ch: string, from: number) => number {
+  const cache = new Map<string, number>();
+  return (ch, from) => {
+    const known = cache.get(ch);
+    if (known !== undefined && (known < 0 || known >= from)) return known;
+    const found = line.indexOf(ch, from);
+    cache.set(ch, found);
+    return found;
+  };
+}
+
 /** Double-quoted and single-quoted passages on one line. Apostrophes inside words are not quote marks. Linear. */
 export function findQuotes(line: string): Quote[] {
   const quotes: Quote[] = [];
   const n = line.length;
+  const next = nextIndexFinder(line);
   let singleDone = false;
   let i = 0;
   while (i < n) {
     const c = line[i];
     if (c === '"' || c === "\u201C") {
-      let j = line.indexOf(c === '"' ? '"' : "\u201D", i + 1);
-      if (j < 0 && c === "\u201C") j = line.indexOf('"', i + 1);
+      let j = next(c === '"' ? '"' : "\u201D", i + 1);
+      if (j < 0 && c === "\u201C") j = next('"', i + 1);
       if (j < 0) break;
       quotes.push({ start: i + 1, end: j });
       i = j + 1;
@@ -306,17 +362,25 @@ function wordsIn(s: string): number {
 }
 
 const TAG = /^\s{0,8}(?:[-*+] {1,4})?\[(stated|observed|inferred)\]/i;
+/** Memory lines longer than this are skipped (and reported as too long): an approved text is never this long. */
+export const MAX_MEMORY_LINE_CHARS = 20_000;
 
 export function readMemoryReport(markdown: string, sourceName: string): ReadReport {
   const report = emptyReport();
   const prefix = safeIdPart(sourceName.replace(/[^A-Za-z0-9_-]+/g, "-")) || "memory";
   const text = removeHtmlComments(markdown.replace(/\r\n?/g, "\n"));
   let count = 0;
+  let lineNo = 0;
   for (const line of text.split("\n")) {
+    lineNo++;
     const tag = TAG.exec(line.slice(0, 200));
     if (!tag) continue;
     const kind = (tag[1] ?? "").toLowerCase();
     if (kind === "inferred") continue;
+    if (line.length > MAX_MEMORY_LINE_CHARS) {
+      report.dropped.push({ id: `${prefix}-line-${lineNo}`, reason: "too-long" });
+      continue;
+    }
     const lower = line.toLowerCase();
     if (kind === "observed" && !(lower.includes("approved") || lower.includes("draft text") || lower.includes("template"))) continue;
     const slashBreaks = lower.includes("slash") && (lower.includes("break") || lower.includes("new line") || lower.includes("newline"));

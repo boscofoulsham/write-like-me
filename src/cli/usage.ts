@@ -81,7 +81,7 @@ Sources (at least one):
   --paste <file>          Pasted samples separated by --- lines (repeatable)
 
 Options:
-  --name <first name>     The name you sign with (required)
+  --name <first name>     The name you sign with (required; one line, at most 60 characters)
   --known-name <name>     A person or company to always anonymise (repeatable)
   --keep-topic <topic>    Keep samples about health or finance instead of dropping them (repeatable;
                           ID documents and passwords are always dropped)

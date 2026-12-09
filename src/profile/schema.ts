@@ -63,11 +63,21 @@ export const Sample = z
   .strict();
 export type ProfileSample = z.infer<typeof Sample>;
 
+/** The longest name a profile may carry. */
+export const MAX_NAME_LENGTH = 60;
+/** One line, no C0 or C1 control characters (so no newline, tab or escape). */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+export const NAME_RE = /^[^\r\n\u0000-\u001f\u007f-\u009f]+$/;
+
 export const VoiceProfile = z
   .object({
     schema: z.literal("write-like-me/v1"),
-    /** First name only. The name the person signs with. */
-    name: z.string().min(1),
+    /** First name only. The name the person signs with. One line: no newline or control characters. */
+    name: z
+      .string()
+      .min(1)
+      .max(MAX_NAME_LENGTH)
+      .regex(NAME_RE, { message: "must be one line with no control characters" }),
     /** "first" means I/me/my. "first-plural" means we/our (for someone who writes for a team). */
     person: z.enum(["first", "first-plural"]),
     spelling: z.enum(["british", "american"]),
