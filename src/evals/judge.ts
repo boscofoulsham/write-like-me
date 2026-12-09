@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type JudgeSample, readJudgeSamples, readPersonaFacts } from "./personas.ts";
-import { inputHashes } from "./prepare.ts";
+import { inputHashes, withFileList } from "./prepare.ts";
 import { fenceData } from "./prompts.ts";
 import type { Persona, Task } from "./task-schema.ts";
 import { loadTasks } from "./tasks.ts";
@@ -282,5 +282,11 @@ export function judgePrepare(root: string, workDir: string): JudgePrepareResult 
   mkdirSync(p.instructions, { recursive: true });
   writeFileSync(join(p.instructions, "judge-voice.md"), `${instructions.voice}\n`);
   writeFileSync(join(p.instructions, "judge-faith.md"), `${instructions.faith}\n`);
+  // One ready-to-paste instruction per group, with every packet path spelled out: a subagent that may not list
+  // directories can still find its packets.
+  for (const g of groups) {
+    const files = g.packets.map((id) => join(p.judge, g.id, `${id}.md`));
+    writeFileSync(join(p.instructions, `${g.id}.md`), withFileList(instructions[g.type], g.id, files));
+  }
   return { groups, pairs: pairs.length, instructions };
 }

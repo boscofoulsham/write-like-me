@@ -134,3 +134,13 @@ describe("the prompts", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 });
+
+describe("per-group instructions", () => {
+  it("fills in the group and lists every packet path", async () => {
+    const { withFileList } = await import("../../src/evals/prepare.ts");
+    const out = withFileList("Packets in /w/gen/{GROUP}/. Reply done {GROUP}.", "g07", ["/w/gen/g07/p-1.md", "/w/gen/g07/p-2.md"]);
+    expect(out).toContain("Packets in /w/gen/g07/. Reply done g07.");
+    expect(out).not.toContain("{GROUP}");
+    expect(out).toContain("/w/gen/g07/p-1.md\n/w/gen/g07/p-2.md");
+  });
+});

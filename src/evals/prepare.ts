@@ -102,7 +102,18 @@ export function prepareWork(o: PrepareOptions): PrepareResult {
   const instruction = generatorInstruction(work);
   mkdirSync(p.instructions, { recursive: true });
   writeFileSync(join(p.instructions, "generator.md"), `${instruction}\n`);
+  // One ready-to-paste instruction per group, with every packet path spelled out: a subagent that may not list
+  // directories can still find its packets.
+  for (const g of manifest.groups) {
+    const files = g.packets.map((id) => join(p.gen, g.id, `${id}.md`));
+    writeFileSync(join(p.instructions, `${g.id}.md`), withFileList(instruction, g.id, files));
+  }
   return { work, groups: manifest.groups, packets: Object.keys(key.packets).length, instruction };
+}
+
+/** A group's instruction with {GROUP} filled in and the full path of every packet in the group listed. */
+export function withFileList(instruction: string, group: string, files: string[]): string {
+  return `${instruction.replaceAll("{GROUP}", group)}\nYour packet files (read each with your file-reading tool):\n${files.join("\n")}\n`;
 }
 
 /** The exact instruction for a generator subagent. {GROUP} is replaced with the group name. */
