@@ -1,0 +1,6 @@
+---
+schema: write-like-me/v1
+a: &a [x, x, x, x, x, x, x, x]
+b: &b [*a, *a, *a, *a, *a, *a, *a, *a]
+c: [*b, *b, *b, *b, *b, *b, *b, *b]
+---
