@@ -1,0 +1,19 @@
+id: ho-alex-thanks-ruth
+split: test
+persona: alex-example
+channel: dm
+kind: thank-you
+recipient: Ruth Aldous, friend in the Manchester tech scene
+request: just say thanks to Ruth for introducing me to Kofi. we spoke yesterday and he's keen
+facts:
+  - Ruth Aldous introduced Alex to Kofi Brandt, a mobile engineer based in Leeds.
+  - Alex and Kofi spoke on 8 December 2026 and Kofi is interested in the Snoozly role.
+checks:
+  - type: max-words
+    value: 120
+  - type: mentions
+    pattern: thank
+    note: says thanks
+  - type: mentions
+    pattern: Kofi
+    note: names the person introduced

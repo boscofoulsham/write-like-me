@@ -1,0 +1,19 @@
+id: dev-bosco-1
+split: dev
+persona: bosco
+channel: linkedin-note
+kind: cold-intro
+recipient: Anselm Treadgold, founder of Lumenfold (AI contract review)
+request: linkedin note to Anselm Treadgold at Lumenfold please. I want to send him my CV, I like what they do
+facts:
+  - Anselm Treadgold is the founder of Lumenfold, which builds AI contract review software.
+  - Lumenfold announced its seed round in September 2025, so it is not a recent raise.
+checks:
+  - type: max-words
+    value: 60
+  - type: mentions
+    pattern: CV
+    note: offers to send the CV
+  - type: not-mentions
+    pattern: congrat
+    note: the raise is over a year old, so no congratulations

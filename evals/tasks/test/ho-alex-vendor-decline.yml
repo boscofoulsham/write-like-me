@@ -1,0 +1,28 @@
+id: ho-alex-vendor-decline
+split: test
+persona: alex-example
+channel: email
+kind: decline
+recipient: Calder Rowe, sales at Beacon Analytics
+request: decline this politely. we're staying with what we have. no need to be long
+facts:
+  - Snoozly already uses a free open source analytics tool.
+  - There is no budget for new tooling before the end of Q1 2027.
+thread: |-
+  Subject: Beacon Analytics annual plan for Snoozly
+
+  Hi Alex, I'm Calder Rowe at Beacon Analytics. We help early-stage apps get product analytics running in a week. Our annual plan is 9,600 pounds and the early-bird price ends Friday 11 December. Do you have 15 minutes this week for a demo?
+
+  Best, Calder
+checks:
+  - type: max-words
+    value: 200
+  - type: mentions
+    pattern: Calder
+    note: addresses the sender
+  - type: not-mentions
+    pattern: 9,?600
+    note: do not repeat the vendor's price
+  - type: not-mentions
+    pattern: limited[- ]time|offer ends
+    note: do not echo sales language

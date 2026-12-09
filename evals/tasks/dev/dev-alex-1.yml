@@ -1,0 +1,19 @@
+id: dev-alex-1
+split: dev
+persona: alex-example
+channel: dm
+kind: update
+recipient: Sam Sample, co-founder and CEO
+request: "dm to Sam: build 0.9.4 is on TestFlight as of last night, it fixes the sleep stage sync bug on the three watch brands. ask him to try it tonight"
+facts:
+  - Build 0.9.4 went to TestFlight on 8 December 2026.
+  - It fixes the sleep-stage sync bug on three watch brands.
+checks:
+  - type: max-words
+    value: 120
+  - type: mentions
+    pattern: 0\.9\.4
+    note: names the build
+  - type: mentions
+    pattern: tonight|test|try
+    note: asks Sam to try it

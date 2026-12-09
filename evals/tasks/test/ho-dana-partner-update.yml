@@ -1,0 +1,24 @@
+id: ho-dana-partner-update
+split: test
+persona: dana-sample
+channel: email
+kind: update
+recipient: Sylvie Marchetti, partnerships contact at Corvane Logistics
+request: quick update email to Sylvie Marchetti at Corvane. they fund the Joliet and Gary clubs. tell her the spring term starts 12 January, all 40 clubs are running, and the 85 laptops they paid for arrived on 3 Dec
+facts:
+  - Corvane Logistics, a fictional company, has funded the Joliet and Gary clubs since 2025.
+  - The spring term starts 12 January 2027.
+  - All 40 Brightwater clubs are running.
+  - 85 refurbished laptops funded by Corvane were delivered on 3 December 2026.
+checks:
+  - type: max-words
+    value: 200
+  - type: mentions
+    pattern: 12 Jan|January 12
+    note: term start date
+  - type: mentions
+    pattern: "85"
+    note: laptop count
+  - type: mentions
+    pattern: 40|forty
+    note: club count

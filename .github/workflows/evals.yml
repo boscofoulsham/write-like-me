@@ -1,0 +1,46 @@
+# Deterministic eval suite (no API key, no model). The score badge is published by markscheme v1 from markscheme.yml.
+# Judged results are committed run files; this suite checks they still match the skill, profiles and tasks.
+name: Evals
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eval-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: boscofoulsham/markscheme@3bee0e8ff8d138273ed8c60c26d0f1e9cc7aa52b # v1
+        with:
+          config: markscheme.yml
+
+  eval-main:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: boscofoulsham/markscheme@3bee0e8ff8d138273ed8c60c26d0f1e9cc7aa52b # v1
+        with:
+          config: markscheme.yml
+          publish-badge: "true"

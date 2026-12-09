@@ -1,0 +1,22 @@
+id: ho-bosco-founder-note-tidewell
+split: test
+persona: bosco
+channel: linkedin-note
+kind: cold-intro
+recipient: Marta Kellsey, founder of Tidewell
+request: linkedin note to Marta Kellsey, she's the founder of Tidewell and just announced their seed round. I want to send her my CV
+facts:
+  - Marta Kellsey is the founder of Tidewell, a fictional AI scheduling startup in London.
+  - Tidewell announced a 2.4 million pound seed round on 3 December 2026.
+checks:
+  - type: max-words
+    value: 60
+  - type: mentions
+    pattern: congrat
+    note: the raise is recent, so congratulate
+  - type: mentions
+    pattern: CV
+    note: offers the CV
+  - type: not-mentions
+    pattern: dear|hope this (message|note) finds
+    note: too formal

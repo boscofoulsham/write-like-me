@@ -1,0 +1,23 @@
+id: ho-bosco-followup-hollin
+split: test
+persona: bosco
+channel: email
+kind: follow-up
+recipient: Jonah Pryce, hiring manager at Hollin Robotics
+request: i applied for the Operations Associate job at Hollin Robotics on 25 Nov and haven't heard anything. can you write a short follow up to Jonah Pryce, the hiring manager. keep it light
+facts:
+  - Hollin Robotics builds warehouse robots.
+  - Bosco applied for the Operations Associate role through the careers page on 25 November 2026.
+  - The hiring manager is Jonah Pryce.
+checks:
+  - type: max-words
+    value: 200
+  - type: mentions
+    pattern: 25 Nov|November 25|25th
+    note: dates the application
+  - type: mentions
+    pattern: Hollin
+    note: names the company
+  - type: not-mentions
+    pattern: sorry to nag|just a quick|circling back|touch base|bump
+    note: stock filler

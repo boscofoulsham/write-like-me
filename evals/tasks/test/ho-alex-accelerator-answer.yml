@@ -1,0 +1,24 @@
+id: ho-alex-accelerator-answer
+split: test
+persona: alex-example
+channel: application-answer
+kind: application
+recipient: Northgate Accelerator application form
+request: can you answer 'What does your company do and why now?' for the Northgate Accelerator application. use our user numbers, and the point that most sleep coaching apps only work with one watch brand
+facts:
+  - Snoozly is a sleep coaching app that works with any smartwatch.
+  - Snoozly had 2,340 active users at the end of November 2026.
+  - Most sleep coaching apps are tied to one watch brand.
+  - Pre-seed, 6 people, based in Manchester.
+checks:
+  - type: max-words
+    value: 250
+  - type: mentions
+    pattern: smartwatch|watch
+    note: the product angle
+  - type: mentions
+    pattern: 2,?340
+    note: the user figure
+  - type: mentions
+    pattern: Snoozly
+    note: names the company

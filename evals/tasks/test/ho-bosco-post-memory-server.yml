@@ -1,0 +1,24 @@
+id: ho-bosco-post-memory-server
+split: test
+persona: bosco
+channel: post
+kind: announcement
+recipient: LinkedIn followers
+request: short linkedin post about the shared memory server I open sourced. it lets different AI agents use one memory so they stop forgetting stuff. took me nine days of evenings, 212 tests, link is github.com/boscofoulsham
+facts:
+  - The repo is a shared memory server for AI agents, open sourced on GitHub at github.com/boscofoulsham.
+  - It took nine days of evenings to build.
+  - It has 212 tests.
+  - The first public version went out on 6 December 2026.
+checks:
+  - type: max-words
+    value: 150
+  - type: mentions
+    pattern: memory
+    note: the thing built
+  - type: mentions
+    pattern: github\.com/boscofoulsham|GitHub
+    note: includes the link
+  - type: mentions
+    pattern: 212|nine days|9 days
+    note: uses a given specific

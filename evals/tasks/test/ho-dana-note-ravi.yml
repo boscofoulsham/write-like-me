@@ -1,0 +1,19 @@
+id: ho-dana-note-ravi
+split: test
+persona: dana-sample
+channel: linkedin-note
+kind: cold-intro
+recipient: Ravi Chaudhry-Lund, program officer at Ostrander Foundation
+request: connect note to Ravi Chaudhry-Lund at Ostrander Foundation. we were on the same panel at the Midwest Giving Summit on 4 Nov and I'd like to stay in touch
+facts:
+  - Ravi Chaudhry-Lund is a program officer at the Ostrander Foundation, a fictional funder.
+  - Dana and Ravi were on the same school-to-career panel at the Midwest Giving Summit on 4 November 2026.
+checks:
+  - type: max-words
+    value: 60
+  - type: mentions
+    pattern: panel|Summit
+    note: where they met
+  - type: not-mentions
+    pattern: pleased to connect|expand my network
+    note: stock filler

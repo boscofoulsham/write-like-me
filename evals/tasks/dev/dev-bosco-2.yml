@@ -1,0 +1,19 @@
+id: dev-bosco-2
+split: dev
+persona: bosco
+channel: application-answer
+kind: application
+recipient: Pallet & Pine application form
+request: can you answer 'Tell us about something you built' for the Pallet & Pine application? keep it short, they sell reclaimed furniture online and I'd like to show I can build things end to end
+facts:
+  - Pallet & Pine runs an online resale marketplace for reclaimed furniture.
+  - The application role is Operations Associate.
+checks:
+  - type: max-words
+    value: 250
+  - type: mentions
+    pattern: Motily
+    note: names the app he built
+  - type: mentions
+    pattern: number 1|#1|no\.? ?1|top
+    note: mentions the App Store ranking

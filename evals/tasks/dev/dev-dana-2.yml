@@ -1,0 +1,20 @@
+id: dev-dana-2
+split: dev
+persona: dana-sample
+channel: linkedin-dm
+kind: follow-up
+recipient: Elena Brandvold, community partnerships lead at Prairie Mutual
+request: short linkedin message to Elena Brandvold at Prairie Mutual. I sent her the sponsorship deck on 1 Dec and haven't heard. gentle nudge, ask if she had a chance to look
+facts:
+  - Elena Brandvold leads community partnerships at Prairie Mutual, a fictional insurer.
+  - Dana sent the six-page sponsorship deck on 1 December 2026.
+  - The sponsorship tier is $5,000 per club.
+checks:
+  - type: max-words
+    value: 120
+  - type: mentions
+    pattern: deck
+    note: refers to the deck
+  - type: mentions
+    pattern: 1 Dec|December 1
+    note: dates the send
