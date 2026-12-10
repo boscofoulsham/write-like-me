@@ -13,9 +13,9 @@
 //   tells-fixtures human | ai         fixtures/tells/human/*.txt give no error finding; fixtures/tells/ai/*.txt give a finding
 //   corpus-fp <error> <warning>       shares of evals/corpus/human texts with a generic error finding and with a generic
 //                                     warning finding are at most the two thresholds
-//   readme-numbers                    README.md's results tables hold the key numbers (style and ai won, lost, tied,
-//                                     style interval, audited invented, gap and required-fact counts) of every run
-//                                     file named in evals/claims.yml
+//   readme-numbers                    README.md holds the key numbers of every run file named in evals/claims.yml:
+//                                     the results table rows (each run in its own columns), the headline and the
+//                                     audit totals
 //   runs-fresh                        every run file named in evals/claims.yml is fresh (with its faith audit, if any)
 //   claims-gate                       every claim in evals/claims.yml holds
 // With no claims, runs-fresh and claims-gate pass ("no claims yet") only while evals/.no-claims-yet exists.

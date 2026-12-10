@@ -1,6 +1,7 @@
 // `write-like-me profile approve <file>`: the explicit "I have read it" step. Prints the profile, then sets
 // provenance.reviewed_by_person to true. It changes only that one line when it can, so the person's own edits,
 // comments and layout stay exactly as they were; otherwise it renders the profile afresh and checks it reads back.
+// It refuses (exit 2) while the register is still the placeholder that `profile build` writes.
 import { readFile, writeFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "../args.ts";
@@ -22,6 +23,13 @@ const REVIEWED_FALSE = /^([ \t]+reviewed_by_person[ \t]*:[ \t]*)false([ \t]*(?:#
 
 function sameProfile(a: ParsedProfile, b: { profile: VoiceProfile; body: string }): boolean {
   return a.body === b.body && isDeepStrictEqual(JSON.parse(JSON.stringify(a.profile)), JSON.parse(JSON.stringify(b.profile)));
+}
+
+/** True when the register is still the placeholder that `profile build` writes (any case, spacing or quotes). */
+export function isPlaceholderRegister(register: string): boolean {
+  const norm = (t: string) => t.toLowerCase().replace(/["'\u2018\u2019\u201c\u201d]/g, "").replace(/\s+/g, " ").trim();
+  const r = norm(register);
+  return r === norm(REGISTER_PLACEHOLDER) || r.startsWith("to fill in");
 }
 
 function tryParse(text: string): ParsedProfile | undefined {
@@ -82,6 +90,12 @@ export async function runApprove(argv: string[], ctx: Ctx): Promise<number> {
     println(ctx.io, `${file} is already marked as reviewed by you. Nothing changed.`);
     return 0;
   }
+  if (isPlaceholderRegister(parsed.profile.register)) {
+    // The skill reads the register on every draft, so a profile that still says "to fill in" is not finished.
+    throw new InputError(
+      `not approved: register is still the placeholder in ${file}. Replace it with a few words on your tone (for example register: "warm, informal, brief"), then run approve again. Nothing changed.`,
+    );
+  }
   const updated = approveText(text, parsed);
   try {
     await writeFile(file, updated);
@@ -89,8 +103,5 @@ export async function runApprove(argv: string[], ctx: Ctx): Promise<number> {
     throw new InputError(`cannot write ${file}: ${sanitiseOneLine(e instanceof Error ? e.message : "unknown error")}`);
   }
   println(ctx.io, `Marked ${file} as reviewed by you (provenance.reviewed_by_person: true).`);
-  if (parsed.profile.register === REGISTER_PLACEHOLDER) {
-    ctx.io.err(`Note: register is still the placeholder. Replace it with a few words on your tone (e.g. "warm, informal, brief"); the skill reads it.\n`);
-  }
   return 0;
 }

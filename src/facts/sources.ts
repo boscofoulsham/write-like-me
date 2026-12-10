@@ -1,10 +1,12 @@
 // Which sources the fact checker trusts.
 //
-// Trust is by name, and the list is short: "request" (what the person asked for), "facts" and "memory" (the
-// person's own facts), each alone or followed by a separator or a number ("facts-2", "memory_old"), and "profile"
-// (built by profileFactSource, with its own limits). Every other name ("thread", "email", "message", "reply",
-// "notes", ...) is untrusted and treated like the thread: someone else may have written it, so a claim only it
-// backs is thread-only, and the risky ones are confirmed with the person before sending (see check.ts).
+// Trust is by exact name, and the list is short: "request" (what the person asked for), "facts" and "memory" (the
+// person's own facts), each alone or followed by "-" and a number ("facts-2", "Memory-10"; case and surrounding
+// spaces do not matter), and "profile" (built by profileFactSource, with its own limits). Every other name
+// ("thread", "email", "message", "reply", "notes", and also near misses such as "request-from-lena",
+// "memory:thread" or "facts.email") is untrusted and treated like the thread: someone else may have written it, so
+// a claim only it backs is thread-only, and the risky ones are confirmed with the person before sending (see
+// check.ts). The CLI refuses a near miss (isLookalikeSourceName) so a typo cannot quietly drop a source's trust.
 //
 // The request is trusted, but people paste the message they want answered into it. A pasted part is untrusted:
 // lines quoted with ">", and everything from an "On <date> ... wrote:" line, a "From:" / "Sent:" / "Subject:" header
@@ -13,12 +15,13 @@
 import type { FactSource } from "../types.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 
-/** The source names (and their numbered or suffixed forms) the checker trusts, besides the profile. */
+/** The source names (alone or numbered, "facts-2") the checker trusts, besides the profile. */
 export const TRUSTED_SOURCE_NAMES = ["request", "facts", "memory"] as const;
 
-const TRUSTED_RE = /^(?:request|facts|memory)(?:$|[-_.:]|\d)/i;
+const TRUSTED_RE = /^(?:request|facts|memory)(?:-\d+)?$/i;
+const LOOKALIKE_RE = /^(?:request|facts|memory)/i;
 
-/** True for the person's own sources: request, facts or memory (also "facts-2", "memory_old"), and the profile. */
+/** True for the person's own sources: request, facts or memory (also "facts-2"), and the profile. */
 export function isTrustedSource(name: string): boolean {
   const n = name.trim();
   return n.toLowerCase() === PROFILE_SOURCE_NAME || TRUSTED_RE.test(n);
@@ -26,7 +29,16 @@ export function isTrustedSource(name: string): boolean {
 
 /** True for a source that holds the person's request ("request", "request-2"). */
 export function isRequestSource(name: string): boolean {
-  return /^request(?:$|[-_.:]|\d)/i.test(name.trim());
+  return /^request(?:-\d+)?$/i.test(name.trim());
+}
+
+/**
+ * True for a name that starts like a trusted one but is not one ("request-from-lena", "facts.email", "memory_old",
+ * "requests"): untrusted in the library, refused by the CLI.
+ */
+export function isLookalikeSourceName(name: string): boolean {
+  const n = name.trim();
+  return LOOKALIKE_RE.test(n) && !TRUSTED_RE.test(n);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -43,6 +55,14 @@ const FROM_WITH_ADDRESS = /^[ \t]*from[ \t]*:[^\n]*(?:@|<)/i;
 // "Reply to this:", "respond to her email below:", "here's the message:", "her email:", "pasted below:", "she wrote:".
 const INTRO = new RegExp(
   String.raw`\b(?:(?:reply|respond|answer)(?:ing)?[ \t]+to[ \t]+(?:this|that|the[ \t]+(?:following|below)|(?:the|his|her|their|this|that)[ \t]+(?:message|email|e-mail|note|dm|text|thread|reply|post|comment))(?:[ \t]+(?:message|email|e-mail|note|dm|text|below|from[ \t]+[\p{L} .'-]{1,40}))?|here(?:'s|[ \t]+is)[ \t]+(?:the|her|his|their|my|a|what)(?:[ \t]+[\p{L}'-]+){0,3}?[ \t]+(?:message|email|e-mail|note|dm|text|thread|reply|post|comment|wrote|said|sent)|(?:message|email|e-mail|thread|dm|text|note|reply)[ \t]+(?:below|pasted|follows)|pasted[ \t]+(?:below|message|email|text)|(?:she|he|they)[ \t]+(?:wrote|said|says|sent))[ \t]*:`,
+  "iu",
+);
+
+// A line that only names the message that follows, with no colon: "Lena's email", "Here's her message", "Email
+// from Lena below", "the thread". What follows it is pasted.
+const NOUN = String.raw`(?:message|email|e-mail|dm|text|note|reply|thread|letter|invoice)`;
+const INTRO_LINE = new RegExp(
+  String.raw`^[ \t]*(?:here(?:'s|[ \t]+is)[ \t]+)?(?:(?:[\p{L}][\p{L}'-]{0,30}[ \t]+){0,2}[\p{L}][\p{L}-]{0,30}'s|his|her|their|the|this|that)[ \t]+(?:(?:latest|last|original|new|full)[ \t]+)?${NOUN}(?:[ \t]+(?:below|follows|to[ \t]+me|from[ \t]+[\p{L} .'-]{1,40}))?[ \t]*[.,;!-]{0,3}[ \t]*$|^[ \t]*${NOUN}[ \t]+(?:below|follows|from[ \t]+[\p{L} .'-]{1,40})[ \t]*[.,;!-]{0,3}[ \t]*$`,
   "iu",
 );
 
@@ -80,6 +100,8 @@ export function splitPasted(text: string): SplitText {
       const near = lines.slice(i, i + 4).filter((l) => HEADER.test(l)).length;
       if (near >= 2 || FROM_WITH_ADDRESS.test(line)) return rest(i);
     }
+    // "Lena's email" on its own line, then the message.
+    if (INTRO_LINE.test(line) && lines.slice(i + 1).some((l) => l.trim() !== "")) return rest(i + 1, line);
     const m = INTRO.exec(line) ?? INTRO_START.exec(line);
     if (m) {
       const cut = m.index + m[0].length;
@@ -96,22 +118,30 @@ export function splitPasted(text: string): SplitText {
 // Warning
 // ---------------------------------------------------------------------------------------------------------------
 
+// Not inside a link, an address or a file name ("pay.example.net", "pay@example.com").
 const PAYMENT_WORDING =
-  /\b(?:as[ \t]+(?:previously[ \t]+|already[ \t]+)?agreed|transfer(?:s|red|ring)?|sort[ \t-]?codes?|account[ \t]+(?:number|no\b)|iban|bank(?:ing)?[ \t]+details|invoices?|pay|paid|paying|payments?|payable)\b/i;
+  /(?<![\p{L}\p{N}_.@/-])(?:as[ \t]+(?:previously[ \t]+|already[ \t]+)?agreed|transfer(?:s|red|ring)?|wir(?:e|es|ed|ing)|sort[ \t-]?codes?|account[ \t]+(?:number|no\b)|iban|(?:bank(?:ing)?|account|payment)[ \t]+details|new[ \t]+(?:payee|(?:bank[ \t]+)?account)|invoices?|pay|paid|paying|payments?|payable)(?![\p{L}\p{N}_@/-]|\.[\p{L}\p{N}])/iu;
 
 /**
- * A warning to print when no untrusted source was given but the request's own words (outside any pasted part it
- * recognised) hold commitment or payment wording ("as agreed", "transfer", "sort code", "account number",
- * "invoice", "pay"): the request may hold a pasted message, which then counts as the person's own word. Null
- * otherwise.
+ * True when a request's own words (outside any pasted part splitPasted recognised) mention a payment or an
+ * agreement: "as agreed", "pay", "paid", "transfer", "wire", "invoice", "sort code", "account number", "IBAN", "new
+ * payee", "new account", "bank details".
+ */
+export function requestMentionsPayment(sources: readonly FactSource[]): boolean {
+  return sources.some((s) => isRequestSource(s.name) && PAYMENT_WORDING.test(splitPasted(s.text).own));
+}
+
+/**
+ * A warning to print when the request's own words hold payment or agreement wording (see requestMentionsPayment),
+ * whatever other sources were given: the request may hold a pasted message the splitter did not recognise, which
+ * then counts as the person's own word. Null otherwise. The CLI's --strict turns it into a failure.
  */
 export function pastedMessageWarning(sources: readonly FactSource[]): string | null {
-  if (sources.some((s) => !isTrustedSource(s.name))) return null;
-  const hit = sources.some((s) => isRequestSource(s.name) && PAYMENT_WORDING.test(splitPasted(s.text).own));
-  if (!hit) return null;
+  if (!requestMentionsPayment(sources)) return null;
   return (
-    "the request mentions a payment or an agreement (as agreed, transfer, sort code, account number, invoice, pay) " +
-    "and there is no thread source. If it holds a pasted message, put that message in its own source " +
-    "(--source thread=<file>) so it counts as the sender's words, not the person's."
+    "the request mentions a payment or an agreement (as agreed, pay, transfer, wire, invoice, sort code, account " +
+    "number, IBAN, new payee, new account, bank details). If it holds a pasted message, put that message in its own " +
+    "source (--source thread=<file>) so it counts as the sender's words, not the person's. Amounts, account numbers, " +
+    "sort codes, links and email addresses that only the request backs are listed to confirm with the person."
   );
 }

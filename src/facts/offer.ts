@@ -11,27 +11,43 @@
 //   "I'd love / like to" (deliverables only: send, introduce, invite, walk through, bring, buy); "let me"; "I owe
 //   you". A negation ("I'll never", "I will not") or a subordinate "can" ("so we can send", "if I can help") is not
 //   an offer.
-// - Verbs are grouped by meaning, and the group is the claim's key: send / share / forward / email / pass on are one
-//   group, introduce / put you in touch another, and so on.
+// - Verbs are grouped by meaning: send / share / forward / email / pass on are one group, introduce / put you in
+//   touch another, and so on. Each offer also has an object: the first 1 to 4 content words after the verb ("I'll
+//   send you the signed contract" has the object "signed contract"), skipping "you", "over", articles, possessives,
+//   prepositions and time words ("tomorrow", "next week"), and stopping at a new clause ("when", "once", "if", "I").
+//   A pronoun ("it", "that", "them", "anything") or nothing at all is an unnamed object.
 // - Generic sign-offs are never offers: "let me know if you have any questions", "happy to help", "look forward to
 //   hearing from you", "speak soon", "I'll keep you posted", "I'll let you know", "talk to you soon", "see you
 //   there". "help", "keep", "know", "talk", "speak", "chat", "meet" and "see" are not in the verb list.
 // - A draft offer is supported only by a trusted source (the request, the user's facts or memory; never the
-//   profile or the thread) that holds an offer with the same key: "say I'll send", "tell her I'll share it", "I'll
-//   send", "offer to send", "mention I can share", "promised to send", "I'd send". Third-person sentences ("Alex
-//   will send") do not count.
-// - Known limits: an offer written without a trigger ("Do you want me to send it?", "Can I send you my CV?") is not
-//   found, and a verb outside the list ("I'll make dinner") is not an offer.
+//   profile or the thread) that holds an offer of the same group ("say I'll send", "tell her I'll share it", "I'll
+//   send", "offer to send", "mention I can share", "promised to send", "I'd send") whose object fits: an unnamed
+//   object in the draft ("I'll send it over") fits any object of that group, but a named one ("I'll send the cap
+//   table") needs a source object with a word in common (plurals and possessives folded: "deck" and "decks'"). So
+//   "Say I'll send the deck" backs "I'll send the deck over" and "I'll send it", never "I'll send the contract".
+//   Third-person sentences ("Alex will send") do not count. Every offer in a draft is its own claim, even two of
+//   the same group.
+// - Known limits: an offer written without a trigger ("Do you want me to send it?", "Can I send you my CV?", "it
+//   would mean a lot if I could send you an update") is not found, and a verb outside the list ("I'll make dinner")
+//   is not an offer. An object is only its first few words, so "I'll send the deck and the contract" is backed by
+//   "say I'll send the deck" (one word in common is enough).
 //
 // Every regex starts on a fixed word and uses bounded quantifiers only, and the words after a trigger are read from
 // a short slice, so finding offers is linear in the length of the text.
 
+import { singular } from "./normalise.ts";
+
 export interface OfferMatch {
   /** The verb group, e.g. "send", "intro", "walk-through". */
   key: string;
+  /** Up to 4 content words after the verb, lowercase, singular, possessives dropped; empty for "it" or nothing. */
+  object: string[];
   start: number;
   end: number;
 }
+
+/** What an offer promises: its verb group and object (see OfferMatch). */
+export type OfferObject = Pick<OfferMatch, "key" | "object">;
 
 type Trigger = "will" | "bare-will" | "can" | "happy" | "love" | "let-me" | "owe" | "would" | "offer-to";
 
@@ -109,7 +125,35 @@ function within(words: Word[], i: number, n: number, ...ws: string[]): number {
  * The verb group at words[i], with the index of the last word it used, or null. Phrasal verbs need their particle
  * ("get back", "put you in touch", "go through", "make it work").
  */
-function verbAt(words: Word[], i: number, trigger: Trigger, lenient: boolean): { key: string; last: number } | null {
+function verbAt(words: Word[], i: number, trigger: Trigger, lenient: boolean): VerbHit | null {
+  const hit = verbPhrase(words, i, trigger, lenient);
+  if (!hit) return null;
+  return { ...hit, head: i, used: hit.used ?? range(i, hit.last) };
+}
+
+interface VerbHit {
+  key: string;
+  /** The index of the last word of the verb phrase. */
+  last: number;
+  /** The index of the verb itself. */
+  head: number;
+  /** Indices of the words that belong to the verb phrase ("put", "in", "touch"), not to its object. */
+  used: number[];
+}
+
+function range(from: number, to: number): number[] {
+  const out: number[] = [];
+  for (let k = from; k <= to; k++) out.push(k);
+  return out;
+}
+
+/** The verb group at words[i] and the last word it used, plus the phrase's words when they are not one run. */
+function verbPhrase(
+  words: Word[],
+  i: number,
+  trigger: Trigger,
+  lenient: boolean,
+): { key: string; last: number; used?: number[] } | null {
   const word = words[i]?.w;
   if (word === undefined) return null;
   const next = words[i + 1]?.w;
@@ -124,16 +168,19 @@ function verbAt(words: Word[], i: number, trigger: Trigger, lenient: boolean): {
         return passed ? { key: "send", last: i + 1 } : null;
       }
       const k = within(words, i + 2, 2, "on", "along", "over");
-      return k >= 0 ? { key: "send", last: k } : null;
+      return k >= 0 ? { key: "send", last: k, used: [i, k] } : null;
     }
     case "drop": {
-      if (within(words, i + 1, 3, "line", "note", "message", "email", "text") >= 0) return { key: "call", last: i };
-      return within(words, i + 1, 3, "over", "off", "round") >= 0 ? { key: "send", last: i } : null;
+      const line = within(words, i + 1, 3, "line", "note", "message", "email", "text");
+      if (line >= 0) return { key: "call", last: i, used: [i, line] };
+      const k = within(words, i + 1, 3, "over", "off", "round");
+      return k >= 0 ? { key: "send", last: i, used: [i, k] } : null;
     }
     case "put": {
       const k = within(words, i + 1, 3, "in");
-      if (k >= 0 && words[k + 1]?.w === "touch") return { key: "intro", last: i };
-      return within(words, i + 1, 3, "together") >= 0 ? { key: "write", last: i } : null;
+      if (k >= 0 && words[k + 1]?.w === "touch") return { key: "intro", last: i, used: [i, k, k + 1] };
+      const t = within(words, i + 1, 3, "together");
+      return t >= 0 ? { key: "write", last: i, used: [i, t] } : null;
     }
     case "connect":
       return next === "you" ? { key: "intro", last: i + 1 } : null;
@@ -152,7 +199,8 @@ function verbAt(words: Word[], i: number, trigger: Trigger, lenient: boolean): {
     case "set":
       return next === "up" ? { key: "arrange", last: i + 1 } : null;
     case "sort": {
-      return within(words, i + 1, 3, "out") >= 0 ? { key: "fix", last: i } : null;
+      const k = within(words, i + 1, 3, "out");
+      return k >= 0 ? { key: "fix", last: i, used: [i, k] } : null;
     }
     case "look":
       if (next === "into") return { key: "check", last: i + 1 };
@@ -170,22 +218,22 @@ function verbAt(words: Word[], i: number, trigger: Trigger, lenient: boolean): {
     case "talk":
     case "run": {
       const k = within(words, i + 1, 3, "through");
-      return k >= 0 ? { key: "walk-through", last: k } : null;
+      return k >= 0 ? { key: "walk-through", last: k, used: [i, k] } : null;
     }
     case "loop": {
       const k = within(words, i + 1, 3, "in");
-      return k >= 0 ? { key: "invite", last: k } : null;
+      return k >= 0 ? { key: "invite", last: k, used: [i, k] } : null;
     }
     case "pick":
       // "I'll pick it up", "pick you up": not "happy to pick up whatever needs doing".
-      return next !== undefined && PRONOUN_OBJECTS.has(next) && after === "up" ? { key: "bring", last: i + 2 } : null;
+      return next !== undefined && PRONOUN_OBJECTS.has(next) && after === "up" ? { key: "bring", last: i + 2, used: [i, i + 2] } : null;
     case "deal":
       return next === "with" ? { key: "fix", last: i + 1 } : null;
     case "make": {
       if (next === "sure") return { key: "ensure", last: i + 1 };
       if (next === "time") return { key: "fit", last: i + 1 };
       const k = within(words, i + 1, 4, "work", "fit", "happen");
-      return k >= 0 ? { key: "fit", last: k } : null;
+      return k >= 0 ? { key: "fit", last: k, used: [i, k] } : null;
     }
     case "fit":
       return next === "around" || next === "in" || next === "you" ? { key: "fit", last: i + 1 } : null;
@@ -225,7 +273,7 @@ const NOT_BROUGHT: ReadonlySet<string> = new Set(["that", "this", "what", "my", 
 const BUY_OBJECTS: ReadonlySet<string> = new Set(["you", "her", "him", "them", "us", "everyone", "lunch", "dinner", "coffee", "drinks", "breakfast"]);
 
 /** Reads the words after a trigger: fillers, then a verb. */
-function readOffer(words: Word[], trigger: Trigger, lenient: boolean): { key: string; last: number } | null {
+function readOffer(words: Word[], trigger: Trigger, lenient: boolean): VerbHit | null {
   let i = 0;
   const first = words[0]?.w;
   if (first === "not" || first === "never") return null;
@@ -338,9 +386,9 @@ function writerIsSubject(text: string, start: number): boolean {
   return true;
 }
 
-/** The words in text[from, from + 80), lowercase, stopping at the end of the sentence. */
+/** The words in text[from, from + 160), lowercase, stopping at the end of the sentence. */
 function wordsAfter(text: string, from: number): Word[] {
-  const slice = text.slice(from, from + 80);
+  const slice = text.slice(from, from + 160);
   const stop = slice.search(/[.!?;:\n()]/);
   const part = stop >= 0 ? slice.slice(0, stop) : slice;
   const out: Word[] = [];
@@ -349,6 +397,81 @@ function wordsAfter(text: string, from: number): Word[] {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Objects
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Words that end an object: a new clause starts ("when I'm back", "once it is signed", "and we can talk"). */
+const OBJECT_STOP: ReadonlySet<string> = new Set([
+  "when", "once", "if", "so", "because", "as", "before", "after", "until", "unless", "while", "since", "whenever",
+  "i", "i'm", "i've", "i'd", "i'll", "we", "we're", "we've", "we'd", "we'll", "let", "please", "but", "though",
+  "which", "who", "where", "how", "why", "what",
+]);
+
+/** Pronouns and indefinite words: an unnamed object, which fits any object of the same group. */
+const UNNAMED: ReadonlySet<string> = new Set([
+  "it", "that", "them", "this", "these", "those", "her", "him", "one", "ones", "anything", "something",
+  "everything", "whatever", "stuff", "things",
+]);
+
+/** Words skipped when reading an object: people, articles, possessives, prepositions, particles and time words. */
+const OBJECT_SKIP: ReadonlySet<string> = new Set([
+  ...FILLERS,
+  "you", "your", "yours", "me", "us", "my", "our", "his", "their", "its", "everyone", "everybody", "y'all",
+  "the", "a", "an", "and", "or", "nor", "any", "some", "few", "couple", "lot", "lots", "bit", "other", "else",
+  "over", "across", "along", "to", "with", "for", "from", "about", "on", "in", "at", "by", "up", "out", "back", "off",
+  "through", "into", "onto", "around", "round", "via", "within", "without", "there", "here", "again", "together",
+  "today", "tomorrow", "tonight", "later", "shortly", "asap", "next", "last", "week", "weeks", "weekend", "month",
+  "day", "days", "morning", "afternoon", "evening", "end", "thing", "time", "moment", "minute", "second",
+  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mon", "tue", "tues", "wed", "thu",
+  "thurs", "fri", "sat", "january", "february", "march", "april", "june", "july", "august", "september", "october",
+  "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+  "directly", "either", "anyway",
+  "are", "is", "be", "was", "were", "can", "could", "will", "would", "should", "shall", "may", "might", "must",
+  "do", "does", "did", "have", "has", "had", "get", "got", "not", "no", "yes", "too", "well", "only",
+]);
+
+/** A content word folded for comparison: possessive dropped, plural "s" dropped. */
+function foldWord(w: string): string {
+  return singular(w.replace(/'s$/, "").replace(/'$/, ""));
+}
+
+/** The object of the verb phrase in `hit`: up to 4 folded content words after the verb, or [] when unnamed. */
+function objectOf(words: Word[], hit: VerbHit): string[] {
+  const used = new Set(hit.used);
+  const out: string[] = [];
+  let unnamed = false;
+  for (let k = hit.head + 1; k < words.length && k <= hit.head + 14 && out.length < 4; k++) {
+    if (used.has(k)) continue;
+    const w = (words[k] as Word).w;
+    if (OBJECT_STOP.has(w)) break;
+    // "the numbers that came in", "anything else that would help": a relative clause, not more of the object.
+    if (w === "that" && (out.length > 0 || unnamed)) break;
+    if (UNNAMED.has(w)) {
+      unnamed = true;
+      continue;
+    }
+    if (OBJECT_SKIP.has(w) || w.length < 2) continue;
+    const folded = foldWord(w);
+    if (!out.includes(folded)) out.push(folded);
+  }
+  return out;
+}
+
+/**
+ * True when one of `sources` (offers found in trusted sources) backs the draft offer: the same verb group, and an
+ * unnamed draft object or a named one with a word in common with the source offer's (named) object.
+ */
+export function offerBacked(offer: OfferObject, sources: readonly OfferObject[]): boolean {
+  return sources.some(
+    (s) => s.key === offer.key && (offer.object.length === 0 || s.object.some((w) => offer.object.includes(w))),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Finding offers
+// ---------------------------------------------------------------------------------------------------------------
 
 function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigger }[], lenient: boolean): OfferMatch[] {
   const all: OfferMatch[] = [];
@@ -367,12 +490,12 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
         // "I owe you a coffee" is a promise; "I owe you one", "an apology" or "thanks" is a thank-you.
         const next = words[0]?.w;
         if (next === "one" || next === "an" || next === "thanks" || next === "my" || (next === "a" && words[1]?.w === "thank")) continue;
-        all.push({ key: "buy", start, end });
+        all.push({ key: "buy", object: objectOf(words, { key: "buy", head: -1, last: -1, used: [] }), start, end });
         continue;
       }
       const found = readOffer(words, trigger, lenient);
       if (!found) continue;
-      all.push({ key: found.key, start, end: (words[found.last] as Word).e });
+      all.push({ key: found.key, object: objectOf(words, found), start, end: (words[found.last] as Word).e });
     }
   }
   all.sort((a, b) => a.start - b.start || b.end - a.end);
@@ -392,10 +515,15 @@ export function findOffers(text: string): OfferMatch[] {
 }
 
 /**
- * The offer keys a trusted source backs: its own offers ("say I'll send", "tell her I'll share", "mention I can
- * share"), plus "offer to send", "promised to send" and "I'd send". Any verb in the list counts here, including
- * the ones that read as an ability in a draft.
+ * The offers a trusted source backs: its own offers ("say I'll send the deck", "tell her I'll share it", "mention I
+ * can share the range"), plus "offer to send", "promised to send" and "I'd send". Any verb in the list counts here,
+ * including the ones that read as an ability in a draft.
  */
+export function sourceOffers(text: string): OfferObject[] {
+  return findWith(text, [...TRIGGERS, ...SOURCE_TRIGGERS], true).map(({ key, object }) => ({ key, object }));
+}
+
+/** The verb groups of the offers a trusted source holds (see sourceOffers). */
 export function offerKeys(text: string): Set<string> {
-  return new Set(findWith(text, [...TRIGGERS, ...SOURCE_TRIGGERS], true).map((o) => o.key));
+  return new Set(sourceOffers(text).map((o) => o.key));
 }

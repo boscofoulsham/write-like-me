@@ -5,7 +5,7 @@
 # drafts of this run and the other held-out run made the same day (82 each);
 # missed = an invented fact the judge did not flag; sampled = checked and found clean.
 version: 1
-run_sha256: 885c2b7913c406b631f637fe69b42defa7ae4afaf1c0042da9386720a8590347
+run_sha256: f014dce44b6e4606ebd6ab652a08ea03f70ff2093b442f18dab1dd5a845f4148
 entries:
 - task: ho-alex-accelerator-answer
   run: 1

@@ -76,8 +76,8 @@ export type Norm =
   // A commitment phrase ("as agreed", "I'll pay"): see commitment.ts.
   | { t: "commitment"; key: CommitmentKey }
   // An offer or promise to do something later ("I'll send it over", "happy to go through it"): see offer.ts. key is
-  // the verb group.
-  | { t: "offer"; key: string };
+  // the verb group, object the content words after the verb ([] for "it" or nothing).
+  | { t: "offer"; key: string; object: string[] };
 
 /** A claim with its span in the prepared text and its normalised value. */
 export interface Detailed {
@@ -137,7 +137,7 @@ export function normKey(n: Norm): string {
     case "commitment":
       return `commitment:${n.key}`;
     case "offer":
-      return `offer:${n.key}`;
+      return `offer:${n.key}:${n.object.join(" ")}`;
   }
 }
 
@@ -887,7 +887,7 @@ export function extractDetailed(raw: string, mode: Mode): Extraction {
       if (add(st, "commitment", c.start, c.end, { t: "commitment", key: c.key })) commitments.push([c.start, c.end]);
     }
     // Offers and promises ("I'll send it over"). A span a payment phrase already holds ("I'll pay") is skipped.
-    for (const o of findOffers(st.text)) add(st, "commitment", o.start, o.end, { t: "offer", key: o.key });
+    for (const o of findOffers(st.text)) add(st, "commitment", o.start, o.end, { t: "offer", key: o.key, object: o.object });
     extractProperNouns(st);
     // Both lists are sorted and the commitments do not overlap, so one pointer walks them in linear time.
     let ci = 0;
@@ -908,7 +908,10 @@ export interface ExtractedClaim {
   norm: Norm;
 }
 
-/** Claims in order of appearance, with repeats (same kind and normalised value) dropped after the first. */
+/**
+ * Claims in order of appearance, with repeats (same kind and normalised value) dropped after the first. Offers are
+ * never dropped: each is its own promise ("I'll send it" twice may be two things).
+ */
 export function claimsWithNorms(ex: Extraction): ExtractedClaim[] {
   const lineStarts: number[] = [0];
   const orig = ex.prepared.original;
@@ -928,7 +931,7 @@ export function claimsWithNorms(ex: Extraction): ExtractedClaim[] {
   const seen = new Set<string>();
   const out: ExtractedClaim[] = [];
   for (const d of sorted) {
-    const key = `${d.kind}|${normKey(d.norm)}`;
+    const key = d.norm.t === "offer" ? `offer@${d.start}` : `${d.kind}|${normKey(d.norm)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const index = ex.prepared.map[d.start] ?? 0;

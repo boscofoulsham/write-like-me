@@ -1,0 +1,14 @@
+// The library entry point (package.json "exports"): the tell checker, the fact checker and the profile loader, for
+// code that wants them without the CLI. Everything here is plain TypeScript run by Node's type stripping, so import it
+// from a clone (or a dependency) with Node 22.18+ outside node_modules, or with a loader such as tsx or vitest.
+export { activeRules, checkText } from "./tells/check.ts";
+export { formatJson, formatSarif, formatText } from "./tells/report.ts";
+export type { FileResult } from "./tells/report.ts";
+export { checkFacts, riskyThreadOnly, threadOnlyMessage } from "./facts/check.ts";
+export { requestOnlyClaims, requestOnlyMessage } from "./facts/request-only.ts";
+export { pastedMessageWarning } from "./facts/sources.ts";
+export { profileFactSource } from "./facts/profile-source.ts";
+export { loadProfile, parseProfile } from "./profile/load.ts";
+export type { ParsedProfile } from "./profile/load.ts";
+export type { VoiceProfile } from "./profile/schema.ts";
+export type { CheckResult, Claim, FactCheckResult, FactSource, Finding, Rule, RuleContext } from "./types.ts";

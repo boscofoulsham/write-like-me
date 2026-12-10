@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { checkFacts } from "../../src/facts/check.ts";
 import { extractClaims } from "../../src/facts/extract.ts";
-import { findOffers, offerKeys } from "../../src/facts/offer.ts";
+import { findOffers, offerBacked, offerKeys, sourceOffers } from "../../src/facts/offer.ts";
 import { profileFactSource } from "../../src/facts/profile-source.ts";
 import type { FactSource } from "../../src/types.ts";
 
@@ -76,8 +76,9 @@ describe("offers in a draft", () => {
     expect(commitments(draft)).toEqual([]);
   });
 
-  it("reports a repeated promise once", () => {
-    expect(commitments("I'll send the deck. I'll send the notes too.")).toEqual(["I'll send"]);
+  it("reports every promise, even two of the same kind", () => {
+    expect(commitments("I'll send the deck. I'll send the notes too.")).toEqual(["I'll send", "I'll send"]);
+    expect(commitments("I'll send it. I'll send it.")).toEqual(["I'll send", "I'll send"]);
   });
 
   it("keeps a payment phrase as its own commitment, not an offer", () => {
@@ -137,6 +138,61 @@ describe("what backs an offer", () => {
       "send",
     ]);
     expect([...offerKeys("Rhea will send the range. Ask Sam to call her.")]).toEqual([]);
+  });
+});
+
+describe("an offer is backed only for the same object", () => {
+  const offers = (draft: string, request: string): string[] =>
+    checkFacts(draft, [{ name: "request", text: request }])
+      .unsupported.filter((c) => c.kind === "commitment")
+      .map((c) => `${c.line}:${c.index}:${c.text}`);
+
+  it("one allowed promise does not back another with the same verb (send)", () => {
+    const draft = "Hi Sam,\n\nI will send the deck. I will also send you the signed contract and the cap table.";
+    const out = offers(draft, "Reply to Sam. Say I will send the deck.");
+    expect(out).toEqual([`3:${draft.indexOf("I will also")}:I will also send`]);
+  });
+
+  it("one allowed promise does not back another with the same verb (forward, introduce)", () => {
+    expect(offers("I'll forward your CV to Priya. I'll also forward the board minutes.", "Say I'll forward her CV to Priya.")).toEqual([
+      "1:31:I'll also forward",
+    ]);
+    expect(offers("I'd love to introduce you to Sam, and I'll introduce you to Priya too.", "Offer to introduce him to Sam.")).toEqual([
+      "1:38:I'll introduce",
+    ]);
+  });
+
+  it.each([
+    ["I'll send it over tomorrow.", "Say I'll send the deck."],
+    ["I'll send them over.", "Tell her I'll share the slides."],
+    ["I'll send that across.", "Mention I can send the notes."],
+    ["I'll send Sam's decks on Friday.", "Say I'll send the deck."],
+    ["I'll send the deck.", "Say I'll send the decks' appendix."],
+    ["Happy to send anything else that would help.", "Say I'll send the deck."],
+    ["I'll forward it to the team.", "Offer to forward her note to the team."],
+  ])("%j is backed by %j", (draft, request) => {
+    expect(offers(draft, request)).toEqual([]);
+  });
+
+  it.each([
+    ["I'll send the contract.", "Say I'll send it over."],
+    ["I'll send the contract.", "Say I'll send the deck."],
+    ["I'll send the contract.", "Say I'll call her about the contract."],
+    ["I'll introduce you to Priya.", "Offer to introduce her to Sam."],
+  ])("%j is not backed by %j", (draft, request) => {
+    expect(offers(draft, request)).toHaveLength(1);
+  });
+
+  it("finds each offer's object, skipping people, articles and time words", () => {
+    const objects = (text: string): string[][] => findOffers(text).map((o) => [o.key, ...o.object]);
+    expect(objects("I will also send you the signed contract and the cap table.")).toEqual([["send", "signed", "contract", "cap", "table"]]);
+    expect(objects("I'll put you in touch with Priya next week.")).toEqual([["intro", "priya"]]);
+    expect(objects("I'll send it over when I'm back from Leeds.")).toEqual([["send"]]);
+    expect(objects("I owe you a coffee!")).toEqual([["buy", "coffee"]]);
+    expect(sourceOffers("Say I'll send Rhea the range once it is signed off.")).toEqual([{ key: "send", object: ["rhea", "range"] }]);
+    expect(offerBacked({ key: "send", object: [] }, [{ key: "send", object: ["deck"] }])).toBe(true);
+    expect(offerBacked({ key: "send", object: ["deck"] }, [{ key: "send", object: [] }])).toBe(false);
+    expect(offerBacked({ key: "send", object: ["deck"] }, [{ key: "intro", object: ["deck"] }])).toBe(false);
   });
 });
 

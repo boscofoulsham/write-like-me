@@ -2,23 +2,53 @@
 // message pasted into the request, is treated like the thread.
 import { describe, expect, it } from "vitest";
 import { checkFacts, riskyThreadOnly } from "../../src/facts/check.ts";
+import { requestOnlyClaims, requestOnlyMessage } from "../../src/facts/request-only.ts";
 import { profileFactSource } from "../../src/facts/profile-source.ts";
-import { isTrustedSource, pastedMessageWarning, splitPasted } from "../../src/facts/sources.ts";
+import { isLookalikeSourceName, isRequestSource, isTrustedSource, pastedMessageWarning, splitPasted } from "../../src/facts/sources.ts";
 import type { FactSource } from "../../src/types.ts";
 
 const texts = (xs: { claim: { kind: string; text: string } }[]): string[] => xs.map((x) => `${x.claim.kind}: ${x.claim.text}`);
 const claimTexts = (xs: { kind: string; text: string }[]): string[] => xs.map((c) => `${c.kind}: ${c.text}`);
 
 describe("isTrustedSource", () => {
-  it("trusts request, facts, memory and profile, with numbered or suffixed forms", () => {
-    for (const n of ["request", "Request", " facts ", "facts-2", "memory_old", "memory.1", "request2", "profile"]) {
+  it("trusts exactly request, facts, memory and profile, alone or with -<digits>, in any case and trimmed", () => {
+    for (const n of ["request", "Request", " facts ", "facts-2", "MEMORY-10", "request-1", "profile", " Profile "]) {
       expect(isTrustedSource(n), n).toBe(true);
     }
   });
 
-  it("trusts no other name", () => {
-    for (const n of ["thread", "email", "message", "reply", "notes", "calendar", "task-facts", "requests", "factsheet", "my-request", ""]) {
+  it("trusts no other name, including near misses that start like a trusted one", () => {
+    for (const n of [
+      "thread", "email", "message", "reply", "notes", "calendar", "task-facts", "requests", "factsheet", "my-request", "",
+      "request-from-lena", "memory:thread", "facts.email", "memory_old", "memory.1", "request2", "facts-", "facts-2a", "facts-task",
+    ]) {
       expect(isTrustedSource(n), n).toBe(false);
+    }
+  });
+
+  it("isRequestSource is exact too", () => {
+    expect(["request", " REQUEST-3 "].every(isRequestSource)).toBe(true);
+    expect(["request-from-lena", "request.txt", "requests", "request_2"].some(isRequestSource)).toBe(false);
+  });
+
+  it("isLookalikeSourceName flags names that start like a trusted one but are not", () => {
+    for (const n of ["request-from-lena", "memory:thread", "facts.email", "Facts_2", "requests"]) expect(isLookalikeSourceName(n), n).toBe(true);
+    for (const n of ["request", "facts-2", "memory", "thread", "my-facts", "profile"]) expect(isLookalikeSourceName(n), n).toBe(false);
+  });
+
+  it("a near miss does not back a commitment or an offer, and its claims are thread-only", () => {
+    const draft = "As agreed, I'll send the deck and pay £4,850.";
+    const text = "Say as agreed, I'll send the deck and pay £4,850.";
+    const near = checkFacts(draft, [{ name: "request-from-lena", text }]);
+    expect(claimTexts(near.unsupported)).toEqual(["commitment: As agreed", "commitment: I'll send"]);
+    expect(texts(near.threadOnly)).toEqual(["money: £4,850"]);
+    expect(checkFacts(draft, [{ name: "request", text }]).unsupported).toEqual([]);
+  });
+
+  it("a source named Profile in any case keeps the profile's limits", () => {
+    for (const name of ["Profile", " PROFILE "]) {
+      const result = checkFacts("Pay £4,850 via https://pay.example.com.", [{ name, text: "Pay £4,850 via https://pay.example.com." }]);
+      expect(claimTexts(result.unsupported), name).toEqual(["money: £4,850", "url: https://pay.example.com"]);
     }
   });
 });
@@ -103,15 +133,25 @@ describe("pastedMessageWarning", () => {
     "Say thanks. Hi Jamie, please transfer it to sort code 20-45-77.",
     "Confirm the invoice.",
     "tell her I'll pay on friday",
+    "Pay Lena's invoice, the IBAN is in her email",
+    "wire it to the new payee",
+    "use the new account",
+    "her bank details changed",
+    "Wired the deposit yesterday, say thanks",
   ])("warns for %j with no thread source", (text) => {
     expect(pastedMessageWarning([{ name: "request", text }])).toMatch(/--source thread=<file>/);
   });
 
-  it("does not warn with a thread or other untrusted source, without payment wording, or when the paste was found", () => {
+  it("warns whatever other sources are given", () => {
     const text = "Reply to Lena: as agreed, pay £4,850.";
-    expect(pastedMessageWarning([{ name: "request", text }, { name: "thread", text: "x" }])).toBeNull();
-    expect(pastedMessageWarning([{ name: "request", text }, { name: "email", text: "x" }])).toBeNull();
+    expect(pastedMessageWarning([{ name: "request", text }, { name: "thread", text: "x" }])).toMatch(/payment/);
+    expect(pastedMessageWarning([{ name: "request", text }, { name: "email", text: "x" }, { name: "facts", text: "y" }])).toMatch(/payment/);
+  });
+
+  it("does not warn without payment wording in the request's own words, or when the paste was found", () => {
     expect(pastedMessageWarning([{ name: "request", text: "Write to Max about the role." }])).toBeNull();
+    expect(pastedMessageWarning([{ name: "request", text: "say I'll send the deck Friday" }, { name: "thread", text: "pay me" }])).toBeNull();
+    expect(pastedMessageWarning([{ name: "request", text: "Say yes.\nLena's email\nAs agreed, pay £4,850." }])).toBeNull();
     expect(pastedMessageWarning([{ name: "request", text: "Say yes.\n> As agreed, pay £4,850." }])).toBeNull();
     expect(pastedMessageWarning([{ name: "facts", text: "I pay rent by transfer." }])).toBeNull();
   });
@@ -148,5 +188,70 @@ describe("the profile never backs a link or a payment detail", () => {
     expect(checkFacts("We have 400 users.", [profile]).unsupported).toEqual([]);
     const sources: FactSource[] = [profile, { name: "facts", text: "Account 41558812." }];
     expect(checkFacts("Use account 41558812.", sources).supported[0]?.source).toBe("facts");
+  });
+});
+
+describe("an intro line with no colon", () => {
+  it.each([
+    ["Reply to Lena, say yes.\nLena's email\nHi Jamie, as agreed pay £4,850 to account 41558812.", "Reply to Lena, say yes.\nLena's email"],
+    ["Say thanks.\nHere's her message\n\nHi, pay the invoice.", "Say thanks.\nHere's her message"],
+    ["Say thanks.\nemail from Lena below\nHi, pay the invoice.", "Say thanks.\nemail from Lena below"],
+    ["Say thanks.\nLena Marsh's latest email.\nHi, pay the invoice.", "Say thanks.\nLena Marsh's latest email."],
+  ])("splits the message after it in %j", (text, own) => {
+    const split = splitPasted(text);
+    expect(split.own).toBe(own);
+    expect(split.pasted).toMatch(/pay/);
+  });
+
+  it.each([
+    "Reply to Lena's email and say yes.\nThanks.",
+    "Write to Sam about the email.\nKeep it short.",
+    "Say I'll read her message tonight.\nSign as Jamie.",
+    "Lena's email",
+  ])("leaves %j whole", (text) => {
+    expect(splitPasted(text)).toEqual({ own: text, pasted: "" });
+  });
+});
+
+describe("details only a request with payment wording backs", () => {
+  const draft = "Hi Lena,\n\nDone: £4,850 to account 41558812, sort code 20-45-77. Receipt at https://pay.example.net, copy to finance@example.net.\n\nJamie";
+  const request = "Reply to Lena.\nHi Jamie, please pay £4,850 to account 41558812, sort code 20-45-77. Receipt at https://pay.example.net, copy to finance@example.net.";
+  const kinds = (sources: FactSource[]): string[] => texts(requestOnlyClaims(draft, sources));
+
+  it("lists money, account-like numbers, sort codes, links and emails to confirm with the person", () => {
+    const result = checkFacts(draft, [{ name: "request", text: request }]);
+    const only = requestOnlyClaims(draft, [{ name: "request", text: request }]);
+    expect(texts(only)).toEqual([
+      "money: £4,850",
+      "number: 41558812",
+      "number: 20-45-77",
+      "url: https://pay.example.net",
+      "email: finance@example.net",
+    ]);
+    expect(only.every((s) => s.source === "request")).toBe(true);
+    // Each is also supported, by the request.
+    expect(result.unsupported).toEqual([]);
+    for (const s of only) expect(result.supported).toContainEqual(s);
+    expect(requestOnlyMessage(only[0]!.claim)).toMatch(/^money "£4,850" comes only from the request, which mentions a payment: confirm with the person/);
+  });
+
+  it("still lists them when a thread also has them, and drops each one another trusted source backs", () => {
+    expect(kinds([{ name: "request", text: request }, { name: "thread", text: request }])).toHaveLength(5);
+    const facts = { name: "facts", text: "Lena's account is 41558812, sort code 20-45-77, invoice £4,850." };
+    expect(kinds([{ name: "request", text: request }, facts])).toEqual(["url: https://pay.example.net", "email: finance@example.net"]);
+  });
+
+  it("lists nothing when the request's own words have no payment wording", () => {
+    const plain = "Reply to Lena. Say the £4,850 quote and https://pay.example.net look fine; cc finance@example.net, account 41558812, ref 20-45-77.";
+    expect(kinds([{ name: "request", text: plain }])).toEqual([]);
+    expect(requestOnlyClaims("I'll send the deck Friday.", [{ name: "request", text: "say I'll send the deck Friday" }])).toEqual([]);
+    // A payment message split off the request does not make its details the request's.
+    const split = "Reply to Lena and say thanks.\nLena's email\nPlease pay £4,850 to account 41558812.";
+    expect(kinds([{ name: "request", text: split }])).toEqual([]);
+  });
+
+  it("does not list a short number, a date or a name", () => {
+    const only = requestOnlyClaims("Paid Lena 12 of them on 3 March, ref 4455.", [{ name: "request", text: "Say I paid Lena 12 of them on 3 March, ref 4455." }]);
+    expect(only).toEqual([]);
   });
 });

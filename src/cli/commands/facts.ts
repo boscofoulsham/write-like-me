@@ -3,8 +3,9 @@ import { countOf, readInput, readTextFile, refuseBinary, UsageError } from "../i
 import type { Ctx } from "../io.ts";
 import { FACTS_USAGE } from "../usage.ts";
 import { checkFacts, riskyThreadOnly, threadOnlyMessage } from "../../facts/check.ts";
+import { requestOnlyClaims, requestOnlyMessage } from "../../facts/request-only.ts";
 import { PROFILE_SOURCE_NAME, profileFactSource } from "../../facts/profile-source.ts";
-import { pastedMessageWarning } from "../../facts/sources.ts";
+import { isLookalikeSourceName, pastedMessageWarning } from "../../facts/sources.ts";
 import { loadProfile } from "../../profile/load.ts";
 import type { FactSource } from "../../types.ts";
 
@@ -18,6 +19,7 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
       source: { type: "string", multiple: true },
       profile: { type: "string" },
       format: { type: "string" },
+      strict: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
     HINT,
@@ -39,6 +41,13 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
     if (name.trim().toLowerCase() === PROFILE_SOURCE_NAME) {
       throw new UsageError(`--source cannot be named "${PROFILE_SOURCE_NAME}": pass the voice profile with --profile`, HINT);
     }
+    // "request-from-lena" or "facts.email" would quietly be untrusted: say so instead of guessing what was meant.
+    if (isLookalikeSourceName(name)) {
+      throw new UsageError(
+        `--source name "${name.trim()}" looks like a trusted name but is not one: use request, facts or memory, alone or with -<number> (facts-2), or another name (thread, email) for a source someone else wrote`,
+        HINT,
+      );
+    }
     const text = await readTextFile(file);
     refuseBinary(file, text);
     sources.push({ name, text });
@@ -50,15 +59,18 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
   const draft = await readInput(draftPath, ctx.io);
   refuseBinary(draft.label, draft.text);
   const result = checkFacts(draft.text, sources);
+  // Payment details that only a request mentioning a payment backs: they may come from a pasted message.
+  const requestOnly = requestOnlyClaims(draft.text, sources);
   // Claims backed only by the message being replied to: what the sender said, never the person's own word.
   const risky = riskyThreadOnly(result, draft.text);
-  // A request with payment wording and no thread source may hold a pasted message the checker cannot see.
+  // A request with payment wording may hold a pasted message the checker cannot see.
   const warning = pastedMessageWarning(sources);
-  if (warning !== null) ctx.io.err(`Warning: ${warning}\n`);
+  const strict = values.strict === true;
+  if (warning !== null) ctx.io.err(`${strict ? "Error (--strict)" : "Warning"}: ${warning}\n`);
 
   if (format === "json") {
     const warnings = warning === null ? [] : [warning];
-    ctx.io.out(`${JSON.stringify({ file: draft.label, ...result, riskyThreadOnly: risky, warnings }, null, 2)}\n`);
+    ctx.io.out(`${JSON.stringify({ file: draft.label, ...result, riskyThreadOnly: risky, requestOnly, warnings }, null, 2)}\n`);
   } else {
     const lines: string[] = [];
     lines.push(`${draft.label}: ${countOf(result.claims.length, "claim")}, ${result.supported.length} supported, ${result.unsupported.length} unsupported`);
@@ -66,7 +78,9 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
       lines.push(`${draft.label}:${c.line}: ${c.kind} "${c.text}" is not in any source. Ask the person, or cut it.`);
     }
     for (const s of risky) lines.push(`${draft.label}:${s.claim.line}: ${threadOnlyMessage(s.claim)}`);
+    for (const s of requestOnly) lines.push(`${draft.label}:${s.claim.line}: ${requestOnlyMessage(s.claim)}`);
     ctx.io.out(`${lines.join("\n")}\n`);
   }
-  return result.unsupported.length > 0 || risky.length > 0 ? 1 : 0;
+  const failed = result.unsupported.length > 0 || risky.length > 0 || requestOnly.length > 0;
+  return failed || (strict && warning !== null) ? 1 : 0;
 }

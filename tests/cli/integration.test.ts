@@ -208,12 +208,14 @@ describe("profile approve", () => {
     expect(r.err).not.toContain("register is still the placeholder");
   });
 
-  it("approves a profile whose register is still the placeholder, with a note to fill it in", async () => {
+  it("refuses a profile whose register is still the placeholder, and does not touch it", async () => {
     const text = `---\n${stringify({ ...reviewed(false), register: "to fill in: describe your tone in a few words" })}---\n`;
     const f = await tmp.file("approve-placeholder.md", text);
     const r = await run(["profile", "approve", f]);
-    expect(r.code).toBe(0);
+    expect(r.code).toBe(2);
     expect(r.err).toContain("register is still the placeholder");
+    expect(r.out).not.toContain("Marked");
+    expect(await readFile(f, "utf8")).toBe(text);
   });
 
   it("leaves a sample that quotes the same line alone, and keeps CRLF line endings", async () => {

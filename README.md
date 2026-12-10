@@ -50,7 +50,7 @@ Against the plain agent the skill wins clearly. Against the same profile without
 | Required facts mentioned (of 117) | 115 | 113 | 114 | 112 | 115 | 116 |
 | Drafts over the channel's usual length (of 39) | 3 | 0 | 0 | 0 | n/a | n/a |
 
-Each pair of columns is one run, so compare within a pair. (A built profile has no channel length norms yet, so the last row does not apply to it.) The skill's main contribution is here: in every run, drafts without the skill invented things (unmade promises like "I'll send the salary range over", market claims nobody gave, details of meetings) three to eleven times as often.
+Each pair of columns is one run, so compare within a pair. (A built profile has no channel length norms yet, so the last row does not apply to it.) The skill's main contribution is here: in every run, drafts without the skill invented things (unmade promises like "I'll send the salary range over", market claims nobody gave, details of meetings) about 3 to 12 times as often (28 against 3, 24 against 7, 23 against 2).
 
 The interval is a task-clustered bootstrap. The claims the CI gate checks, and the ones deliberately not claimed, are in [evals/claims.yml](evals/claims.yml). What these numbers do not show is under [Limits](#limits).
 
@@ -99,7 +99,7 @@ node src/cli.ts profile build --name Jamie --paste examples/my-messages.txt --wr
 node src/cli.ts profile approve private/jamie.md
 ```
 
-`profile approve` reminds you if the register is still the placeholder. `--write` creates `private/` if needed and refuses to overwrite an existing file unless you add `--force`. `profile approve` marks the profile as read and approved by you; `package` refuses a profile that is not. `private/` is git-ignored, so your profile stays out of any commit.
+`profile approve` refuses while the register is still the placeholder. `--write` creates `private/` if needed and refuses to overwrite an existing file unless you add `--force`. `profile approve` marks the profile as read and approved by you; `package` refuses a profile that is not. `private/` is git-ignored, so your profile stays out of any commit.
 
 `voice/bosco.md` is the maintainer's own profile, used here as a worked example. Use your own once you have built it.
 
@@ -141,6 +141,15 @@ memory or pasted messages  -->  (strip quotes and  -->  (voice/<you>.md)  -->  d
 
 Design notes and the reasoning behind them: [docs/DESIGN.md](docs/DESIGN.md).
 
+The checkers are also a library (`src/lib.ts`, the package's `exports`). It is plain TypeScript, so run it with Node 22.18 or later from a clone, or with tsx or vitest:
+
+```ts
+import { checkFacts, checkText } from "write-like-me";
+
+checkText("I hope this email finds you well.").findings;                     // the tells, with rule ids and spans
+checkFacts(draft, [{ name: "request", text: request }, { name: "thread", text: thread }]).unsupported;
+```
+
 ## How the evals stay honest
 
 - **Written blind.** The held-out tasks were written by a subagent that could see only the task schema and the persona fact sheets: never the skill, the profiles or the judge samples. Its brief is committed word for word in [evals/tasks/WRITER-BRIEF.md](evals/tasks/WRITER-BRIEF.md).
@@ -150,12 +159,12 @@ Design notes and the reasoning behind them: [docs/DESIGN.md](docs/DESIGN.md).
 - **Stale numbers fail.** A run file records hashes of the skill, every profile, fact sheet, judge sample file and task. Change any of them and the CI gate fails with "re-run needed" until the eval is run again.
 - **False positives measured.** On 469 real messages written before 2020 (Enron email and published letters, see [evals/corpus/human/SOURCES.md](evals/corpus/human/SOURCES.md)), the tell checker raised no error-level finding. That figure covers its two error-level generic rules; 22 of the 469 got a warning, mostly em dashes and "--", which people really use. That is why a bare em dash is a warning and only becomes an error when your profile says you never use one.
 
-CI runs the deterministic suite through [markscheme](https://github.com/boscofoulsham/markscheme) (the badge above): every task and profile validates, the human and AI fixtures, the false-positive bar, run freshness, the claims gate, and that every number in the results tables above matches the run files. The judged results come from committed run files, because generating and judging needs a model and this repo makes no paid API calls.
+CI runs the deterministic suite through [markscheme](https://github.com/boscofoulsham/markscheme) (the badge above): every task and profile validates, the human and AI fixtures, the false-positive bar, run freshness, the claims gate, and that the headline, the results tables and the audit totals above match the run files. The judged results come from committed run files, because generating and judging needs a model and this repo makes no paid API calls.
 
 ## Limits
 
 - **Small samples.** 18 held-out tasks across 3 personas. The intervals are wide for single personas and would move with a new task set.
-- **Judges are models.** All judges and the auditors are Claude subagents, and the auditors were not perfectly consistent on borderline phrases (one counted "I owe you a coffee" as a promise and another let "I owe you one" pass). Style and "reads like AI" come from one judge call and point the same way on 49 of 54 pairs, so they are one signal, not two. Claude judging Claude may share blind spots. No human rated these drafts.
+- **Judges are models.** All judges and the auditors are Claude subagents, and the auditors were not perfectly consistent on borderline phrases (one counted "I owe you a coffee" as a promise and another let "I owe you one" pass). Style and "reads like AI" come from one judge call and point the same way on 49, 47 and 50 of the 54 pairs in the three runs, so they are one signal, not two. Claude judging Claude may share blind spots. No human rated these drafts.
 - **The plain agent is told it is an AI assistant.** Its prompt opens "You are an AI assistant drafting a message that Alex will send", which is how agents are usually set up but may push it towards an AI voice. The exact prompts are in [evals/README.md](evals/README.md). The profile-only comparison does not have this problem.
 - **The writers ran inside the maintainer's own Claude session.** The generator subagents were started from the maintainer's session, which holds his saved preferences (including his LinkedIn note template). The packets told them to use only what was in the packet, but this cannot rule out that some of it reached them. If it did, it helped the plain agent write like Bosco, so it works against the skill. A clean, separate account would remove the doubt.
 - **Two of the three people are fictional.** Their profiles and held-out judge samples were written by one subagent, so style match for them partly measures "matches the profile's author". Bosco is real, but his profile and his 2 judge samples are texts he approved, most first drafted with an agent and then edited by him, rather than hand-typed messages. His results are the weakest evidence here.
@@ -163,16 +172,16 @@ CI runs the deterministic suite through [markscheme](https://github.com/boscofou
 - **The skill's own check loop is not what was measured.** Generators followed the skill as written instructions but could not run the CLI, so the `check` and `facts` rewrite loop in the skill was not part of these runs.
 - **Some scorers changed after the first held-out run.** The `asks-about` scorer and the fact checker were fixed after the first held-out run showed false results. The skill itself was not changed because of held-out results, and every number here comes from runs made after those fixes.
 - **The tell checker did not decide the results.** It found no error-level tell in any draft in any run, so the "reads less like AI" result comes from the judges, not from removing listed tells.
-- **The fact checker sees promises but not market claims.** Since review round 3 it flags first-person promises and offers ("I'll send the salary range over", "Happy to go through it on the call") that no request or fact backs. Re-run over the stored drafts (the drafts and verdicts did not change), it flags 18 plain against 1 skill draft, 12 profile-only against 1, and 17 plain against 3, and it caught every audited invented promise but one ("if I could send you a short update"). It still cannot see an invented market claim or meeting detail in plain words. On the 469 human texts it finds 58 promises, 55 of them real. It was changed after the held-out runs, but it only scores the stored drafts; the skill and the drafts were not changed.
-- **The fact checker is heuristic.** It can miss an invented claim phrased in a new way, and the first eval run found three false positives that were fixed. Relationship evidence is per source, not per person. Only sources named `request`, `facts` and `memory` are trusted; any other source, and a message pasted into the request, can only show where a claim came from, never back it.
+- **The fact checker sees promises but not market claims.** It flags first-person promises and offers ("I'll send the salary range over", "Happy to go through it on the call") that no request or fact backs. Re-run over the stored drafts (the drafts and verdicts did not change), it flags 18 plain against 1 skill draft, 12 profile-only against 1, and 17 plain against 3, and it caught 40 of the 45 promises and offers the auditors marked as invented. It missed a conditional ("if I could send you a short update"), two "As promised", and two "Can I send you my CV?", a question the person's own template backs. It still cannot see an invented market claim or meeting detail in plain words. On the 469 human texts it finds 61 promises, 58 of them real. It was changed after the held-out runs, but it only scores the stored drafts; the skill and the drafts were not changed.
+- **The fact checker is heuristic.** It can miss an invented claim phrased in a new way, and the first eval run found three false positives that were fixed. Relationship evidence is per source, not per person. Only sources named exactly `request`, `facts` and `memory` are trusted (a lookalike name such as `request-from-lena` is refused); any other source, and a message pasted into the request, can only show where a claim came from, never back it.
 - **The anonymiser is heuristic too.** Its known gaps (lower-case names, names that are also words, identifying someone by context) are listed in [docs/onboarding.md](docs/onboarding.md). Read the profile before you save it.
 - **Onboarding was run once on real mail.** One run on 15 real sent emails found five defects (now fixed with tests). The LinkedIn path is tested only on fixture exports.
-- **The personal-data check in CI needs a secret.** Locally the denylist runs from a git-ignored file. In CI it runs only when the `WLM_DENYLIST` secret is set, and it is not set yet; until then CI checks only for phone numbers and email addresses, and warns on pushes to main.
+- **The personal-data check in CI needs a secret.** Locally the denylist runs from a git-ignored file. In CI it scans the files and the whole history of every branch on every push, but the denylist terms come from the `WLM_DENYLIST` secret, which is passed only on pushes to main and is not set yet; until it is, CI checks only for phone numbers and email addresses, and warns on pushes to main.
 
 ## Development
 
 ```bash
-npm run check                      # typecheck, lint, 1,600+ tests
+npm run check                      # typecheck, lint, 2,000+ tests
 node src/cli.ts tells --write      # regenerate the skill's tell list
 node src/cli.ts evals --help       # prepare, judge-prepare, score, report, gate
 ```

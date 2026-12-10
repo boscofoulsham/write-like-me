@@ -4,8 +4,8 @@
 // 2. Built-in patterns that need no denylist: UK mobile numbers, international mobile numbers (+<country code> then
 //    8 to 12 digits) and email addresses outside example domains.
 // 3. Tracked files that are raw exports by their name: .zip, .mbox and .eml (outside the synthetic fixtures).
-// With --history it scans the lines added in every commit (git log -p) instead of the working tree, since a detail
-// removed from the files is still public in the history.
+// With --history it scans the lines added in every commit on every ref, and every commit message (git log --all -m
+// -p) instead of the working tree, since a detail removed from the files is still public in the history.
 // In GitHub Actions on a push to main with no denylist, it prints a ::warning:: annotation: the personal terms were
 // not checked. It still exits 0 unless WLM_DENYLIST_REQUIRED=true.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -18,6 +18,8 @@ export const ALLOWED_EMAIL_DOMAINS: readonly string[] = [
   "example.net",
   "users.noreply.github.com",
 ];
+/** Exact addresses allowed outside those domains: the commit trailer every commit in this repo carries. */
+export const ALLOWED_EMAILS: readonly string[] = ["noreply@anthropic.com"];
 /** The built-in patterns skip these folders (fixtures and tests use example domains). Denylist terms never skip. */
 export const PATTERN_SKIP_PREFIXES: readonly string[] = ["fixtures/onboarding/", "tests/"];
 
@@ -86,7 +88,7 @@ export function scanLines(file: string, lines: { text: string; line: number }[],
     else if (INTL_MOBILE.test(l)) hits.push({ file, line, what: "international phone number" });
     for (const m of l.matchAll(EMAIL)) {
       const domain = (m[1] ?? "").toLowerCase();
-      if (!ALLOWED_EMAIL_DOMAINS.includes(domain)) hits.push({ file, line, what: "email address outside the allowed example domains" });
+      if (!ALLOWED_EMAIL_DOMAINS.includes(domain) && !ALLOWED_EMAILS.includes(m[0].toLowerCase())) hits.push({ file, line, what: "email address outside the allowed example domains" });
     }
   });
   return hits;
@@ -113,13 +115,14 @@ export function isPushToMain(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
- * The lines each commit added, from git log -p, grouped by commit and file, with their line numbers in that commit.
+ * The lines each commit added, from git log -p, grouped by commit and file, with their line numbers in that commit,
+ * plus each commit's message (as the file "(commit message)"). Every ref (--all) and merge commits (-m) are included.
  * Binary files have no added lines in the patch, so they are skipped.
  */
 export function addedLines(cwd: string): { commit: string; file: string; lines: { text: string; line: number }[] }[] {
   const r = spawnSync(
     "git",
-    ["-c", "core.quotePath=false", "log", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--format=%x00commit %H"],
+    ["-c", "core.quotePath=false", "log", "--all", "-m", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--format=%x00commit %H%n%B%x01"],
     { cwd, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 },
   );
   if (r.status !== 0 || r.error) throw new Error("git log failed");
@@ -129,11 +132,22 @@ export function addedLines(cwd: string): { commit: string; file: string; lines: 
   let next = 0;
   // Between "diff --git" and the first hunk, "+++ " names the file; inside a hunk it is an added line ("++ x").
   let inHeader = false;
+  let message: { commit: string; file: string; lines: { text: string; line: number }[] } | undefined;
   for (const raw of r.stdout.split("\n")) {
     if (raw.startsWith("\0commit ")) {
       commit = raw.slice(8, 20);
       current = undefined;
       inHeader = false;
+      // With -m a merge commit appears once per parent; its message is scanned once.
+      message = out.some((o) => o.commit === commit && o.file === "(commit message)") ? undefined : { commit, file: "(commit message)", lines: [] };
+      if (message) out.push(message);
+      continue;
+    }
+    if (message) {
+      const end = raw.indexOf("\x01");
+      const text = end >= 0 ? raw.slice(0, end) : raw;
+      if (text !== "") message.lines.push({ text, line: message.lines.length + 1 });
+      if (end >= 0) message = undefined;
       continue;
     }
     if (raw.startsWith("diff --git ")) {

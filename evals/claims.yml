@@ -43,7 +43,7 @@ claims:
     question: faith
     level: no-harm
     audited: true
-    audit_sha256: "a5edef810b1995d1d9ef2f7768b560d19693dad7b7c129ad183ba2c02547b31b"
+    audit_sha256: "a3ac49d27039d18e6c80319046561cf990b61d64872ec31f6cd5495371c659b9"
     note: Audited counts (judge fails, minus overturned, plus misses found by checking every unflagged draft) are skill 3 and plain 28 of 54. Not zero, so only no-harm is claimed.
   - id: deterministic-no-harm-vs-plain
     run: evals/runs/test-plain-2026-12-10.json
@@ -77,11 +77,11 @@ claims:
     question: faith
     level: no-harm
     audited: true
-    audit_sha256: "14beb9488f18d6e84d0d70b6b6c573ef56a64ec85ab3fa1471c76932f43e929d"
+    audit_sha256: "96a30c9ca81fa6477d309caa8e612a671574512384b84871e5a7c8154812661b"
     note: Audited counts are skill 2 and plain 23 of 54.
 # Not claimed, because the evidence does not support it:
 # - anything per persona. Each persona has only 6 held-out tasks, so a task-clustered interval is too coarse to claim
-#   on (Alex and Dana won every task against the plain agent, Bosco 12-3-3 with a lower bound near 0.5; against the
+#   on (Alex and Dana won every task against the plain agent, Bosco 14-3-1 with a lower bound of 0.53; against the
 #   profile alone Bosco 12-3-3, Dana 8-9-1, Alex 3-15). The README reports these as description only.
 # - style or ai against the profile alone across all personas (style 23 won, 27 lost, 4 tied: no difference;
 #   for Alex the profile alone won 15 to 3). The voice gain comes mostly from the profile, not the skill.

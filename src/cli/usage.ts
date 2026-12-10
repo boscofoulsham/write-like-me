@@ -45,28 +45,38 @@ templates, greetings, sign-offs and own phrases. It never backs a relationship c
 number, money or an account number, even when a template holds one. Its samples are other
 messages, so they back nothing here.
 
-Only sources named request, facts or memory (also facts-2, memory_old and so on) and the
-profile from --profile are trusted: they are the person's own word. Any other name (thread,
-email, message, reply, ...) is treated as the message being replied to, written by someone
-else. So is a message pasted into the request: lines quoted with ">", and everything from an
-"On ... wrote:" line, a From:/Sent:/Subject: header block, "-----Original Message-----" or a
-"reply to this:" line on. A figure, date or link (or a name next to a payment) that only such
-a source backs is what the sender said, not the person's word: it is reported as "comes only
-from the message being replied to" and also makes the exit code 1. Put the message being replied to in its own
-source (--source thread=<file>); with none, a request that mentions a payment or "as agreed"
-prints a warning.
+Only sources named exactly request, facts or memory (or with a number: facts-2, memory-3;
+case does not matter) and the profile from --profile are trusted: they are the person's own
+word. A name that starts like one but is not (request-from-lena, facts.email, memory_old) is
+refused. Any other name (thread, email, message, reply, ...) is
+treated as the message being replied to, written by someone else. So is a message
+pasted into the request: lines quoted with ">", and everything from an "On ... wrote:" line,
+a From:/Sent:/Subject: header block, "-----Original Message-----", a "reply to this:" line or
+a line such as "Lena's email" on. A figure, date or link (or a name next to a payment) that
+only such a source backs is what the sender said, not the person's word: it is reported as
+"comes only from the message being replied to" and also makes the exit code 1. Put the message
+being replied to in its own source (--source thread=<file>).
+
+A request whose own words mention a payment (pay, invoice, transfer, wire, as agreed, sort
+code, account number, IBAN, new payee, new account, bank details) always prints a warning, as
+it may hold a pasted message. An amount, account number, sort code, link or email address in
+the draft that only that request backs is reported as "confirm with the person" (exit 1).
 
 Promises and offers ("I'll send it over", "happy to go through it", "I owe you a coffee") and
-payment phrases ("as agreed", "I'll pay", "sort code") are claims too. An offer is backed only
-by the request, facts or memory saying the same ("say I'll send the deck"); a payment phrase
-only by the request. The thread and the profile never back them.
+payment phrases ("as agreed", "I'll pay", "I've paid", "new account", "I approve") are claims
+too. An offer is backed only by the request, facts or memory making the same offer about the
+same thing: "say I'll send the deck" backs "I'll send the deck over" or "I'll send it", never
+"I'll send the contract". A payment phrase is backed only by the request. The thread and the
+profile never back them.
 
-Exit codes: 0 nothing to check with the person, 1 unsupported or thread-only claims, 2 bad input.
+Exit codes: 0 nothing to check with the person, 1 unsupported, thread-only or confirm-with-
+the-person claims (or any warning with --strict), 2 bad input.
 
 Options:
   --source <name>=<file>  A file the draft may draw on (repeatable)
   --profile <file>        Voice profile (must be valid), used as described above
   --format <format>       text (default) or json
+  --strict                Exit 1 on any warning too
   -h, --help              Print this help
 `;
 
@@ -82,8 +92,9 @@ Run "write-like-me profile <command> --help" for details.
 export const VALIDATE_USAGE = `Usage: write-like-me profile validate <file...>
 
 Parse each profile and print OK, or the readable problems. Exit 1 if any is invalid.
-Also warns (without failing) about links, email addresses, phone numbers, payment wording and
-instructions to an AI in templates, own phrases, greetings, sign-offs and the body.
+Also warns (without failing) about links, email addresses, phone numbers, payment wording or
+numbers and instructions to an AI anywhere in the profile (samples and pairs: links, email
+addresses, payment numbers and instructions only).
 
 Options:
   -h, --help              Print this help
@@ -142,9 +153,10 @@ export const APPROVE_USAGE = `Usage: write-like-me profile approve <file>
 
 The "I have read it" step. Prints the profile, then sets provenance.reviewed_by_person to true
 and saves the file, changing nothing else. Run it only after you have read every sample and
-nothing in them gives away something private. A file that is not a valid profile is refused.
-Run it yourself: an agent must never run it for you. Links, contact details, payment wording
-and instructions to an AI in the profile are listed as warnings first.
+nothing in them gives away something private. A file that is not a valid profile is refused,
+and so is one whose register is still the placeholder: replace it with a few words on your tone
+first. Run it yourself: an agent must never run it for you. Links, contact details, payment
+wording and instructions to an AI in the profile are listed as warnings first.
 
 Options:
   -h, --help              Print this help

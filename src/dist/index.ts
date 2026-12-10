@@ -9,8 +9,10 @@ import { bodyFirstLine, BLOCKING_RISKS, describeRisk, profileRisks } from "../pr
 import { createZip, type ZipEntry } from "./zip.ts";
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
-/** The only files a package holds: SKILL.md, Markdown files directly in references/, and profile.md. */
-export const ALLOWED_FILES = "SKILL.md, references/*.md and profile.md";
+/** The reference files the skill ships, by exact name. Any other file under references/ is refused. */
+export const REFERENCE_FILES: readonly string[] = ["onboarding.md", "profile-format.md", "tells.md"];
+/** The only files a package holds: SKILL.md, the named reference files and profile.md. */
+export const ALLOWED_FILES = `SKILL.md, ${REFERENCE_FILES.map((f) => `references/${f}`).join(", ")} and profile.md`;
 /** Most unexpected paths listed in the refusal; the rest are counted. */
 const MAX_LISTED = 50;
 /** Most entries looked at under a folder that should not be there, so a huge tree cannot stall the command. */
@@ -167,11 +169,31 @@ function readChecked(path: string, rel: string): { data: Buffer; mode: number } 
   }
 }
 
-/** True for a path the package may hold: SKILL.md, references/<name>.md or profile.md. */
+/** True for a path the package may hold: SKILL.md, one of REFERENCE_FILES under references/, or profile.md. */
 function isAllowed(rel: string): boolean {
   if (rel === "SKILL.md" || rel === "profile.md") return true;
   const parts = rel.split("/");
-  return parts.length === 2 && parts[0] === "references" && /\.md$/.test(parts[1] ?? "");
+  return parts.length === 2 && parts[0] === "references" && REFERENCE_FILES.includes(parts[1] ?? "");
+}
+
+/**
+ * True when a reference file starts with voice profile frontmatter (a `schema: write-like-me/...` line in a leading
+ * --- block): a profile renamed to a reference name would otherwise ship without the profile checks.
+ */
+export function hasProfileFrontmatter(data: Buffer): boolean {
+  const text = data.toString("utf8").replace(/^\uFEFF/, "");
+  const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!m) return false;
+  let fm: unknown;
+  try {
+    fm = parseYaml(m[1]!);
+  } catch {
+    // Frontmatter that does not parse is checked by eye for the schema line.
+    return /^\s*["']?schema["']?\s*:\s*["']?write-like-me\//m.test(m[1]!);
+  }
+  if (fm === null || typeof fm !== "object" || Array.isArray(fm)) return false;
+  const schema = (fm as Record<string, unknown>).schema;
+  return (typeof schema === "string" && schema.startsWith("write-like-me/")) || "provenance" in fm || "samples" in fm;
 }
 
 /** Every path under a folder that should not be in the skill, for the refusal message. Bounded by MAX_WALKED. */
@@ -233,6 +255,13 @@ function collect(skillDir: string): { rel: string; data: Buffer; mode: number }[
     throw new PackageError(
       `refusing to package: the skill folder holds ${unexpected.length === 1 ? "a file" : "files"} that ${unexpected.length === 1 ? "is" : "are"} not part of the skill. Only ${ALLOWED_FILES} are packaged. Move ${unexpected.length === 1 ? "it" : "these"} out of the folder (raw exports and other profiles must never ship):`,
       listed,
+    );
+  }
+  const profiles = out.filter((f) => f.rel.startsWith("references/") && hasProfileFrontmatter(f.data)).map((f) => f.rel);
+  if (profiles.length > 0) {
+    throw new PackageError(
+      "refusing to package: a reference file holds a voice profile (it has profile frontmatter). A profile ships only as profile.md (in the skill folder or through --profile), where it gets the review and risk checks. Move it out of references/:",
+      profiles,
     );
   }
   return out;
@@ -297,8 +326,10 @@ export function buildPackage(opts: PackageOptions): PackageResult {
 
 const USAGE = `Usage: write-like-me package [--skill-dir <dir>] [--profile <file>] [--out <file>] [--force] [--allow-unreviewed] [--allow-risky]
 
-Packages only SKILL.md, references/*.md and profile.md. Refuses a skill folder that holds anything
-else (raw exports, other profiles), hard links, symlinks, hidden files and files over 5 MB.
+Packages only ${ALLOWED_FILES}.
+Refuses a skill folder that holds anything else (raw exports, other profiles, any other reference
+file), a reference file with profile frontmatter, hard links, symlinks, hidden files and files
+over 5 MB.
 
   --skill-dir         skill folder to package (default: skills/write-like-me)
   --profile           validate this profile and include it as <name>/profile.md

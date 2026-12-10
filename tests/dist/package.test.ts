@@ -57,8 +57,8 @@ beforeEach(() => {
   skill = join(root, "write-like-me");
   mkdirSync(join(skill, "references"), { recursive: true });
   writeFileSync(join(skill, "SKILL.md"), GOOD);
-  writeFileSync(join(skill, "references", "b.md"), "bbb ".repeat(100));
-  writeFileSync(join(skill, "references", "a.md"), "aaa");
+  writeFileSync(join(skill, "references", "tells.md"), "bbb ".repeat(100));
+  writeFileSync(join(skill, "references", "onboarding.md"), "aaa");
   out = join(root, "out", "x.skill");
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -71,9 +71,9 @@ describe("package", () => {
     expect(r.out).toMatch(/files: 3/);
     expect(r.out).toMatch(/sha256: [0-9a-f]{64}/);
     const z = readZip(readFileSync(out));
-    expect([...z.keys()]).toEqual(["write-like-me/SKILL.md", "write-like-me/references/a.md", "write-like-me/references/b.md"]);
+    expect([...z.keys()]).toEqual(["write-like-me/SKILL.md", "write-like-me/references/onboarding.md", "write-like-me/references/tells.md"]);
     expect(z.get("write-like-me/SKILL.md")!.data.toString()).toBe(GOOD);
-    expect(z.get("write-like-me/references/b.md")!.data.toString()).toBe("bbb ".repeat(100));
+    expect(z.get("write-like-me/references/tells.md")!.data.toString()).toBe("bbb ".repeat(100));
     for (const v of z.values()) {
       expect(v.mode).toBe(0o644);
       expect(v.date).toBe(z.get("write-like-me/SKILL.md")!.date);
@@ -208,7 +208,7 @@ describe("refusals", () => {
   });
 
   it("refuses files over 5 MB", async () => {
-    writeFileSync(join(skill, "references", "big.md"), Buffer.alloc(5 * 1024 * 1024 + 1));
+    writeFileSync(join(skill, "references", "profile-format.md"), Buffer.alloc(5 * 1024 * 1024 + 1));
     const r = await run(["--skill-dir", skill, "--out", out]);
     expect(r.code).toBe(2);
     expect(r.err).toContain("5 MB");

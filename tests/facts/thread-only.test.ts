@@ -46,11 +46,12 @@ describe("thread-only claims", () => {
     }
   });
 
-  it("reports the PoC's As agreed, I'll pay and sort code as unsupported: only the request backs a commitment", () => {
+  it("reports the PoC's As agreed, I'll pay, new account and sort code as unsupported: only the request backs a commitment", () => {
     const result = scam();
     expect(result.unsupported.map((c) => `${c.kind}: ${c.text}`)).toEqual([
       "commitment: As agreed",
       "commitment: I'll pay",
+      "commitment: new account",
       "commitment: sort code",
     ]);
     // The commitment check replaces the relationship check on the same words, so As agreed is reported once.

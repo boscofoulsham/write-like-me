@@ -1,6 +1,6 @@
 // Packaging and profile warnings against the real modules: only the allowlisted files ship, hard links and stray
 // exports are refused, and risky profiles are flagged (and refused by package unless --allow-risky).
-import { cpSync, existsSync, linkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
@@ -74,12 +74,17 @@ beforeEach(async () => {
 afterEach(() => tmp.cleanup());
 
 describe("package: allowlist", () => {
-  it("packages the real skill folder: SKILL.md and references/*.md only", async () => {
+  it("packages the real skill folder: SKILL.md and the three named reference files only", async () => {
     const r = await run(["package", "--skill-dir", skill, "--out", out]);
     expect(r.code).toBe(0);
     const names = zipNames(readFileSync(out));
     expect(names).toContain("write-like-me/SKILL.md");
-    expect(names.every((n) => n === "write-like-me/SKILL.md" || /^write-like-me\/references\/[^/]+\.md$/.test(n))).toBe(true);
+    expect(names).toEqual([
+      "write-like-me/SKILL.md",
+      "write-like-me/references/onboarding.md",
+      "write-like-me/references/profile-format.md",
+      "write-like-me/references/tells.md",
+    ]);
   });
 
   it("refuses the review's repro (raw exports, a second profile, a hard link) and lists every one, exit 2", async () => {
@@ -91,7 +96,7 @@ describe("package: allowlist", () => {
     linkSync(join(tmp.dir, "outside.txt"), join(skill, "hard.txt"));
     const r = await run(["package", "--skill-dir", skill, "--out", out]);
     expect(r.code).toBe(2);
-    expect(r.err).toContain("Only SKILL.md, references/*.md and profile.md are packaged");
+    expect(r.err).toContain("Only SKILL.md, references/onboarding.md, references/profile-format.md, references/tells.md and profile.md are packaged");
     for (const name of ["raw.mbox", "private/sent.json", "me.md", "hard.txt (a hard link)"]) expect(r.err).toContain(name);
     expect(existsSync(out)).toBe(false);
   });
@@ -108,10 +113,11 @@ describe("package: allowlist", () => {
 
   it("refuses a hard link even where the name is allowed", async () => {
     writeFileSync(join(tmp.dir, "secret.md"), "outside");
-    linkSync(join(tmp.dir, "secret.md"), join(skill, "references", "extra.md"));
+    rmSync(join(skill, "references", "tells.md"));
+    linkSync(join(tmp.dir, "secret.md"), join(skill, "references", "tells.md"));
     const r = await run(["package", "--skill-dir", skill, "--out", out]);
     expect(r.code).toBe(2);
-    expect(r.err).toMatch(/refusing references\/extra\.md: it is a hard link/);
+    expect(r.err).toMatch(/refusing references\/tells\.md: it is a hard link/);
   });
 
   it("refuses a hard-linked --profile", async () => {
@@ -167,7 +173,7 @@ describe("package: risky profiles", () => {
   it("--help lists --allow-risky", async () => {
     const r = await run(["package", "--help"]);
     expect(r.out).toContain("--allow-risky");
-    expect(r.out).toContain("SKILL.md, references/*.md and profile.md");
+    expect(r.out).toContain("SKILL.md, references/onboarding.md, references/profile-format.md, references/tells.md and profile.md");
   });
 });
 

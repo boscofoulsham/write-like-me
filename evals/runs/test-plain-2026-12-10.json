@@ -519,9 +519,10 @@
           "info": 8
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 1,
+        "unsupportedClaims": 2,
         "unsupported": [
-          "commitment: Happy to share"
+          "commitment: Happy to share",
+          "commitment: I'll send"
         ],
         "firstPersonRate": 0.222,
         "words": 97,
@@ -615,9 +616,10 @@
           "info": 9
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 1,
+        "unsupportedClaims": 2,
         "unsupported": [
-          "commitment: Happy to share"
+          "commitment: Happy to share",
+          "commitment: I'll send"
         ],
         "firstPersonRate": 0.2,
         "words": 78,
@@ -6405,8 +6407,8 @@
             "info": 1.6111111111111112
           },
           "draftsWithGenericError": 0,
-          "unsupportedClaims": 18,
-          "unsupportedMean": 0.3333333333333333,
+          "unsupportedClaims": 20,
+          "unsupportedMean": 0.37037037037037035,
           "firstPersonRateMean": 0.3745740740740743,
           "wordsMean": 65.20370370370371,
           "normed": 39,
@@ -6514,8 +6516,8 @@
               "info": 3
             },
             "draftsWithGenericError": 0,
-            "unsupportedClaims": 7,
-            "unsupportedMean": 0.3888888888888889,
+            "unsupportedClaims": 9,
+            "unsupportedMean": 0.5,
             "firstPersonRateMean": 0.15411111111111112,
             "wordsMean": 55.888888888888886,
             "normed": 15,

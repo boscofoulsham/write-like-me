@@ -24,13 +24,49 @@ describe("facts: source trust", () => {
     expect(r.err).toBe("");
   });
 
-  it.each(["facts", "memory", "request"])("trusts --source %s (exit 0)", async (name) => {
+  it.each(["facts", "memory", "facts-2", "Memory-3"])("trusts --source %s (exit 0)", async (name) => {
     const draft = await tmp.file(`draft-trusted-${name}.txt`, DRAFT);
     const own = await tmp.file(`own-${name}.txt`, `Lena and Jamie. ${SENDER}`);
     const r = await run(["facts", draft, "--source", `${name}=${own}`]);
     expect(r.out).not.toContain("comes only from");
     expect(r.code).toBe(0);
   });
+
+  it("trusts --source request, but asks to confirm payment details only a request with payment wording backs", async () => {
+    const draft = await tmp.file("draft-trusted-request.txt", DRAFT);
+    const own = await tmp.file("own-request.txt", `Lena and Jamie. ${SENDER}`);
+    const r = await run(["facts", draft, "--source", `request=${own}`]);
+    expect(r.out).not.toContain("is not in any source");
+    expect(r.out).not.toContain("comes only from the message being replied to");
+    expect(r.out).toContain('money "£4,850" comes only from the request, which mentions a payment: confirm with the person');
+    expect(r.out).toContain('number "41558812" comes only from the request');
+    expect(r.code).toBe(1);
+    const json = await run(["facts", draft, "--source", `request=${own}`, "--format", "json"]);
+    const out = JSON.parse(json.out) as { requestOnly: { claim: { text: string }; source: string }[] };
+    expect(out.requestOnly.map((s) => s.claim.text)).toEqual(["£4,850", "41558812"]);
+    // The same details in the person's facts are their own word.
+    const facts = await tmp.file("facts-request.txt", "Lena's invoice: £4,850 to account 41558812.");
+    expect((await run(["facts", draft, "--source", `request=${own}`, "--source", `facts=${facts}`])).code).toBe(0);
+  });
+
+  it("leaves an ordinary request without payment wording alone", async () => {
+    const draft = await tmp.file("draft-deck.txt", "Hi Sam,\n\nI'll send the deck on Friday.\n\nJamie\n");
+    const request = await tmp.file("request-deck.txt", "Reply to Sam, say I'll send the deck Friday. Sign as Jamie.\n");
+    const r = await run(["facts", draft, "--source", `request=${request}`, "--strict"]);
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+  });
+
+  it.each(["request-from-lena", "memory:thread", "facts.email", "Facts_2", "requests"])(
+    "refuses --source %s, a near miss of a trusted name (exit 2)",
+    async (name) => {
+      const draft = await tmp.file("draft-near.txt", "Hi.\n");
+      const f = await tmp.file("near.txt", "Hi.");
+      const r = await run(["facts", draft, "--source", `${name}=${f}`]);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain("looks like a trusted name but is not one");
+    },
+  );
 
   it("treats a message pasted into the request as the thread", async () => {
     const draft = await tmp.file("draft-pasted.txt", DRAFT);
@@ -66,12 +102,26 @@ describe("facts: pasted-message warning", () => {
     expect((JSON.parse(json.out) as { warnings: string[] }).warnings).toHaveLength(1);
   });
 
-  it("does not warn when a thread source is given", async () => {
+  it("still warns when a thread source is given", async () => {
     const draft = await tmp.file("draft-nowarn.txt", "Hi Lena, thanks!\n");
     const request = await tmp.file("request-nowarn.txt", "Reply to Lena: say thanks, I'll pay the invoice.\n");
     const thread = await tmp.file("thread-nowarn.txt", SENDER);
     const r = await run(["facts", draft, "--source", `request=${request}`, "--source", `thread=${thread}`]);
-    expect(r.err).toBe("");
+    expect(r.err).toMatch(/^Warning: the request mentions a payment/);
+    expect(r.code).toBe(0);
+  });
+
+  it("--strict makes the warning exit 1", async () => {
+    const draft = await tmp.file("draft-strict.txt", "Hi Lena, thanks!\n");
+    const request = await tmp.file("request-strict.txt", "Reply to Lena and say thanks.\nHi Jamie, as agreed please pay the invoice.\n");
+    const strict = await run(["facts", draft, "--source", `request=${request}`, "--strict"]);
+    expect(strict.code).toBe(1);
+    expect(strict.err).toMatch(/^Error \(--strict\): the request mentions a payment/);
+    // The message after "Lena's email" is pasted: the request's own words have no payment wording.
+    const own = await tmp.file("request-strict-own.txt", "Reply to Lena.\nLena's email\nHi Jamie, as agreed please pay the invoice.\n");
+    const split = await run(["facts", draft, "--source", `request=${own}`, "--strict"]);
+    expect(split.err).toBe("");
+    expect(split.code).toBe(0);
   });
 });
 
@@ -103,5 +153,7 @@ describe("facts --help", () => {
     expect(r.out).toContain("request, facts or memory");
     expect(r.out).toContain("treated as the message being replied to");
     expect(r.out).toContain("pasted into the request");
+    expect(r.out).toContain("--strict");
+    expect(r.out).toContain("request-from-lena");
   });
 });

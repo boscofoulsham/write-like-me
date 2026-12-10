@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commit, makeRepo, runScript } from "./helpers.ts";
 import type { Repo } from "./helpers.ts";
@@ -220,6 +221,20 @@ describe("denylist-check --history", () => {
     const r = runScript("denylist-check.ts", repo.dir, { WLM_DENYLIST: "Zebediah" }, ["--history"]);
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/:a\.md:2: denylist term/);
+  });
+
+  it("scans commit messages, and commits on other branches", async () => {
+    await repo.add({ "a.md": "x\n" });
+    commit(repo.dir, "first, as discussed with Zebediah\n\nCo-Authored-By: Claude <noreply@anthropic.com>");
+    execFileSync("git", ["checkout", "-q", "-b", "side"], { cwd: repo.dir });
+    await repo.add({ "b.md": "Quillon was here\n" });
+    commit(repo.dir, "side work");
+    execFileSync("git", ["checkout", "-q", "-"], { cwd: repo.dir });
+    const r = runScript("denylist-check.ts", repo.dir, { WLM_DENYLIST: "Zebediah\nQuillon" }, ["--history"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/^[0-9a-f]{12}:\(commit message\):1: denylist term Z\*\*\*\*$/m);
+    expect(r.out).toMatch(/^[0-9a-f]{12}:b\.md:1: denylist term Q\*\*\*\*$/m);
+    expect(r.out).not.toContain("email address");
   });
 
   it("rejects unknown arguments with exit 2", async () => {

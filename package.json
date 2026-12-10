@@ -9,6 +9,10 @@
   "engines": {
     "node": ">=22.18"
   },
+  "exports": {
+    ".": "./src/lib.ts",
+    "./package.json": "./package.json"
+  },
   "bin": {
     "write-like-me": "src/cli.ts"
   },

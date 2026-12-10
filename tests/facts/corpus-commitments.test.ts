@@ -2,11 +2,15 @@
 // published letters, 469 texts). Offers and promises should fire only on real promises ("I'll call you later
 // today", "I will send you more on that later"), never on sign-offs.
 //
-// The counts are pinned. Each hit was read by hand when they were set: of the 58 offers, 55 are real promises or
+// The counts are pinned. Each hit was read by hand when they were set: of the 61 offers, 58 are real promises or
 // offers to do something later; the other 3 are "I'll just tell them I haven't accomplished anything" (a plan),
-// "I will write independently" (about style) and "O let me, let me share With the hot lyre" (a poem). The 7 payment
-// and agreement phrases are "As discussed" (2), "transfer" (2), "Account Number", "I will pay" and "I shall pay".
-// If a change moves a count, read the new hits before updating it.
+// "I will write independently" (about style) and "O let me, let me share With the hot lyre" (a poem). Every offer is
+// its own claim now (it was one per verb group per text): the 3 added hits are second promises of a group in a text
+// that already had one ("We will write as you desire", "I'll call you on sat", "We will also mail you a copy"),
+// all real. The 8 payment and agreement phrases are "As discussed" (2), "transfer" (2), "Account Number", "I will
+// pay", "I shall pay" and "I have paid" ("I have paid nine shillings on her account", a real payment). The other
+// payment phrases ("I've wired", "new account", "new payee", "I approve", "I agree to", "payment is on its way",
+// "release the funds") do not occur. If a change moves a count, read the new hits before updating it.
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { claimsWithNorms, extractDetailed } from "../../src/facts/extract.ts";
@@ -52,15 +56,16 @@ describe("commitment claims on human writing", () => {
     expect(texts).toBe(469);
   });
 
-  it("finds 58 offers and promises, each read by hand", () => {
-    expect(all.filter((h) => h.offer)).toHaveLength(58);
+  it("finds 61 offers and promises, each read by hand", () => {
+    expect(all.filter((h) => h.offer)).toHaveLength(61);
   });
 
-  it("finds 7 payment and agreement phrases", () => {
+  it("finds 8 payment and agreement phrases", () => {
     expect(all.filter((h) => !h.offer).map((h) => h.text.toLowerCase()).sort()).toEqual([
       "account number",
       "as discussed",
       "as discussed",
+      "i have paid",
       "i shall pay",
       "i will pay",
       "transfer",

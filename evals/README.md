@@ -311,7 +311,7 @@ Per draft, then averaged per condition:
 - tell findings by severity from `checkText` with generic rules only (no profile), and with the persona's profile loaded;
 - drafts with at least one generic error-level tell;
 - unsupported claims from `checkFacts`, with sources `facts.md`, the task facts and the recipient line (trusted, as
-  `facts`, `facts-task` and `facts-recipient`), the request, the thread (untrusted) and the voice profile file;
+  `facts`, `facts-1` and `facts-2`), the request, the thread (untrusted) and the voice profile file;
 - first-person rate (`stats.firstPersonRate` from the tell checker);
 - words (whitespace-separated tokens with a letter or digit) against the channel's `max_words` in the profile, where it
   sets one;
@@ -420,11 +420,13 @@ to the test.) The test also checks every other profiles folder recorded in a run
 - `corpus-fp 0.05 0.08`: the share of texts in `evals/corpus/human/*.jsonl` with at least one generic error finding is
   at most 0.05, and the share with at least one generic warning finding is at most 0.08, with the share per rule
   printed for both levels. The thresholds are provisional;
-- `readme-numbers`: the README's key numbers match the run files. For every run file named in `evals/claims.yml` it
-  recomputes the numbers from the stored verdicts, drafts and faith audit, and requires README table rows (lines
-  starting with `|`) holding: style won, lost, tied, then the style win rate with its interval (`0.94 (0.84 to 1.00)`),
-  then ai won, lost, tied, in one row; and `| <baseline> | <skill> |` in the "Drafts inventing" row (audited counts
-  when the run has an audit), the "Gap-task drafts" row and the "Required facts" row;
+- `readme-numbers`: the README's key numbers match the run files. For the run files named in `evals/claims.yml`, in
+  the order they first appear there, it recomputes the numbers from the stored verdicts, drafts and faith audits and
+  requires: per run, one table row (a line starting with `|`) holding style won, lost, tied, then the style win rate
+  with its interval (`0.94 (0.84 to 1.00)`), then ai won, lost, tied; the "Drafts inventing" (audited), "Gap-task
+  drafts", "Required facts" and "Drafts over" rows holding exactly one `<baseline> | <skill>` column pair per run, in
+  claims order (`n/a` where a run has no channel norms); the first run's headline ("50 times out of 54", "Only 3 of
+  its 54 drafts invented something, against 28"); and the audit totals ("9 of 77 overturned", "19 misses found");
 - `runs-fresh`: every run file named in `evals/claims.yml` is fresh;
 - `claims-gate`: every claim holds.
 

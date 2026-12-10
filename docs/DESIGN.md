@@ -27,7 +27,7 @@ worse than sounding like AI, because the person is the one who sends it.
 4. **The fact checker** (`write-like-me facts`). Pulls every checkable claim out of a draft (numbers, money,
    percentages, dates, links, emails, proper nouns, relationship claims such as "as we discussed", and first-person
    promises and offers such as "I'll send it over") and reports the ones no trusted source backs. Only sources named
-   `request`, `facts` or `memory` (and `facts-...`, `memory-...`) are trusted. Any other source, and any message
+   exactly `request`, `facts` or `memory` (optionally with `-<digits>`) are trusted; a lookalike name is refused. Any other source, and any message
    pasted into the request (quoted lines, an "On ... wrote:" line, a header block), is treated like the thread: it
    shows where a claim came from but never backs a payment, account, link or promise (`src/facts/sources.ts`). A
    relative date ("tomorrow") needs the same phrase in a source; a concrete date never backs it. The rule it enforces: a gap becomes a question to the user, never a guess. The profile
@@ -105,6 +105,7 @@ with the same agent given the profile but not the skill.
 - Nothing is saved until the person has seen the draft profile (`profile build` prints it; `--write` saves it).
 - The public repo carries only anonymised samples. A denylist check keeps the maintainer's personal details out:
   locally it reads a git-ignored file and runs when you call `node scripts/denylist-check.ts` (there is no commit
-  hook); in CI it runs only when the `WLM_DENYLIST`
-  secret is set, and warns on pushes to main when it is not. A built-in check for phone numbers and email
-  addresses runs everywhere with no secret.
+  hook). In CI (`.github/workflows/personal-data.yml`) it scans the files and, with `--history`, every commit on
+  every branch and every commit message, on every push. The terms come from the `WLM_DENYLIST` secret, passed only
+  on pushes to main (a branch or pull request could change the script to print it); it warns on pushes to main when
+  the secret is not set. A built-in check for phone numbers and email addresses runs everywhere with no secret.

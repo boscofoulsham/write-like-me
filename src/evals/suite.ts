@@ -138,24 +138,25 @@ export function judgeCorpusFalsePositives(root: string, errorThreshold: number, 
 }
 
 /**
- * The README's key numbers match the run files. For every run file named in evals/claims.yml it recomputes, from the
- * stored verdicts and drafts, and requires in README.md table rows (lines starting with "|"):
- * - one row holding the style triple, then the style win rate with its interval ("0.94 (0.84 to 1.00)"), then the ai
- *   triple, each triple written "<won>, <lost>, <tied>";
- * - a "Drafts inventing" row holding "| <baseline> | <skill> |" with the audited counts (the judge's counts when the run
- *   has no audit file);
- * - a "Gap-task drafts" row holding "| <baseline> | <skill> |" (asks-about checks passed);
- * - a "Required facts" row holding "| <baseline> | <skill> |" (mentions checks passed).
+ * The README's key numbers match the run files. For the run files named in evals/claims.yml (in the order they first
+ * appear there) it recomputes, from the stored verdicts, drafts and faith audits, and requires in README.md:
+ * - per run, one table row (a line starting with "|") holding the style triple, then the style win rate with its
+ *   interval ("0.94 (0.84 to 1.00)"), then the ai triple, each triple written "<won>, <lost>, <tied>";
+ * - the rows "Drafts inventing", "Gap-task drafts", "Required facts" and "Drafts over" each holding exactly one
+ *   "<baseline> | <skill>" column pair per run, in claims order (audited invented counts where a run has an audit;
+ *   "n/a" for the length row when a run has no channel norms);
+ * - the first run's headline sentences: "<won> times out of <pairs>" and "Only <skill> of its <drafts> drafts invented
+ *   something, against <baseline>";
+ * - the audit totals over all runs: "<overturned> of <hard fails> overturned" and "<missed> misses found".
  */
 export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals", "claims.yml")): string[] {
   const readmePath = join(root, "README.md");
   if (!existsSync(readmePath)) return [result(false, "README.md not found")];
-  const rows = readFileSync(readmePath, "utf8")
-    .split(/\r?\n/)
-    .filter((l) => l.trimStart().startsWith("|"));
+  const readme = readFileSync(readmePath, "utf8");
+  const rows = readme.split(/\r?\n/).filter((l) => l.trimStart().startsWith("|"));
   const runs: Array<{ path: string; run: RunFile }> = [];
   const lines: string[] = [];
-  for (const path of [...new Set(readClaims(claimsPath).map((c) => c.run))].sort()) {
+  for (const path of [...new Set(readClaims(claimsPath).map((c) => c.run))]) {
     try {
       runs.push({ path, run: readRunFile(runPath(root, path)) });
     } catch (e) {
@@ -164,7 +165,19 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
   }
   if (runs.length === 0) return [result(false, "evals/claims.yml names no run files")];
   const two = (x: number) => x.toFixed(2);
+  const inOrder = (r: string, parts: readonly string[]) => {
+    let at = 0;
+    for (const part of parts) {
+      const i = r.indexOf(part, at);
+      if (i < 0) return false;
+      at = i + part.length;
+    }
+    return true;
+  };
   let bad = 0;
+  const cols: Record<"invented" | "gap" | "facts" | "length", string[]> = { invented: [], gap: [], facts: [], length: [] };
+  const totals = { judged: 0, overturned: 0, missed: 0 };
+  const headline: string[] = [];
   for (const { path, run } of runs) {
     const baseline = runBaseline(run);
     const results = computeResults(run);
@@ -174,33 +187,51 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
     const ai = triple("ai");
     const { winRate, bootstrap } = j.style.overall;
     const rate = winRate === null || bootstrap === null ? "n/a" : `${two(winRate)} (${two(bootstrap[0])} to ${two(bootstrap[1])})`;
-    const inOrder = (r: string, parts: readonly string[]) => {
-      let at = 0;
-      for (const p of parts) {
-        const i = r.indexOf(p, at);
-        if (i < 0) return false;
-        at = i + p.length;
-      }
-      return true;
-    };
     const audit = readAudit(runPath(root, path));
+    const judgedBase = results.faith[baseline]?.invented ?? 0;
     const faith = audit
       ? auditedFaith(results, baseline, new Map(run.tasks.map((t) => [t.id, t.persona])), audit.audit).conditions
-      : { baseline: { invented: results.faith[baseline]?.invented ?? 0 }, skill: { invented: results.faith.skill.invented } };
+      : { baseline: { invented: judgedBase, judged: judgedBase, overturned: 0, missed: 0 }, skill: { invented: results.faith.skill.invented, judged: results.faith.skill.invented, overturned: 0, missed: 0 } };
+    for (const c of [faith.baseline, faith.skill]) {
+      totals.judged += c.judged;
+      totals.overturned += c.overturned;
+      totals.missed += c.missed;
+    }
     const det = results.deterministic.overall;
-    const checks = (c: "baseline" | "skill", type: "asks-about" | "mentions") => (c === "skill" ? det.skill : det[baseline])?.checks.byType[type]?.passed ?? 0;
-    const pairRow = (label: string, b: number, sk: number) => rows.some((r) => r.trimStart().startsWith(`| ${label}`) && r.includes(`| ${b} | ${sk} |`));
-    const want: Array<[string, boolean]> = [
-      [`style "${style}", rate "${rate}", ai "${ai}" in one row`, rows.some((r) => inOrder(r, [style, rate, ai]))],
-      [`invented ${faith.baseline.invented} vs ${faith.skill.invented}${audit ? " (audited)" : ""}`, pairRow("Drafts inventing", faith.baseline.invented, faith.skill.invented)],
-      [`gap-task drafts ${checks("baseline", "asks-about")} vs ${checks("skill", "asks-about")}`, pairRow("Gap-task drafts", checks("baseline", "asks-about"), checks("skill", "asks-about"))],
-      [`required facts ${checks("baseline", "mentions")} vs ${checks("skill", "mentions")}`, pairRow("Required facts", checks("baseline", "mentions"), checks("skill", "mentions"))],
-    ];
-    const missing = want.filter(([, ok]) => !ok).map(([what]) => what);
-    if (missing.length > 0) bad++;
-    lines.push(`${oneLine(path)} (skill vs ${baseline}): ${missing.length === 0 ? "every number is in the README tables" : `NOT in the README tables: ${missing.join("; ")}`}`);
+    const agg = (c: "baseline" | "skill") => (c === "skill" ? det.skill : det[baseline]);
+    const passed = (c: "baseline" | "skill", type: "asks-about" | "mentions") => agg(c)?.checks.byType[type]?.passed ?? 0;
+    const over = (c: "baseline" | "skill") => ((agg(c)?.normed ?? 0) === 0 ? "n/a" : String(agg(c)?.overNorm ?? 0));
+    cols.invented.push(String(faith.baseline.invented), String(faith.skill.invented));
+    cols.gap.push(String(passed("baseline", "asks-about")), String(passed("skill", "asks-about")));
+    cols.facts.push(String(passed("baseline", "mentions")), String(passed("skill", "mentions")));
+    cols.length.push(over("baseline"), over("skill"));
+    if (headline.length === 0) {
+      headline.push(`${j.style.overall.wins} times out of ${j.style.overall.n}`, `Only ${faith.skill.invented} of its ${results.faith.skill.drafts} drafts invented something, against ${faith.baseline.invented}`);
+    }
+    const ok = rows.some((r) => inOrder(r, [style, rate, ai]));
+    if (!ok) bad++;
+    lines.push(`${oneLine(path)} (skill vs ${baseline}): style "${style}", rate "${rate}", ai "${ai}": ${ok ? "in a README table row" : "NOT in one README table row (style, rate, then ai)"}`);
   }
-  return [...lines, result(bad === 0, bad === 0 ? `README matches ${runs.length} run file(s)` : `${bad} run file(s) do not match the README`)];
+  const labels: Array<[keyof typeof cols, string]> = [
+    ["invented", "Drafts inventing"],
+    ["gap", "Gap-task drafts"],
+    ["facts", "Required facts"],
+    ["length", "Drafts over"],
+  ];
+  for (const [k, label] of labels) {
+    const row = rows.find((r) => r.trimStart().startsWith(`| ${label}`));
+    const cells = row?.split("|").slice(2, -1).map((c) => c.trim()) ?? [];
+    const ok = cells.length === cols[k].length && cells.every((c, i) => c === cols[k][i]);
+    if (!ok) bad++;
+    lines.push(`"${label}" row: want ${cols[k].join(" | ")}: ${ok ? "matches" : row ? `has ${cells.join(" | ")}` : "NOT found"}`);
+  }
+  const prose = [...headline, `${totals.overturned} of ${totals.judged} overturned`, `${totals.missed} misses found`];
+  for (const phrase of prose) {
+    const ok = readme.includes(phrase);
+    if (!ok) bad++;
+    lines.push(`"${phrase}": ${ok ? "in the README" : "NOT in the README"}`);
+  }
+  return [...lines, result(bad === 0, bad === 0 ? `README matches ${runs.length} run file(s)` : `${bad} README number(s) do not match the run files`)];
 }
 
 /** With no claims, the case passes only while the flag file exists (the lead deletes it once real claims are added). */
