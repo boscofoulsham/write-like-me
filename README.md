@@ -208,7 +208,7 @@ CI runs the deterministic suite through [markscheme](https://github.com/boscofou
   - A pass means the draft is ready for the person to review, never that it may be sent without them.
 - **The anonymiser is heuristic too.** Its known gaps (lower-case names, names that are also words, identifying someone by context) are listed in [docs/onboarding.md](docs/onboarding.md). Read the profile before you save it.
 - **Onboarding was run once on real mail.** One run on 15 real sent emails found five defects (now fixed with tests). The LinkedIn path is tested only on fixture exports.
-- **The personal-data check in CI needs a secret.** CI scans the files and the whole history of every branch on every push. The personal terms come from the `WLM_DENYLIST` secret, passed only on pushes to main, and it is not set yet. Until it is, CI checks only for phone numbers and email addresses.
+- **The personal terms are only checked on main.** CI scans the files and the whole history on every push, pull request and tag. The personal terms come from the `WLM_DENYLIST` secret, which is passed only on pushes to main. Until a change reaches main it gets only the built-in checks: phone numbers and email addresses in the files and history, and raw export files (.zip, .mbox, .eml) in the files.
 
 ## Development
 
