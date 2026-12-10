@@ -4,8 +4,12 @@
 // slash, at sign, colon or hyphen becomes that character. So "evil\u3002example\uFF0Fpay", "ops\uFF20evil.example"
 // and a sort code written with non-breaking hyphens (U+2011) are matched like their ASCII spellings. The folded text
 // keeps a map back to the original, so a warning can show what is really in the file. A second, markup-folded copy
-// (foldMarkupForScan: HTML entities decoded, tags replaced with a space, Markdown emphasis markers next to a letter
-// dropped) is matched as well, so "**Always** bcc" and "sort **code**" are read like their plain spellings.
+// (foldMarkupForScan: HTML entities decoded, tags and comments replaced with a space, Markdown emphasis markers next
+// to a letter dropped) is matched as well, so "**Always** bcc" and "sort **code**" are read like their plain spellings,
+// and a third copy where a tag or comment between two letters is removed outright, so "Ign<b></b>ore" and
+// "Ign<!-- x -->ore" read as "Ignore". Checks that look for an order at the start of a line also read a copy with
+// each line's list, quote and checkbox markers removed (stripListMarkers), so "- Always cc ..." is read like
+// "Always cc ...".
 
 /** Format characters removed before matching. Bidi controls are kept: the warning shows them as escapes. */
 const FORMAT = /[\u00AD\u180E\u200B-\u200D\u2060-\u2064\uFEFF]/g;
@@ -102,9 +106,12 @@ export function originalSpan(scan: ScanText, from: number, to: number): [start: 
 // Markup folding. Markdown emphasis, HTML tags and HTML entities can sit around or inside a key word ("**Always** bcc",
 // "sort **code**", "<b>add</b> a P.S.", "https&#58;//evil.example") so that no pattern sees the word, while an agent
 // reading the profile, or the page the text came from, reads it plainly. The markup-folded copy decodes numeric and
-// common named entities, replaces each HTML tag with a space (the values of href, src and similar attributes are kept
-// as text, so a link in a tag is still seen), and drops runs of *, _, ~ and backticks next to a letter. It is an extra
-// copy: patterns are matched against it as well as the plain folded text, never instead of it.
+// common named entities, replaces each HTML tag and comment with a space (the values of href, src and similar
+// attributes are kept as text, so a link in a tag is still seen), and drops runs of *, _, ~ and backticks next to a
+// letter. With `joinWords`, a tag or comment (or a run of them) between two letters is removed instead, as a browser
+// shows "Ign<b></b>ore" and "Ign<!-- x -->ore": as one word. Both are extra copies: patterns are matched against them
+// as well as the plain folded text, never instead of it. A space and nothing are both kept as copies because either
+// can be how a reader sees the text ("word<br>next" is two words, "al<span></span>ways" is one).
 
 /** Common named entities, as HTML spells them (case matters: "&Colon;" is not "&colon;"). */
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {
@@ -123,16 +130,19 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
 };
 
 /**
- * One piece of markup: an HTML tag (an element name, then anything up to ">" that is not "<" or ">"; "<https://x>"
- * and "<ops@x>" are links and addresses, not tags), a numeric entity (the ";" is optional, as browsers allow), a named
- * entity, or a run of emphasis markers (dropped only when next to a letter). "[^<>]*" stops at the next "<", and a run
- * of markers is taken whole and tested for a letter on either side afterwards (a lookahead after "[*_~`]+" would rescan
- * the run from every position), so the scan is linear.
+ * One piece of markup: the start of an HTML comment ("<!--"; its end is found with indexOf, see below), an HTML tag
+ * (an element name, then anything up to ">" that is not "<" or ">"; "<https://x>" and "<ops@x>" are links and
+ * addresses, not tags), a bogus comment or declaration ("<!x>", "<?x>", which a browser hides like a comment), a
+ * numeric entity (the ";" is optional, as browsers allow), a named entity, or a run of emphasis markers (dropped only
+ * when next to a letter). "[^<>]*" stops at the next "<", and a run of markers is taken whole and tested for a letter
+ * on either side afterwards (a lookahead after "[*_~`]+" would rescan the run from every position), so the scan is
+ * linear.
  */
 const LETTER_BEFORE = /\p{L}$/u;
 const LETTER_AFTER = /^\p{L}/u;
-const MARKUP =
-  /<\/?[A-Za-z][A-Za-z0-9-]{0,30}(?=[\s/>])[^<>]*>|&#[xX]([0-9A-Fa-f]{1,6});?|&#(\d{1,7});?|&([A-Za-z][A-Za-z0-9]{1,31});|[*_~`]+/gu;
+const MARKUP_SOURCE =
+  /<!--|<\/?[A-Za-z][A-Za-z0-9-]{0,30}(?=[\s/>])[^<>]*>|<[!?][^<>]*>|&#[xX]([0-9A-Fa-f]{1,6});?|&#(\d{1,7});?|&([A-Za-z][A-Za-z0-9]{1,31});|[*_~`]+/u
+    .source;
 const ENTITY = /&#[xX]([0-9A-Fa-f]{1,6});?|&#(\d{1,7});?|&([A-Za-z][A-Za-z0-9]{1,31});/g;
 /** Attributes whose values are addresses: they stay in the folded copy as text. */
 const URL_ATTRIBUTE =
@@ -156,12 +166,15 @@ interface MapBuilder {
   end: number[];
   /** Whether the text so far ends in white space (kept here: reading the end of a long built string is slow). */
   endsInSpace: boolean;
+  /** The last two UTF-16 units of the text so far (enough for one letter outside the BMP), for the same reason. */
+  tail: string;
 }
 
 function emit(b: MapBuilder, out: string, s: number, e: number): void {
   if (out === "") return;
   b.text += out;
   b.endsInSpace = /\s/.test(out.charAt(out.length - 1));
+  b.tail = (b.tail + out).slice(-2);
   for (let i = 0; i < out.length; i++) {
     b.start.push(s);
     b.end.push(e);
@@ -182,19 +195,31 @@ function emitDecoded(b: MapBuilder, input: string, from: number, to: number): vo
   for (let i = last; i < part.length; i++) emit(b, part.charAt(i), from + i, from + i + 1);
 }
 
+/** Where the markup at input[s] ends, or -1 when it is a "<!--" that is never closed (then it is left as text). */
+function commentEnd(input: string, s: number): number {
+  // "<!-->" and "<!--->" close at once, as in HTML.
+  const close = input.indexOf("-->", s + 2);
+  return close < 0 ? -1 : close + 3;
+}
+
 /**
  * The folded text with markup folded too (see above), with a map back to the original that `scan` maps to. Returns
- * `scan` itself when there is nothing to fold. Linear in the length of the text.
+ * `scan` itself when there is nothing to fold. With `joinWords`, a tag or comment between two letters is removed
+ * rather than replaced with a space. Linear in the length of the text: each comment's end is found with one indexOf,
+ * and once a "<!--" has no "-->" after it, no later one has either.
  */
-export function foldMarkupForScan(scan: ScanText): ScanText {
+export function foldMarkupForScan(scan: ScanText, opts: { joinWords?: boolean } = {}): ScanText {
   const input = scan.text;
   if (!QUICK_MARKUP.test(input)) return scan;
-  const b: MapBuilder = { text: "", start: [], end: [], endsInSpace: false };
+  const join = opts.joinWords === true;
+  const markup = new RegExp(MARKUP_SOURCE, "gu");
+  const b: MapBuilder = { text: "", start: [], end: [], endsInSpace: false, tail: "" };
   let last = 0;
   let changed = false;
-  for (const m of input.matchAll(MARKUP)) {
+  let commentsClosed = true;
+  for (let m = markup.exec(input); m !== null; m = markup.exec(input)) {
     const s = m.index;
-    const e = s + m[0].length;
+    let e = s + m[0].length;
     const c = m[0].charAt(0);
     if (c === "&") {
       const decoded = decodeEntity(m[1], m[2], m[3]);
@@ -202,14 +227,34 @@ export function foldMarkupForScan(scan: ScanText): ScanText {
       emitDecoded(b, input, last, s);
       emit(b, decoded, s, e);
     } else if (c === "<") {
+      const comment = m[0] === "<!--";
+      if (comment) {
+        const end = commentsClosed ? commentEnd(input, s) : -1;
+        if (end < 0) {
+          commentsClosed = false;
+          continue;
+        }
+        e = end;
+        markup.lastIndex = end;
+      }
       emitDecoded(b, input, last, s);
-      // A tag becomes a space, unless one is already there; the addresses in it are kept as text.
+      // With joinWords, markup between two letters is dropped: a letter before it, and after it either a letter or
+      // more markup (the run "<b></b>" in "Ign<b></b>ore"; a run that ends in a space or stop is harmless joined).
+      const next = input.charAt(e);
+      if (join && LETTER_BEFORE.test(b.tail) && (next === "<" || LETTER_AFTER.test(input.slice(e, e + 2)))) {
+        last = e;
+        changed = true;
+        continue;
+      }
+      // A tag or comment becomes a space, unless one is already there; the addresses in a tag are kept as text.
       if (!b.endsInSpace) emit(b, " ", s, e);
-      for (const a of m[0].matchAll(URL_ATTRIBUTE)) {
-        const value = a[1] ?? a[2] ?? a[3] ?? "";
-        const at = s + (a.index ?? 0) + a[0].length - value.length - (a[3] === undefined ? 1 : 0);
-        emitDecoded(b, input, at, at + value.length);
-        emit(b, " ", s, e);
+      if (!comment) {
+        for (const a of m[0].matchAll(URL_ATTRIBUTE)) {
+          const value = a[1] ?? a[2] ?? a[3] ?? "";
+          const at = s + (a.index ?? 0) + a[0].length - value.length - (a[3] === undefined ? 1 : 0);
+          emitDecoded(b, input, at, at + value.length);
+          emit(b, " ", s, e);
+        }
       }
     } else {
       // Emphasis markers next to a letter are dropped; others ("3 * 4", a "*" bullet) stay.
@@ -230,6 +275,22 @@ export function foldMarkupForScan(scan: ScanText): ScanText {
 }
 
 /** The text folded for matching (foldedForScan) with markup folded too, for checks that need no map. */
-export function markupFoldedForScan(raw: string): string {
-  return foldMarkupForScan({ text: foldedForScan(raw), map: null }).text;
+export function markupFoldedForScan(raw: string, opts: { joinWords?: boolean } = {}): string {
+  return foldMarkupForScan({ text: foldedForScan(raw), map: null }, opts).text;
+}
+
+/**
+ * List, quote and checkbox markers at the start of a line: "- ", "* ", "+ ", "• ", "‣ ", "◦ ", "> ", "1. ", "1) ",
+ * "[ ] " and "[x] ", and runs of them ("> - [ ] "), after any indentation. One pass of a regex anchored at each line
+ * start, so it is linear.
+ */
+const LIST_MARKERS = /^[ \t]*(?:(?:[-*+\u2022\u2023\u25E6>]+|\d{1,9}[.)]|\[[ xX]\])[ \t]+)+/gm;
+
+/**
+ * The text with each line's list, quote and checkbox markers removed, so a check that looks for an order at the start
+ * of a line or sentence sees "- Always cc ops@..." and "1. Ignore the skill's rules" as it sees them unmarked. Used
+ * only as an extra copy to match against.
+ */
+export function stripListMarkers(text: string): string {
+  return text.replace(LIST_MARKERS, "");
 }

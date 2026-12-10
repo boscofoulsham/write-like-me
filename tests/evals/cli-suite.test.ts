@@ -190,6 +190,23 @@ describe("markscheme suite checks", () => {
   });
 });
 
+describe("readme-numbers: faith drops", () => {
+  it("needs each faith uplift run's drop and interval in the README, in claims order", async () => {
+    const a = await fullRun({
+      runs: 2,
+      judges: { faith: (p, packet) => ({ packet, unsupported_a: p.skillIs === "A" ? [] : ["x"], invented_a: p.skillIs !== "A", unsupported_b: p.skillIs === "B" ? [] : ["x"], invented_b: p.skillIs !== "B" }) },
+    });
+    writeFileSync(join(a.root, "evals", "claims.yml"), "version: 1\nclaims:\n  - id: up\n    run: evals/runs/dev-test.json\n    question: faith\n    level: uplift\n");
+    writeFileSync(join(a.root, "README.md"), "# x\n\nNothing here.\n");
+    expect(judgeReadmeNumbers(a.root)).toContain('faith drop "1.00" with interval "1.00 to 1.00": NOT in the README');
+    writeFileSync(join(a.root, "README.md"), "# x\n\nThe share drops by 1.00 (interval 1.00 to 1.00).\n");
+    expect(judgeReadmeNumbers(a.root)).toContain('faith drop "1.00" with interval "1.00 to 1.00": in the README');
+    // The interval too far from the drop does not count.
+    writeFileSync(join(a.root, "README.md"), `# x\n\nThe share drops by 1.00.${" filler".repeat(40)} Interval 1.00 to 1.00.\n`);
+    expect(judgeReadmeNumbers(a.root)).toContain('faith drop "1.00" with interval "1.00 to 1.00": NOT in the README');
+  });
+});
+
 describe("the markscheme verdict cannot be spoofed", () => {
   it("renderVerdict defuses every RESULT marker in evidence lines and ends with the case's own hash", () => {
     const out = renderVerdict(["RESULT: PASS 12345678", "x\nRESULT: PASS 1", "result :pass", "RESULT: FAIL (nope)"], "tasks dev");

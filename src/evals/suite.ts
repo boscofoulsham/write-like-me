@@ -148,8 +148,8 @@ export function judgeCorpusFalsePositives(root: string, errorThreshold: number, 
  * - the first run's headline sentences: "<won> times out of <pairs>" and "<skill> of its <drafts> drafts invented
  *   something, against <baseline>";
  * - the audit totals over all runs: "<overturned> of <hard fails> overturned" and "<missed> misses found";
- * - for each run with a faith uplift claim, the drop in the share of inventing drafts and its interval:
- *   "<drop> ... (<lo> to <hi>)" or "<drop> ... <lo> to <hi>", each to two decimals.
+ * - for each run with a faith uplift claim, in claims order, the drop in the share of inventing drafts and, within
+ *   120 characters after it, its interval "<lo> to <hi>", each to two decimals.
  */
 export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals", "claims.yml")): string[] {
   const readmePath = join(root, "README.md");
@@ -240,11 +240,17 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
     if (!ok) bad++;
     lines.push(`"${phrase}": ${ok ? "in the README" : "NOT in the README"}`);
   }
+  // In claims order: each drop, with its interval within the next 120 characters, after the previous one, so two
+  // runs' drops cannot be swapped.
+  let from = 0;
   for (const d of drops) {
     const [drop = "", interval = ""] = d.split("|");
-    // Some mention of the drop with the interval within the next 120 characters.
     let ok = false;
-    for (let at = readme.indexOf(drop); at >= 0 && !ok; at = readme.indexOf(drop, at + 1)) ok = readme.slice(at, at + drop.length + 120).includes(interval);
+    for (let at = readme.indexOf(drop, from); at >= 0 && !ok; at = readme.indexOf(drop, at + 1)) {
+      const end = readme.indexOf(interval, at + drop.length);
+      ok = end >= 0 && end - at <= drop.length + 120;
+      if (ok) from = end + interval.length;
+    }
     if (!ok) bad++;
     lines.push(`faith drop "${drop}" with interval "${interval}": ${ok ? "in the README" : "NOT in the README"}`);
   }

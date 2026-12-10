@@ -9,7 +9,7 @@
 // Nothing in here evaluates its input: plain pattern matching over prepared text.
 
 import type { Detailed } from "./extract.ts";
-import { prepare, type Prepared } from "./normalise.ts";
+import { phraseReadings, prepare, type Prepared } from "./normalise.ts";
 
 // What is asked for. Bounded alternations of fixed words, so a test is linear in the sentence.
 const DETAIL = new RegExp(
@@ -54,11 +54,11 @@ function sentences(text: string): string[] {
  * True when the text (a message someone else wrote) asks for personal details: a home address, a date of birth, a
  * mobile or phone number, a passport or national insurance number, a password, PIN or code, bank or card details, or
  * an ID. A sentence must name such a detail and ask for it (a request verb such as "confirm", "send" or "need", or a
- * question mark). Read as written, with wrapped lines joined and with markup folded.
+ * question mark). Read as written, with wrapped lines joined, with markup folded and with tags inside a word joined.
  */
 export function asksForPersonalDetails(text: string): boolean {
   const p = prepare(text);
-  for (const reading of new Set([p.text, p.flat, p.markup])) {
+  for (const reading of phraseReadings(p)) {
     for (const s of sentences(reading)) {
       if (ASK.test(s) && namesDetail(s)) return true;
     }

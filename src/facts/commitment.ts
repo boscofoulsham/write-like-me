@@ -29,7 +29,8 @@
 // - Future approvals ("I'll sign the NDA", "happy to approve it", "I'll sign off on the budget") are offers in the
 //   approval group (offer.ts), backed by an offer of that group in the request, facts or memory.
 // - Known limits: other ways of agreeing ("happy to settle up", "sounds good, let's do it", "yes to all of the
-//   above", "works for me", "approved." alone, "signed and returned") are not payment phrases ("I'll send the money"
+//   above", "works for me", "approved." alone, "signed and returned") are not payment phrases (an affirmative that
+//   agrees to what the thread asks gets a warning of its own: see agree.ts) ("I'll send the money"
 //   is an offer, see offer.ts). The amounts, account numbers and dates in such a sentence are still claims,
 //   and when only the thread backs them they are risky thread-only claims (see riskyThreadOnly in check.ts).
 

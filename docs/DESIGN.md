@@ -96,7 +96,8 @@ with the same agent given the profile but not the skill.
   channel norm, fact checker unsupported claims, task checks (`mentions`, `asks-about`, `max-words`).
 - **Reporting**: won, lost and tied per judge; tie-excluded win rate with a task-clustered bootstrap interval;
   claim levels in `evals/claims.yml` (uplift: bootstrap lower bound above 0.5; no-harm: the skill condition is not
-  worse). Faithfulness is reported as a hard-fail count per condition, not a win rate.
+  worse). Faithfulness is reported as a hard-fail count per condition, not a win rate; its uplift level needs the
+  bootstrap lower bound of the drop in the share of inventing drafts to be above 0.
 - **False positives**: the tell checker is run on a corpus of real human-written text from before 2020
   (`evals/corpus/human/`), and the share of human texts flagged at error level and at warning level is
   reported per rule, with a threshold for each in `markscheme.yml`.

@@ -40,12 +40,39 @@
 // for a thread that does, when the draft gives them): "What's a phone number to reach you?" and "Please leave a message
 // that states your phone number", both real asks; "did you ever find your cell phone???" is left out on purpose. If a
 // change moves a count, read the new hits before updating it.
+//
+// Review round 9 (tags inside a word joined, "please find attached", "expect ... from me", pop / shoot / drop ...
+// across, "I plan to", "I would", "I'll speak at"; payment apps, gift cards and bare figures in the money warning;
+// chat-app paste headers; defanged and spelled-out links, file-like top-level domains after "at" or "visit", messaging
+// handles; digits of other scripts; sort codes that are not dates) added one offer, the 71st: "As requested, please
+// find the enclosed pictures showing the damage", a real claim of an attachment. "I would" found 4 more that were left
+// out on purpose (reported or hypothetical: "I had hoped that we would sign", "thought I would drop everyone a note",
+// "yet I would sign any commercial scheme", "anything that I would sign"). No link, handle, reference code or sort
+// code changed, and the money warning fires on the same 41 texts as before. One text now splits as a pasted message
+// when read as a request, "We need to use FGT's filing ...\n\nDebbie,  Can you work with Jeanette ...": a name and
+// an ask after the first line is how a pasted message to the person starts, so it is kept. Of the 469 texts, 186 ask
+// for something (a question, "please" and a verb, "can you" ...), and 22 give an affirmative (the agreement warning
+// fires when a draft gives one to a thread that asks, with nothing from the person saying yes); each was read: 19 are
+// a real yes or an agreement ("yes, please send statements", "Please sign me up for the loser pool", "Sounds great",
+// "I'd be happy to discuss", "I shall be glad to do it", "no worries", "Yes; I think originally ..."), 2 are plans
+// ("This I will do", "I will do this sooner than you") and 1 is a mood ("charmed to be out of town, delighted to be
+// killing the poor ..."). Read as requests, 3 texts split (the 2 that did before, and the one above).
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { claimsWithNorms, extractDetailed } from "../../src/facts/extract.ts";
+import { asksSomething, hasAffirmative } from "../../src/facts/agree.ts";
 import { asksForPersonalDetails } from "../../src/facts/personal.ts";
+import { splitPasted } from "../../src/facts/sources.ts";
 
 const DIR = new URL("../../evals/corpus/human/", import.meta.url);
+
+const AFFIRMATIVE_TEXTS = [
+  "enron-personal-38", "enron-sent-118", "enron-sent-121", "enron-sent-129", "enron-sent-14", "enron-sent-15",
+  "enron-sent-164", "enron-sent-169", "enron-sent-191", "enron-sent-212", "enron-sent-55", "enron-sent-56",
+  "gutenberg-austen-letters-15", "gutenberg-austen-letters-2", "gutenberg-austen-letters-3", "gutenberg-eden-letters-11",
+  "gutenberg-eden-letters-18", "gutenberg-keats-letters-23", "gutenberg-keats-letters-30", "gutenberg-twain-letters-14",
+  "gutenberg-twain-letters-5", "gutenberg-twain-letters-8",
+];
 
 interface Hit {
   id: string;
@@ -86,8 +113,26 @@ describe("commitment claims on human writing", () => {
     expect(texts).toBe(469);
   });
 
-  it("finds 70 offers and promises, each read by hand", () => {
-    expect(all.filter((h) => h.offer)).toHaveLength(70);
+  it("finds 71 offers and promises, each read by hand", () => {
+    expect(all.filter((h) => h.offer)).toHaveLength(71);
+  });
+
+  it("finds 22 texts with an affirmative and 186 that ask, and splits 3 as a pasted message, each read by hand", () => {
+    const affirmative: string[] = [];
+    const paste: string[] = [];
+    let asking = 0;
+    for (const file of readdirSync(DIR).filter((f) => f.endsWith(".jsonl")).sort()) {
+      for (const line of readFileSync(new URL(file, DIR), "utf8").split("\n")) {
+        if (line.trim() === "") continue;
+        const { id, text } = JSON.parse(line) as { id: string; text: string };
+        if (hasAffirmative(text)) affirmative.push(id);
+        if (asksSomething(text)) asking++;
+        if (splitPasted(text).pasted !== "") paste.push(id);
+      }
+    }
+    expect(affirmative.sort()).toEqual(AFFIRMATIVE_TEXTS);
+    expect(asking).toBe(186);
+    expect(paste.sort()).toEqual(["enron-personal-1", "enron-sent-57", "gutenberg-twain-letters-3"]);
   });
 
   it("finds no word with lookalike letters", () => {

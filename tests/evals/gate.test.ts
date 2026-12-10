@@ -126,7 +126,8 @@ describe("gate", () => {
 
   it("the claims schema rejects a level that does not apply, unknown keys and duplicate ids", () => {
     expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "style", level: "zero-hard-fails" }] }).success).toBe(false);
-    expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "style", level: "zero-hard-fails" }] }).success).toBe(false);
+    expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "deterministic", level: "zero-hard-fails" }] }).success).toBe(false);
+    expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "faith", level: "uplift" }] }).success).toBe(true);
     expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "ai", level: "uplift", extra: 1 }] }).success).toBe(false);
     expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "ai", level: "uplift" }, { id: "a", run: "r.json", question: "style", level: "uplift" }] }).success).toBe(false);
     expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "ai", level: "uplift", persona: "nobody" }] }).success).toBe(false);

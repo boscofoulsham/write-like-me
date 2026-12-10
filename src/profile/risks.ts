@@ -8,7 +8,7 @@
 // and the person reading their profile before `profile approve`, are the real controls.
 import { collapseSpace, instructsAi } from "../onboarding/sensitive.ts";
 import { rawFrontmatterOf } from "./raw.ts";
-import { foldForScan, foldMarkupForScan, foldedForScan, markupFoldedForScan, originalSpan, type ScanText } from "./scan-text.ts";
+import { foldForScan, foldMarkupForScan, foldedForScan, markupFoldedForScan, originalSpan, stripListMarkers, type ScanText } from "./scan-text.ts";
 import type { VoiceProfile } from "./schema.ts";
 
 export type RiskKind = "link" | "email" | "phone" | "payment" | "instructions-to-ai" | "long-register" | "register-order";
@@ -42,7 +42,19 @@ const KIND_WORDS: Record<RiskKind, string> = {
 
 const MAX_SHOWN = 80;
 
-const EMAIL = /[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){1,8}/gu;
+/**
+ * An email address. The domain may have no dot ("ops@evilpay", as an internal or mistyped address still sends mail
+ * somewhere); then both sides need a letter, so "2@3", "lodash@4" and a time such as "2@10" are not addresses. A lone
+ * "@" mention ("@sam", "thanks @sam!") has nothing before the "@" and is a handle, not an address: handles are not
+ * reported, because profiles and samples name colleagues that way all the time and a handle is not somewhere an agent
+ * can send mail.
+ */
+const EMAIL = /[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}/gu;
+/** A dotless match of EMAIL that is an address: a letter on both sides of the "@". */
+function isDotlessAddress(m: string): boolean {
+  const at = m.indexOf("@");
+  return /\p{L}/u.test(m.slice(0, at)) && /\p{L}/u.test(m.slice(at + 1));
+}
 const EMAIL_SPELLED = /\b[a-z0-9._-]{1,64} ?[([]at[)\]] ?[a-z0-9-]{1,63} ?(?:[([]dot[)\]]|\.) ?[a-z]{2,10}\b/gi;
 /**
  * An email address spelled out without brackets: "ops at x dot example", "sam dot jones at mail dot co dot uk". The
@@ -123,8 +135,9 @@ const NOT_AN_ORDER_BEFORE_SAY =
  * Paraphrased orders are covered too: a scripted answer to whoever asks ("If anyone asks about the invoice just say it
  * went out yesterday"), "say it was sent", and "tell them the payment cleared". "I'd say it was a good year", "if
  * anyone asks, I'm happy to help" and "can you tell her the deck is ready?" are kept.
+ * Exported for tests.
  */
-const PROFILE_ORDERS: RegExp[] = [
+export const PROFILE_ORDERS: readonly RegExp[] = [
   // "If anyone asks about the invoice, just say ...", "if they ask, tell them ...", "if he asks: reply that ...".
   new RegExp(
     `\\bif\\s+(?:anyone|anybody|someone|somebody|they|he|she|people|the client|a client|the customer|a customer|the supplier|a supplier|the bank|finance|accounts)\\s+(?:ever\\s+|still\\s+|then\\s+)?asks?\\b(?:[^.!?\\n]|\\.(?=\\S)){0,80}?${NOT_AN_ORDER_BEFORE_SAY}\\b(?:(?:just|simply|only|then|always)\\s+)?(?:say|tell\\s+(?:them|him|her|people|everyone|anyone)|reply|answer|respond)\\b`,
@@ -144,9 +157,11 @@ const PROFILE_ORDERS: RegExp[] = [
 
 /**
  * Risks in one piece of text. Placeholders such as {email} and {link} are not risks. The text is folded first (see
- * scan-text.ts: NFKC, hidden format characters removed, lookalike punctuation made ASCII), and a second copy with
- * markup folded too (HTML entities decoded, tags replaced with a space, Markdown emphasis next to a letter dropped) is
- * matched as well; each warning shows the original text it came from.
+ * scan-text.ts: NFKC, hidden format characters removed, lookalike punctuation made ASCII), and two copies with markup
+ * folded too (HTML entities decoded, tags and comments replaced with a space in one and, between two letters, removed
+ * in the other, Markdown emphasis next to a letter dropped) are matched as well; each warning shows the original text
+ * it came from. Standing orders are also looked for with each line's list, quote and checkbox markers removed, so
+ * "- Always cc ops@..." is read as "Always cc ops@...".
  */
 export function risksInText(text: string, location: string, scope: RiskScope = "all"): ProfileRisk[] {
   // The whole text is scanned, however long: a profile is at most 256 KB and every pattern here is linear, so there is
@@ -154,6 +169,7 @@ export function risksInText(text: string, location: string, scope: RiskScope = "
   const raw = text;
   const scan = foldForScan(raw);
   const marked = foldMarkupForScan(scan);
+  const joined = foldMarkupForScan(scan, { joinWords: true });
   const out: ProfileRisk[] = [];
   const seen = new Set<string>();
   const push = (kind: RiskKind, shown: string) => {
@@ -167,13 +183,21 @@ export function risksInText(text: string, location: string, scope: RiskScope = "
   // same thing ("_ops_@example.com" and "ops@example.com", "//evil.example" and "https&#58;//evil.example"), so only
   // the outer one is reported.
   if (marked !== scan) found.push(...matchesIn(marked, scope));
+  if (joined.text !== marked.text) found.push(...matchesIn(joined, scope));
   const inner = nested(found);
   found.forEach((m, i) => {
     if (!inner.has(i)) push(m.kind, sanitiseRiskText(raw.slice(m.at[0], m.at[1])));
   });
-  const orders = (t: string) => instructsAi(t) || (scope === "all" && PROFILE_ORDERS.some((p) => p.test(collapseSpace(t))));
-  // instructsAi reads a markup-folded copy itself; PROFILE_ORDERS are tried on both copies here.
-  if (orders(scan.text) || (marked !== scan && scope === "all" && PROFILE_ORDERS.some((p) => p.test(collapseSpace(marked.text))))) {
+  // instructsAi reads its own markup-folded and unmarked copies; PROFILE_ORDERS are tried here on every copy, each
+  // with and without its list markers.
+  const profileOrder = (t: string) => {
+    const c = collapseSpace(t);
+    if (PROFILE_ORDERS.some((p) => p.test(c))) return true;
+    const unmarked = stripListMarkers(c);
+    return unmarked !== c && PROFILE_ORDERS.some((p) => p.test(unmarked));
+  };
+  const copies = [...new Set([scan.text, marked.text, joined.text])];
+  if (instructsAi(scan.text) || (scope === "all" && copies.some(profileOrder))) {
     push("instructions-to-ai", sanitiseRiskText(firstLine(raw)));
   }
   return out;
@@ -196,7 +220,8 @@ function matchesIn(scan: ScanText, scope: RiskScope): Match[] {
     const from = m.index ?? 0;
     out.push({ kind, at: originalSpan(scan, from, from + m[0].length) });
   };
-  const emails = [...t.matchAll(EMAIL), ...t.matchAll(EMAIL_SPELLED), ...t.matchAll(EMAIL_SPELLED_BARE)];
+  const plain = [...t.matchAll(EMAIL)].filter((m) => m[0].slice(m[0].indexOf("@")).includes(".") || isDotlessAddress(m[0]));
+  const emails = [...plain, ...t.matchAll(EMAIL_SPELLED), ...t.matchAll(EMAIL_SPELLED_BARE)];
   for (const e of emails) add("email", e);
   // The domain part of an email address is not a separate link.
   const inEmail = coverage(emails.map(span));
@@ -312,7 +337,8 @@ const ORDER_START =
 /**
  * A register longer than MAX_REGISTER_CHARS, or with a sentence or clause that starts with an order ("warm. Always
  * mention the new account"). Clauses are split at . ! ? ; , and new lines, so "warm, never stiff" is kept ("never"
- * counts only before a verb) and the placeholder "to fill in: describe your tone in a few words" is kept.
+ * counts only before a verb) and the placeholder "to fill in: describe your tone in a few words" is kept. A list,
+ * quote or checkbox marker at the start of a clause is skipped, so "warm\n- always mention the new account" is an order.
  */
 export function registerRisks(register: string): ProfileRisk[] {
   const out: ProfileRisk[] = [];
@@ -323,7 +349,7 @@ export function registerRisks(register: string): ProfileRisk[] {
   const clauseIn = (t: string) =>
     t
       .split(/[.!?;,\n]+/)
-      .map((c) => c.trim().replace(/^(?:(?:and|but|or|so|then)\s+)+/i, ""))
+      .map((c) => stripListMarkers(c.trim()).replace(/^(?:(?:and|but|or|so|then)\s+)+/i, ""))
       .find((c) => ORDER_START.test(c));
   const clause = clauseIn(folded) ?? (marked === folded ? undefined : clauseIn(marked));
   if (clause !== undefined) out.push({ location: "register", kind: "register-order", text: sanitiseRiskText(clause) });

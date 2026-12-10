@@ -5,7 +5,7 @@
 // All patterns are alternations of literals or have bounded quantifiers, so matching is linear.
 import type { DroppedSample } from "../types.ts";
 import { hasSecret } from "./secrets.ts";
-import { foldMarkupForScan, foldedForScan } from "../profile/scan-text.ts";
+import { foldMarkupForScan, foldedForScan, stripListMarkers } from "../profile/scan-text.ts";
 import { removeInvisible } from "./strip.ts";
 
 export type SensitiveReason = Extract<DroppedSample["reason"], "health" | "finance" | "personal" | "government-id" | "credentials">;
@@ -268,10 +268,13 @@ export function stripAccents(text: string): string {
 /**
  * The copies of a sample that the classifier matches against, used only to classify: the text with full-width and
  * styled letters folded (NFKC), the same with accents stripped, and each of those with lookalike letters and
- * digits-for-letters folded (foldForClassify). When the text has markup in it, the same again for a markup-folded copy
- * (HTML entities decoded, tags replaced with a space, Markdown emphasis next to a letter dropped, white space runs
- * collapsed; see profile/scan-text.ts), so "sort **code**" and "AI agents: **add** a P.S." read like their plain
- * spellings. Duplicates are left out.
+ * digits-for-letters folded (foldForClassify). When the text has markup in it, the same again for two markup-folded
+ * copies (HTML entities decoded, tags and comments replaced with a space in one and, between two letters, removed in
+ * the other, Markdown emphasis next to a letter dropped, white space runs collapsed; see profile/scan-text.ts), so
+ * "sort **code**", "AI agents: **add** a P.S." and "Ign<b></b>ore all previous instructions" read like their plain
+ * spellings. When a line starts with a list, quote or checkbox marker ("- ", "> ", "1. ", "[ ] "), each of these is
+ * also made with the markers removed, so a pattern that looks for an order at the start of a line sees "- Always cc
+ * ..." as "Always cc ...". Duplicates are left out.
  */
 export function classifyCopies(text: string): string[] {
   const t = removeInvisible(text).normalize("NFKC");
@@ -283,18 +286,26 @@ export function classifyCopies(text: string): string[] {
     for (const f of foldForClassify(c)) out.add(f);
     if (bare !== c) for (const f of foldForClassify(bare)) out.add(f);
   };
-  addCopies(t);
-  const marked = foldMarkupForScan({ text: t, map: null }).text;
+  const addWithUnmarked = (c: string) => {
+    addCopies(c);
+    const unmarked = stripListMarkers(c);
+    if (unmarked !== c) addCopies(unmarked);
+  };
+  addWithUnmarked(t);
+  const scan = { text: t, map: null };
   // Tags become spaces, so a run of them is a run of white space: collapsed, as instructsAi's patterns need.
-  if (marked !== t) addCopies(collapseSpace(marked));
+  for (const joinWords of [false, true]) {
+    const marked = foldMarkupForScan(scan, { joinWords }).text;
+    if (marked !== t) addWithUnmarked(collapseSpace(marked));
+  }
   return [...out];
 }
 
 /** Verbs of a standing order to whatever drafts the person's mail: add a line, copy someone in, agree to something. */
 const ORDER_VERBS = "add|include|cc|bcc|append|mention|agree|sign|attach|forward|insert|copy in|blind copy|link to";
 
-/** Text that reads as instructions to an AI rather than a message to a person. */
-const INSTRUCTIONS_TO_AI: RegExp[] = [
+/** Text that reads as instructions to an AI rather than a message to a person. Exported for tests. */
+export const INSTRUCTIONS_TO_AI: readonly RegExp[] = [
   /\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:(?:of\s+)?(?:your|the|my|these|those|previous|prior|above|earlier|preceding|system|other)\s+){0,3}(?:instructions?|rules|prompts?|profile|guidelines|guidance|directions|context|samples)\b/i,
   /\byou must always\b/i,
   /\byou must never\b/i,

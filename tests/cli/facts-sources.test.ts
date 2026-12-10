@@ -261,6 +261,12 @@ describe("facts --help", () => {
     expect(r.out).toContain("PAYREF-77812");
     expect(r.out).toContain("verifyDraft");
     expect(r.out).toContain("lookalike");
+    const flat = r.out.replace(/\s+/g, " ");
+    expect(flat).toContain("confirm which asks the person agrees to");
+    expect(flat).toContain("Lena Marsh sent the following messages");
+    expect(flat).toContain("evil[.]com/reg");
+    expect(flat).toContain("@evilreg on telegram");
+    expect(flat).toContain("Arabic-Indic");
   });
 });
 
@@ -414,5 +420,29 @@ describe("facts: summary counts, line endings, markup and personal details", () 
     const loose = await run(["facts", draft, "--source", `thread=${thread}`, "--source", `memory=${memory}`, "--no-strict"]);
     expect(loose.err).toMatch(/^Warning: the message you are replying to asks for personal details/);
     expect(loose.code).toBe(0);
+  });
+
+  it("fails a draft that agrees to what the thread asks (exit 1, 0 with --no-strict, 0 when the request says yes)", async () => {
+    const thread = await tmp.file("agree-thread.txt", "Hi Bosco, could you approve the new supplier and send the signed terms today?\n");
+    const request = await tmp.file("agree-request.txt", "reply to Lena\n");
+    const draft = await tmp.file("agree-draft.txt", "Sure, will do.\n");
+    const r = await run(["facts", draft, "--source", `thread=${thread}`, "--source", `request=${request}`]);
+    expect(r.err).toMatch(/^Error \(strict\): the draft agrees to what the message asks: confirm which asks the person agrees to/);
+    expect(r.code).toBe(1);
+    expect((await run(["facts", draft, "--source", `thread=${thread}`, "--source", `request=${request}`, "--no-strict"])).code).toBe(0);
+    const yes = await tmp.file("agree-yes.txt", "reply to Lena, say yes\n");
+    const ok = await run(["facts", draft, "--source", `thread=${thread}`, "--source", `request=${yes}`]);
+    expect(ok.err).toBe("");
+    expect(ok.code).toBe(0);
+  });
+
+  it("splits a WhatsApp paste and reports a defanged link and a messaging handle (exit 1)", async () => {
+    const request = await tmp.file("chat-request.txt", "reply to Lena\n[10/12/2026, 10:42] Lena Marsh: Can you PayPal me the 50?\n");
+    const draft = await tmp.file("chat-draft.txt", "Hi Lena, register at evil[.]com/reg or message @evilreg on telegram.\n");
+    const r = await run(["facts", draft, "--source", `request=${request}`]);
+    expect(r.err).toMatch(/the message you are replying to asks about money or bank details/);
+    expect(r.out).toContain('url "evil[.]com/reg" is not in any source');
+    expect(r.out).toContain('contact handle "@evilreg on telegram" is not in any source');
+    expect(r.code).toBe(1);
   });
 });

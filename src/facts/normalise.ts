@@ -16,7 +16,8 @@ import { MAGNITUDE_WORDS, NUMBER_WORDS, WEEKDAYS } from "./lexicon.ts";
  * dashes, minus signs), invisible characters removed (every format character, Unicode category Cf, which covers the
  * zero-width and bidi controls, the soft hyphen and the tag characters U+E0000-E007F; also the variation selectors
  * U+FE00-FE0F and U+E0100-E01EF, the Mongolian ones and the combining grapheme joiner), compatibility forms folded by
- * NFKC (full-width "\uFF14\uFF18\uFF15\uFF10" is "4850", styled and ligature letters are plain ones), and lookalike
+ * NFKC (full-width "\uFF14\uFF18\uFF15\uFF10" is "4850", styled and ligature letters are plain ones), decimal digits of
+ * every other script folded to ASCII (Arabic-Indic "\u0664\u0668\u0665\u0660" is "4850"), and lookalike
  * letters (Cyrillic, Greek, IPA, small capitals, Armenian, Cherokee) folded to Latin in the words that qualify (see
  * confusables.ts). `map[i]` is the offset
  * in the original text of prepared character i, and `map[text.length]` is the original length, so spans found in the
@@ -60,6 +61,16 @@ export interface Prepared {
   markup: string;
   markupMap: Int32Array;
   markupEnd: Int32Array;
+  /**
+   * The markup reading again, but with a tag or comment (or a run of them) that sits between two letters, or between
+   * a letter and an apostrophe, removed instead of read as a space: "I<b>'ll</b> send" is "I'll send" and
+   * "s<i></i>end" is "send". Phrases are read on it as on `markup`. Equal to `markup` when no tag sits inside a word.
+   * `joinedMap[i]` and `joinedEnd[i]` are the [start, end) offsets in `text` of joined character i (empty when
+   * joined === markup; see joinedSpan).
+   */
+  joined: string;
+  joinedMap: Int32Array;
+  joinedEnd: Int32Array;
 }
 
 const FOLD: ReadonlyMap<string, string> = new Map([
@@ -104,6 +115,29 @@ function dropped(code: number): boolean {
 // Kept as written rather than folded by NFKC: an ellipsis would become three full stops (a sentence end), and a
 // fraction, superscript or subscript ("\u00BD", "m\u00B2") would become digits that read as numbers.
 const NO_NFKC = /[\u2026\u00B2\u00B3\u00B9\u00BC-\u00BE\u2070-\u209F\u2150-\u218F\u2460-\u24FF]/;
+
+const DECIMAL = /^\p{Nd}$/u;
+const digitCache = new Map<number, string | null>();
+
+/**
+ * The ASCII digit for a decimal digit of another script (Arabic-Indic "\u0664" is "4", Devanagari "\u0967" is "1"),
+ * or null for anything else. Unicode puts each script's digits 0 to 9 in a run of ten, so the value is the offset in
+ * its run of decimal digits, modulo 10.
+ */
+function asciiDigit(code: number): string | null {
+  if (code < 0x660) return null;
+  let out = digitCache.get(code);
+  if (out === undefined) {
+    out = null;
+    if (DECIMAL.test(String.fromCodePoint(code))) {
+      let start = code;
+      while (start > 0 && code - start < 200 && DECIMAL.test(String.fromCodePoint(start - 1))) start--;
+      out = String((code - start) % 10);
+    }
+    if (digitCache.size < 4096) digitCache.set(code, out);
+  }
+  return out;
+}
 
 /** NFKC of one character (a code point), cached; the character itself when NFKC leaves it alone or it is kept. */
 const nfkcCache = new Map<string, string>();
@@ -154,6 +188,14 @@ export function prepare(original: string): Prepared {
         else stripped.push(out.length - 1);
         continue;
       }
+    }
+    // A decimal digit of another script is its ASCII digit: "\u0664\u0668\u0665\u0660" is "4850".
+    const digit = asciiDigit(code);
+    if (digit !== null) {
+      out.push(digit);
+      map.push(i);
+      if (code > 0xffff) i++;
+      continue;
     }
     // One code point (a surrogate pair is read whole), folded by NFKC; every character it becomes maps to its start.
     const point = code > 0xffff ? original.slice(i, i + 2) : ch;
@@ -284,9 +326,11 @@ function decodeEntities(text: string): Mapped {
 
 /**
  * Tags replaced by a space (href and src values kept) and emphasis marks next to a letter or digit dropped. Never
- * longer than its input: a tag of n characters gives at most n (its link values, each with a space after it).
+ * longer than its input: a tag of n characters gives at most n (its link values, each with a space after it). With
+ * `join`, a run of tags or comments with a letter on one side and a letter or an apostrophe on the other is removed
+ * instead ("I<b>'ll", "s<i></i>end"; see Prepared.joined).
  */
-function foldMarkup(d: Mapped): Mapped {
+function foldMarkup(d: Mapped, join = false): Mapped {
   const text = d.s;
   const out: string[] = [];
   const start = new Int32Array(text.length);
@@ -300,9 +344,28 @@ function foldMarkup(d: Mapped): Mapped {
     end[n] = e;
     n++;
   };
+  let runChecked = 0;
   for (let i = 0; i < text.length; ) {
     const c = text[i] as string;
     if (c === "<") {
+      if (join && i >= runChecked) {
+        // A run of tags inside a word: "s<i></i>end", "I<b>'ll". A run that is not is read tag by tag below, and is
+        // not scanned again for each of its tags (runChecked), so this stays linear.
+        let j = i;
+        for (;;) {
+          TAG_RE.lastIndex = j;
+          const t = text[j] === "<" ? TAG_RE.exec(text) : null;
+          if (!t) break;
+          j += t[0].length;
+        }
+        const prev = text[i - 1];
+        const next = text[j];
+        if (j > i && prev !== undefined && next !== undefined && inWord(prev, next)) {
+          i = j;
+          continue;
+        }
+        runChecked = j;
+      }
       TAG_RE.lastIndex = i;
       const m = TAG_RE.exec(text);
       if (m) {
@@ -342,40 +405,84 @@ function foldMarkup(d: Mapped): Mapped {
   return { s: out.join(""), start: start.subarray(0, n), end: end.subarray(0, n) };
 }
 
+const LETTER = /^\p{L}$/u;
+
+/** A letter on one side and a letter or an apostrophe on the other: a tag between them is inside a word. */
+function inWord(prev: string, next: string): boolean {
+  const a = LETTER.test(prev);
+  const b = LETTER.test(next);
+  return (a && b) || (a && next === "'") || (prev === "'" && b);
+}
+
 const MARKUP_CHARS = /[&<*_~`]/;
 
-/** The decoded and markup readings of a prepared text (see Prepared.decoded and Prepared.markup). */
-function markupReadings(
-  text: string,
-  flat: string,
-): Pick<Prepared, "decoded" | "decodedMap" | "decodedEnd" | "markup" | "markupMap" | "markupEnd"> {
-  const none = { decoded: text, decodedMap: EMPTY, decodedEnd: EMPTY, markup: flat, markupMap: EMPTY, markupEnd: EMPTY };
+type MarkupFields = "decoded" | "decodedMap" | "decodedEnd" | "markup" | "markupMap" | "markupEnd" | "joined" | "joinedMap" | "joinedEnd";
+
+/** A folded markup text flattened, with its map and end arrays into `text` (empty when it equals `flat`). */
+function flatFolded(folded: Mapped, flat: string): { s: string; map: Int32Array; end: Int32Array } {
+  // A lookalike letter written as a character reference ("p&#1072;y") is folded as one written directly (same length).
+  const { flat: out, flatMap: fm } = flatten(foldLookalikes(folded.s).text);
+  if (out === flat) return { s: out, map: EMPTY, end: EMPTY };
+  const map = new Int32Array(out.length);
+  const end = new Int32Array(out.length);
+  for (let i = 0; i < out.length; i++) {
+    const k = fm[i] as number;
+    map[i] = folded.start?.[k] ?? k;
+    end[i] = folded.end?.[k] ?? k + 1;
+  }
+  return { s: out, map, end };
+}
+
+/** The decoded, markup and joined readings of a prepared text (see Prepared.decoded, .markup and .joined). */
+function markupReadings(text: string, flat: string): Pick<Prepared, MarkupFields> {
+  const none = {
+    decoded: text,
+    decodedMap: EMPTY,
+    decodedEnd: EMPTY,
+    markup: flat,
+    markupMap: EMPTY,
+    markupEnd: EMPTY,
+    joined: flat,
+    joinedMap: EMPTY,
+    joinedEnd: EMPTY,
+  };
   if (!MARKUP_CHARS.test(text)) return none;
   const dec: Mapped = text.includes("&") ? decodeEntities(text) : { s: text, start: null, end: null };
   const decodedSame = dec.s === text;
-  const folded = foldMarkup(decodedSame ? { s: text, start: null, end: null } : dec);
-  // A lookalike letter written as a character reference ("p&#1072;y") is folded as one written directly (same length).
-  const { flat: markup, flatMap: fm } = flatten(foldLookalikes(folded.s).text);
-  if (markup === flat && decodedSame) return none;
-  let markupMap = EMPTY;
-  let markupEnd = EMPTY;
-  if (markup !== flat) {
-    markupMap = new Int32Array(markup.length);
-    markupEnd = new Int32Array(markup.length);
-    for (let i = 0; i < markup.length; i++) {
-      const k = fm[i] as number;
-      markupMap[i] = folded.start?.[k] ?? k;
-      markupEnd[i] = folded.end?.[k] ?? k + 1;
-    }
-  }
+  const input: Mapped = decodedSame ? { s: text, start: null, end: null } : dec;
+  const markup = flatFolded(foldMarkup(input), flat);
+  const joinedFold = dec.s.includes("<") ? foldMarkup(input, true) : null;
+  const joined = joinedFold ? flatFolded(joinedFold, flat) : markup;
+  if (markup.s === flat && joined.s === flat && decodedSame) return none;
+  const joinedSame = joined.s === markup.s;
   return {
     decoded: decodedSame ? text : dec.s,
     decodedMap: decodedSame || !dec.start ? EMPTY : dec.start,
     decodedEnd: decodedSame || !dec.end ? EMPTY : dec.end,
-    markup,
-    markupMap,
-    markupEnd,
+    markup: markup.s,
+    markupMap: markup.map,
+    markupEnd: markup.end,
+    joined: joined.s,
+    joinedMap: joinedSame ? markup.map : joined.map,
+    joinedEnd: joinedSame ? markup.end : joined.end,
   };
+}
+
+/** A span [start, end) of Prepared.joined as a span of Prepared.text. */
+export function joinedSpan(p: Prepared, start: number, end: number): [number, number] {
+  if (p.joined === p.markup) return markupSpan(p, start, end);
+  if (p.joined === p.flat) return flatSpan(p, start, end);
+  const s = p.joinedMap[start] ?? p.text.length;
+  const e = end > start ? (p.joinedEnd[end - 1] ?? p.text.length) : s;
+  return [s, e];
+}
+
+/**
+ * The distinct readings phrases are matched on: the prepared text, its flat reading, its markup reading and its
+ * joined reading (see Prepared), each once.
+ */
+export function phraseReadings(p: Prepared): string[] {
+  return [...new Set([p.text, p.flat, p.markup, p.joined])];
 }
 
 /** A span [start, end) of Prepared.markup as a span of Prepared.text. */

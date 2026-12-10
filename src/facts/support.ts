@@ -4,7 +4,7 @@ import type { FactSource } from "../types.ts";
 import { commitmentKeys, type CommitmentKey } from "./commitment.ts";
 import { extractDetailed, type Norm } from "./extract.ts";
 import { NAME_CONNECTORS } from "./lexicon.ts";
-import { WORD_RE, normaliseNameToken, numberKey, singular, vagueRange, weekdayOf, type Prepared } from "./normalise.ts";
+import { WORD_RE, normaliseNameToken, numberKey, phraseReadings, singular, vagueRange, weekdayOf, type Prepared } from "./normalise.ts";
 import { indexOffers, offerBacked, sourceOffers, type OfferIndex, type OfferObject } from "./offer.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 import { relationshipEvidence, type RelType } from "./relationship.ts";
@@ -54,12 +54,12 @@ export interface SourceIndex {
   offerIndex: OfferIndex;
 }
 
-/** The distinct readings of a prepared source: as written, flat (wrapped lines joined) and with markup folded. */
+/**
+ * The distinct readings of a prepared source: as written, flat (wrapped lines joined), with markup folded, and with
+ * tags inside a word joined (phraseReadings in normalise.ts).
+ */
 function readingsOf(p: Prepared): string[] {
-  const out = [p.text];
-  if (p.flat !== p.text) out.push(p.flat);
-  if (p.markup !== p.flat) out.push(p.markup);
-  return out;
+  return phraseReadings(p);
 }
 
 /** The offers a trusted source holds, read on every reading (readingsOf). */

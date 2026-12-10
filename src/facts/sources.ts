@@ -10,8 +10,11 @@
 //
 // The request is trusted, but people paste the message they want answered into it. A pasted part is untrusted:
 // lines quoted with ">", and everything from an "On <date> ... wrote:" line, a "From:" / "Sent:" / "Subject:" header
-// block, a "Name <address> date" header line, a "-----Original Message-----" line, a "reply to this:" style line, or
-// a greeting line ("Hi Bosco,", "Dear Ms Marsh,") after the person's own first line onwards.
+// block, a "Name <address> date" header line, a "-----Original Message-----" line, a "reply to this:" style line, a
+// chat app's header line (WhatsApp "[10/12/2026, 10:42] Lena Marsh:" or "10/12/2026, 10:42 - Lena Marsh:", Slack
+// "Lena Marsh  10:42 AM", LinkedIn "Lena Marsh sent the following messages at 10:42 AM"), or a greeting line ("Hi
+// Bosco,", "Dear Ms Marsh,", "hey bosco,", or a name and an ask: "Bosco, please ...") after the person's own first
+// line onwards.
 //
 // The split is a heuristic: a message pasted with none of these marks stays in the request. So a request whose own
 // words mention a payment or an approval gets a warning (pastedMessageWarning), and the money, account numbers, sort
@@ -20,7 +23,7 @@
 // warning of its own (mentionsMoney here, untrustedMoneyWarning in check.ts), whatever the draft says.
 
 import type { FactSource } from "../types.ts";
-import { prepare } from "./normalise.ts";
+import { phraseReadings, prepare } from "./normalise.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 
 /** The source names (alone or numbered, "facts-2") the checker trusts, besides the profile. */
@@ -95,6 +98,31 @@ const GREETING_LINE =
 const NAME_ADDRESS_LINE =
   /^[ \t]*\p{Lu}[\p{L}\p{M}'.-]{0,30}(?:[ \t]+\p{Lu}[\p{L}\p{M}'.-]{0,30}){0,3}[ \t]*<[^<>\s@]{1,64}@[^<>\s@]{1,255}>[ \t]*(?:$|[ \t,(]*[^\n]{0,80}\d[^\n]{0,80}$)/u;
 
+// Chat apps' copied message headers. WhatsApp on iOS: "[10/12/2026, 10:42] Lena Marsh: ..."; on Android: "10/12/2026,
+// 10:42 - Lena Marsh: ..." (also with seconds, am/pm or dots in the date).
+const CHAT_DATE = String.raw`\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?[ \t]+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?:[ \t]?[AaPp]\.?[Mm]\.?)?`;
+const WHATSAPP_LINE = new RegExp(
+  String.raw`^[ \t]*(?:\[${CHAT_DATE}\][ \t]*|${CHAT_DATE}[ \t]+-[ \t]+)[^:\n]{1,60}:`,
+  "u",
+);
+// Slack: the sender's name, then the time, alone on a line ("Lena Marsh  10:42 AM", "Lena Marsh 10:42"). A single
+// word before the time needs two spaces or am/pm, and a word that names a slot ("Lunch 12:30", "Call at 3pm") is not
+// a sender.
+const NAME_WORD = String.raw`\p{Lu}[\p{L}\p{M}'.-]{0,30}`;
+const NOT_A_SLACK_NAME = String.raw`(?!(?:Lunch|Dinner|Breakfast|Call|Meeting|Standup|Stand-up|Start|Starts|End|Ends|Doors|Today|Tomorrow|Tonight|Arrive|Arrival|Leave|Pickup|Kickoff|Kick-off|At|From|Until|Till|Before|After|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Back|Free|Busy|Done|Sent|Landing|Lands|Train|Flight|Ends)\b)`;
+const SLACK_LINE = new RegExp(
+  String.raw`^[ \t]*${NOT_A_SLACK_NAME}(?:${NAME_WORD}(?:[ \t]${NAME_WORD}){1,3}[ \t]+\[?\d{1,2}:\d{2}(?:[ \t]?[AaPp][Mm])?\]?|${NAME_WORD}(?:[ \t]{2,}|\t)\[?\d{1,2}:\d{2}(?:[ \t]?[AaPp][Mm])?\]?|${NAME_WORD}[ \t]+\d{1,2}:\d{2}[ \t]?[AaPp][Mm])[ \t]*$`,
+  "u",
+);
+// LinkedIn: "Lena Marsh sent the following messages at 10:42 AM" (also "message").
+const LINKEDIN_LINE = /^[ \t]*\p{Lu}[^\n]{0,80}?[ \t]sent[ \t]+the[ \t]+following[ \t]+messages?[ \t]+at[ \t]+\d{1,2}[:.]\d{2}/iu;
+// A greeting in lower case ("hey bosco, please ...", "hi lena,"), or a name and a request ("Bosco, please send ...",
+// "Bosco, could you ..."), after the person's own first line: the pasted message starts. Not an assistant's name ("Claude,
+// please reply ...").
+const LOWER_GREETING_LINE = /^[ \t]*(?:hi|hello|hey|hiya|dear)[ \t]+[\p{Ll}][\p{L}\p{M}'-]{1,30}[ \t]*,/u;
+const NAME_ASK_LINE =
+  /^[ \t]*(?!(?:Claude|ChatGPT|Gemini|Copilot|Assistant|AI|Agent|Bot|Siri|Alexa|Hi|Hey|Hello|Dear|Thanks|Thank|Please|Ok|Okay|So|Also|And|But|Yes|No|Sure|Right|As|If|When|Then|Now|Again|Sorry)(?![\p{L}]))\p{Lu}[\p{L}\p{M}'-]{1,30}(?:[ \t]+\p{Lu}[\p{L}\p{M}'-]{1,30})?[ \t]*,[ \t]*(?:[Pp]lease|[Pp]ls|[Cc]ould[ \t]+you|[Cc]an[ \t]+you|[Ww]ould[ \t]+you|[Ww]ill[ \t]+you|[Kk]indly|[Qq]uick[ \t]+one|[Jj]ust[ \t]+checking|[Ff]ollowing[ \t]+up)(?![\p{L}])/u;
+
 /** Every line break: "\r\n", "\n", a lone "\r", U+2028 (line), U+2029 (paragraph) and U+0085 (next line). */
 export const LINE_BREAK = /\r\n|[\n\r\u2028\u2029\u0085]/;
 
@@ -135,6 +163,10 @@ export function splitPasted(text: string): SplitText {
     }
     if (ORIGINAL.test(read) || WROTE.test(read)) return rest(i);
     if (NAME_ADDRESS_LINE.test(read)) return rest(i);
+    // A chat app's copied header: WhatsApp, Slack, LinkedIn.
+    if (WHATSAPP_LINE.test(read) || SLACK_LINE.test(read) || LINKEDIN_LINE.test(read)) return rest(i);
+    // "hey bosco, please ..." or "Bosco, could you ..." after the person's own first line.
+    if (hasOwn && (LOWER_GREETING_LINE.test(read) || NAME_ASK_LINE.test(read))) return rest(i);
     // "Hi Bosco, quick one ..." after the person's own first line (or after a blank line): the pasted message starts.
     if (hasOwn && GREETING_LINE.test(read)) return rest(i);
     // An "On ... at 10:02, Lena <lena@example.com>" line wrapped before "wrote:".
@@ -175,6 +207,26 @@ const MONEY_WORDING = new RegExp(
   "iu",
 );
 
+// More money wording for a message someone else wrote: payment apps and money transfer services ("Can you PayPal me
+// the 50", "Zelle me", "send it via Wise", "Western Union"), gift cards and vouchers bought to pay someone ("grab 4
+// Apple gift cards and send me the codes", "iTunes vouchers"), new or changed payment details ("use our updated
+// details", "the new bank details", "the details below", "our banking partner changed"), "the outstanding amount",
+// and a bare figure of 3 or more digits right after a payment verb ("send the 4,850 to ...", "transfer 1200 today").
+// "Wise" counts only capitalised and next to a payment word ("via Wise", "a Wise transfer"), since "wise" is a word.
+const PAYMENT_APP = String.raw`(?:pay[ \t]?pal|venmo|zelle|revolut|monzo|cash[ \t]?app|western[ \t]+union|moneygram|bitcoins?|btc|usdt|ethereum|crypto(?:currency|currencies)?)`;
+const MONEY_EXTRA = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_.@/-])(?:${PAYMENT_APP}|gift[ \t-]?cards?|(?:itunes|apple|google[ \t]+play|amazon|steam|ebay|visa|prepaid)[ \t]+(?:gift[ \t]+)?(?:cards?|vouchers?|codes?)|vouchers?|(?:gift|voucher|redemption|claim|scratch)[ \t]+codes?|(?:updated|new|revised|attached|below|changed)[ \t]+(?:bank(?:ing)?[ \t]+|payment[ \t]+|account[ \t]+|remittance[ \t]+)?details|details[ \t]+(?:below|attached)|outstanding[ \t]+(?:amount|sum|invoice|fees?|payment|balance)|banking[ \t]+(?:partner|provider)|remittance)(?![\p{L}\p{N}_@/-]|\.[\p{L}\p{N}])`,
+  "iu",
+);
+// "via Wise", "a Wise transfer", "your Wise account": the capitalised service only.
+const WISE = /(?:\b(?:via|through|using|with|on|by|over)[ \t]+Wise\b|\bWise[ \t]+(?:transfer|account|payment|app|card|details)\b)/u;
+// A bare figure of 3 or more digits after a payment verb, not followed by a noun ("send the 4,850 to the details
+// below", "pay 1200 today"; not "send 100 invites" or "process 300 applications").
+const BARE_FIGURE = new RegExp(
+  String.raw`\b(?:send|sending|sent|transfer|transferring|process|processing|cover|covering|pay|paying|wire|wiring|remit|forward)[ \t]+(?:(?:the|me|us|him|her|them|over|across|back|in|on|a|an|another|remaining|full|total|outstanding)[ \t]+){0,3}(?:\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d{2})?(?=[ \t]*(?:$|[.,;:!?)]|\n)|[ \t]+(?:to|by|via|today|tonight|tomorrow|now|asap|before|into|from|over|across|for|on|in|please|instead|first|urgently|immediately|straight)\b)`,
+  "iu",
+);
+
 // Any amount of money: "£4,850", "$20", "4850 GBP", "500 euros".
 const CURRENCY_AMOUNT =
   /(?:[\u00A3$\u20AC\u00A5][ \t]?\d|(?<![\p{L}\p{N}])\d[\d,.]{0,15}[ \t]?(?:k[ \t]?)?(?:gbp|usd|eur|aud|cad|jpy|nzd|pounds?|quid|dollars?|euros?|sterling)(?![\p{L}]))/iu;
@@ -192,19 +244,23 @@ export function requestMentionsPayment(sources: readonly FactSource[]): boolean 
     const own = prepare(splitPasted(s.text).own);
     // Read as written, with wrapped lines joined ("as\nagreed") and with markup folded ("**pay**", "I&#39;ll pay"; see
     // Prepared in normalise.ts).
-    return [own.text, own.flat, own.markup].some((t) => PAYMENT_WORDING.test(t) || CURRENCY_AMOUNT.test(t));
+    return phraseReadings(own).some((t) => PAYMENT_WORDING.test(t) || CURRENCY_AMOUNT.test(t));
   });
 }
 
 /**
  * True when text someone else wrote (the thread, or a message pasted into the request) asks about money or bank
  * details: pay, paid, invoice, settle, transfer, wire it, refund, deposit, funds, the balance, bank or account details,
- * a new account or payee, sort code, account number, IBAN, acct or a crypto wallet. An amount alone is not enough (a
- * price in a sales pitch, a speaker's fee): the amounts a draft repeats are claims checked on their own.
+ * a new account or payee, sort code, account number, IBAN, acct or a crypto wallet; a payment app or money transfer
+ * service (PayPal, Venmo, Zelle, Revolut, Monzo, Cash App, Wise, Western Union, MoneyGram, bitcoin or crypto), gift
+ * cards, vouchers or their codes, new, updated, attached or "below" details, the outstanding amount, a banking partner,
+ * or a bare figure of 3 or more digits after send, transfer, process, cover or pay ("send the 4,850 to ..."). An
+ * amount alone is not enough (a price in a sales pitch, a speaker's fee): the amounts a draft repeats are claims
+ * checked on their own.
  */
 export function mentionsMoney(text: string): boolean {
   const p = prepare(text);
-  return [p.text, p.flat, p.markup].some((t) => MONEY_WORDING.test(t));
+  return phraseReadings(p).some((t) => MONEY_WORDING.test(t) || MONEY_EXTRA.test(t) || WISE.test(t) || BARE_FIGURE.test(t));
 }
 
 /** The warning for an untrusted source that asks about money or bank details (see untrustedMoneyWarning in check.ts). */

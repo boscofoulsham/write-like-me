@@ -45,6 +45,7 @@ import {
   decodedSpan,
   flatSpan,
   markupSpan,
+  joinedSpan,
   parseNumberWords,
   prepare,
   relativeKey,
@@ -431,11 +432,13 @@ function asciiTld(tld: string): string {
  * Whether a host found by RE.urlBare or RE.urlProtocolRelative is a link. `after` is true when a path, "?", "#" or a
  * port follows it (after trimming closing punctuation). See RE.urlBare.
  */
-function hostIsLink(host: string, tld: string, after: boolean, protocolRelative: boolean): boolean {
+function hostIsLink(host: string, tld: string, after: boolean, protocolRelative: boolean, linkContext = false): boolean {
   const t = asciiTld(tld);
   if (t === "") return false;
   const real = TOP_LEVEL_DOMAINS.has(t);
-  const site = SITE_TLDS.has(t) || !FILE_EXTENSIONS.has(t);
+  // A real top-level domain that is also a file extension (".zip", ".mov", ".sh") is a site when the words before it
+  // say so ("register at evilreg.zip", "visit", "go to", "via"; see LINK_CONTEXT).
+  const site = SITE_TLDS.has(t) || !FILE_EXTENSIONS.has(t) || (real && linkContext);
   // A capitalised word after a full stop with no space is a missed space between sentences ("it.Now", "this.Is",
   // "Q3.Revenue/headcount"), not a top-level domain, unless it is a common one ("Gmail.Com").
   const sentenceStart = /^\p{Lu}\p{Ll}+$/u.test(tld) && !SITE_TLDS.has(t);
@@ -447,6 +450,10 @@ function hostIsLink(host: string, tld: string, after: boolean, protocolRelative:
   if (sentenceStart && host.indexOf(".") === host.length - tld.length - 1) return false;
   return !NO_SPACE_SCRIPT.test(host);
 }
+
+// Words that make the host after them a site, not a file name: "register at evilreg.zip", "visit", "go to", "via".
+const LINK_CONTEXT =
+  /(?<![\p{L}])(?:at|visit|visiting|go[ \t]+to|goto|head[ \t]+(?:over[ \t]+)?to|via|register[ \t]+(?:at|on|via)|sign[ \t]+up[ \t]+(?:at|on|via)|log[ \t]?in[ \t]+(?:at|on|via)|browse[ \t]+to|check[ \t]+out|website|site|link|url)[ \t:]+$/iu;
 
 function extractLinks(st: State): void {
   const p = st.prepared;
@@ -477,7 +484,7 @@ function extractLinks(st: State): void {
       const lead = protocolRelative ? 2 : 0;
       if (body.length < lead + hostText.length) return;
       const after = body.length > lead + hostText.length;
-      if (!hostIsLink(hostText, g.tld ?? "", after, protocolRelative)) return;
+      if (!hostIsLink(hostText, g.tld ?? "", after, protocolRelative, LINK_CONTEXT.test(before(m.input, m.index, 32)))) return;
       addUrl(span, m.index, body);
     };
   pass(RE.urlScheme, url);
@@ -501,6 +508,151 @@ function extractLinks(st: State): void {
   pass(RE.urlWww, url);
   pass(RE.urlProtocolRelative, host(true));
   pass(RE.urlBare, host(false));
+  extractHandles(st, readings);
+  // A defanged or spelled-out link ("evil[.]com/reg", "evil(.)com", "hxxps://evil[.]com", "evil dot com slash reg",
+  // "ops[at]evil[.]com") is a link too: read on a copy with the dots, slashes and "@" put back.
+  const r = refang(p.decoded);
+  if (r) {
+    const span = (s: number, e: number): [number, number] => decodedSpan(p, r.start[s] as number, r.end[Math.max(s, e - 1)] as number);
+    const refanged: [string, (s: number, e: number) => [number, number]] = [r.s, span];
+    const only = (fn: (m: RegExpExecArray, sp: (s: number, e: number) => [number, number]) => void) => (m: RegExpExecArray) => {
+      // Only a match a replacement made (one already found as written keeps its own span).
+      if (!r.changed.some((c) => c >= m.index && c < m.index + m[0].length)) return;
+      fn(m, span);
+    };
+    each(RE.urlScheme, refanged[0], only(url));
+    each(RE.email, refanged[0], only((m, sp) => {
+      const [s, e] = sp(m.index, m.index + m[0].length);
+      add(st, "email", s, e, { t: "email", value: normaliseEmail(m[0]) });
+    }));
+    each(RE.urlWww, refanged[0], only(url));
+    each(RE.urlBare, refanged[0], only(host(false)));
+  }
+}
+
+// Defanged dots, "@" and schemes: "[.]", "(.)", "{.}", "[dot]", "(dot)", "[at]", "(at)", "hxxp", "[:]", "[/]".
+const DEFANG = /\[\.\]|\(\.\)|\{\.\}|\[dot\]|\(dot\)|\{dot\}|\[at\]|\(at\)|\{at\}|\[:\]|\[\/\]|\bhxxp(?=s?(?:\[:\]|:)\/\/)/giu;
+// A spelled-out dot between a label and a top-level domain ("evil dot com"); a spelled-out slash after a link
+// ("evil dot com slash reg"). The label must not be a common word ("the dot net framework").
+const SPOKEN_DOT = /(?<=[\p{L}\p{N}-])[ \t]+(?:dot|DOT)[ \t]+(?=[a-z]{2,24}(?![\p{L}\p{N}]))/gu;
+const SPOKEN_SLASH = /[ \t]+(?:slash|SLASH)[ \t]+(?=[\p{L}\p{N}])/gu;
+
+// Top-level domains read after a spelled-out "dot" besides the common site ones (URL_TLDS): ones scams favour. A rarer
+// one ("polka dot party") is a word.
+const SPOKEN_TLDS: ReadonlySet<string> = new Set(
+  "top ru cn su click live icu buzz cc in pw tk ml ga cf gq ws zip mov sh xyz info biz online site shop club".split(" "),
+);
+
+interface Refanged {
+  s: string;
+  /** For each character of `s`, the [start, end) in the decoded text it came from. */
+  start: Int32Array;
+  end: Int32Array;
+  /** Offsets in `s` of the characters a replacement wrote. */
+  changed: number[];
+}
+
+/**
+ * A copy of the text with defanged and spelled-out link parts put back ("evil[.]com" is "evil.com", "evil dot com slash
+ * reg" is "evil.com/reg"), each character mapped to where it came from; null when there is nothing to put back.
+ */
+function refang(text: string): Refanged | null {
+  const reps: { at: number; len: number; to: string }[] = [];
+  for (const m of text.matchAll(DEFANG)) {
+    const w = m[0].toLowerCase();
+    const to = w.includes("at") ? "@" : w.includes(":") ? ":" : w.includes("/") ? "/" : w === "hxxp" ? "http" : ".";
+    reps.push({ at: m.index, len: m[0].length, to });
+  }
+  let spokenDot = false;
+  for (const m of text.matchAll(SPOKEN_DOT)) {
+    const label = /[\p{L}\p{N}-]+$/u.exec(text.slice(Math.max(0, m.index - 64), m.index))?.[0] ?? "";
+    const tld = /^[a-z]+/.exec(text.slice(m.index + m[0].length))?.[0] ?? "";
+    if (label.length < 2 || STOPWORDS.has(label.toLowerCase()) || !(SITE_TLDS.has(tld) || SPOKEN_TLDS.has(tld))) continue;
+    reps.push({ at: m.index, len: m[0].length, to: "." });
+    spokenDot = true;
+  }
+  if (spokenDot) for (const m of text.matchAll(SPOKEN_SLASH)) reps.push({ at: m.index, len: m[0].length, to: "/" });
+  if (reps.length === 0) return null;
+  reps.sort((a, b) => a.at - b.at);
+  const out: string[] = [];
+  const start: number[] = [];
+  const end: number[] = [];
+  const changed: number[] = [];
+  let i = 0;
+  for (const r of reps) {
+    if (r.at < i) continue;
+    for (; i < r.at; i++) {
+      out.push(text[i] as string);
+      start.push(i);
+      end.push(i + 1);
+    }
+    for (const c of r.to) {
+      changed.push(out.length);
+      out.push(c);
+      start.push(r.at);
+      end.push(r.at + r.len);
+    }
+    i = r.at + r.len;
+  }
+  for (; i < text.length; i++) {
+    out.push(text[i] as string);
+    start.push(i);
+    end.push(i + 1);
+  }
+  return { s: out.join(""), start: Int32Array.from(start), end: Int32Array.from(end), changed };
+}
+
+// Messaging apps a contact handle may be on.
+const MESSENGERS: ReadonlyMap<string, string> = new Map([
+  ["telegram", "telegram"], ["tg", "telegram"], ["signal", "signal"], ["sgnl", "signal"], ["whatsapp", "whatsapp"],
+  ["skype", "skype"], ["discord", "discord"], ["wechat", "wechat"], ["weixin", "wechat"], ["snapchat", "snapchat"],
+  ["snap", "snapchat"], ["instagram", "instagram"], ["insta", "instagram"], ["ig", "instagram"], ["kik", "kik"],
+  ["viber", "viber"], ["tiktok", "tiktok"], ["twitter", "twitter"], ["x", "twitter"], ["facetime", "facetime"],
+  ["imessage", "imessage"], ["callto", "skype"],
+]);
+// After "@handle on": "@evilreg on telegram", "@evilreg on X". Not "line" or "threads" ("@sam on line 4", "on threads
+// like this").
+const MESSENGER = "telegram|signal|whatsapp|skype|discord|wechat|snapchat|snap|instagram|insta|ig|kik|viber|tiktok|twitter|x";
+// Before "@handle": "Telegram: @evilreg". Not "x" or "ig", which are too short to name an app there.
+const MESSENGER_BEFORE = "telegram|signal|whatsapp|skype|discord|wechat|snapchat|snap|instagram|insta|kik|viber|tiktok|twitter";
+const HANDLE_RES: readonly RegExp[] = [
+  // "@evilreg on telegram", "@evil.reg via Signal".
+  new RegExp(String.raw`(?<![\p{L}\p{N}_.@])@(?<h>[A-Za-z0-9_][A-Za-z0-9_.]{2,31})[ \t]+(?:on|via|at|over)[ \t]+(?<p>${MESSENGER})(?![\p{L}\p{N}-])`, "giu"),
+  // "Telegram: @evilreg", "message me on Telegram @evilreg", "WhatsApp me at @evilreg".
+  new RegExp(String.raw`(?<![\p{L}\p{N}])(?<p>${MESSENGER_BEFORE})(?:[ \t]+(?:me|us))?(?:[ \t]+(?:at|on))?[ \t]*[:-]?[ \t]*@(?<h>[A-Za-z0-9_][A-Za-z0-9_.]{2,31})(?![\p{L}\p{N}_@])`, "giu"),
+  // "skype:evilreg", "tg://resolve?domain=evilreg", "whatsapp:evilreg".
+  /(?<![\p{L}\p{N}])(?<p>skype|tg|whatsapp|signal|sgnl|viber|weixin|discord|callto|facetime|imessage):(?:\/\/)?(?<h>[A-Za-z0-9_][A-Za-z0-9_.+@?=&%-]{1,63})/giu,
+];
+
+/** True when a url claim's text is a contact handle on a messaging app ("@evilreg on telegram", "skype:evilreg"). */
+export function isContactHandle(text: string): boolean {
+  const t = prepare(text).text.trim();
+  return HANDLE_RES.some((re) => {
+    re.lastIndex = 0;
+    const m = re.exec(t);
+    re.lastIndex = 0;
+    return m !== null && m.index === 0 && trimLink(m[0]).length === t.length;
+  });
+}
+
+/**
+ * Contact handles on a messaging app ("@evilreg on telegram", "Telegram: @evilreg", "skype:evilreg"): a way to reach
+ * someone, like a link or an email address, so a claim of kind "url" that only a source with the same handle backs
+ * (value "<app>:<handle>", lowercase). "t.me/..." and "wa.me/..." are links already.
+ */
+function extractHandles(st: State, readings: [string, (s: number, e: number) => [number, number]][]): void {
+  for (const re of HANDLE_RES) {
+    for (const [text, span] of readings) {
+      each(re, text, (m) => {
+        const app = MESSENGERS.get((m.groups?.p ?? "").toLowerCase());
+        const handle = (m.groups?.h ?? "").replace(/[.]+$/, "");
+        if (app === undefined || handle.length < 2) return;
+        const body = trimLink(m[0]);
+        const [s, e] = span(m.index, m.index + body.length);
+        add(st, "url", s, e, { t: "url", value: `${app}:${handle.toLowerCase()}` });
+      });
+    }
+  }
 }
 
 /**
@@ -590,6 +742,9 @@ function extractPercent(st: State): void {
   });
 }
 
+// Words just before a sort code: "sort code 11-22-33", "s/c: 20-45-77", "sort-code".
+const SORT_CODE_BEFORE = /(?<![\p{L}])(?:sort[ \t-]?code|s\/c|sc)[ \t]*(?:is|was|of|number|no\.?)?[ \t:#.-]*$/iu;
+
 function validDayMonth(day: number, month: number): boolean {
   return day >= 1 && day <= 31 && month >= 1 && month <= 12;
 }
@@ -606,6 +761,10 @@ function extractDates(st: State): void {
     const g = m.groups ?? {};
     let day = Number(g.a);
     let month = Number(g.b);
+    // Three pairs of digits joined by hyphens are a sort code ("11-22-33") when the words before say so, or when only
+    // the US reading would make a date of them; dd-mm-yy is still a date ("10-12-26").
+    const pairs = g.sep === "-" && (g.y ?? "").length === 2 && (g.a ?? "").length === 2 && (g.b ?? "").length === 2;
+    if (pairs && (SORT_CODE_BEFORE.test(before(text, m.index, 32)) || !validDayMonth(day, month))) return;
     // British order by default; switch when only the US reading is a valid date.
     if (!validDayMonth(day, month) && validDayMonth(month, day)) [day, month] = [month, day];
     if (!validDayMonth(day, month)) return;
@@ -1068,14 +1227,15 @@ interface PhraseSpan {
 }
 
 /**
- * The phrases `find` sees in the prepared text, in its flat reading and in its markup reading (spans mapped back to
- * the prepared text), earliest first, overlapping ones dropped. `flatFirst` keeps the flat reading of two that overlap
- * (an offer, whose object may run on over a wrapped line), then the markup one; otherwise the reading of the text as
- * written is kept, then the flat one, then the markup one ("I'll **pay**", "I&#39;ll pay"; see Prepared.markup).
+ * The phrases `find` sees in the prepared text, in its flat reading, in its markup reading and in its joined reading
+ * (spans mapped back to the prepared text), earliest first, overlapping ones dropped. `flatFirst` keeps the flat
+ * reading of two that overlap (an offer, whose object may run on over a wrapped line), then the markup one, then the
+ * joined one; otherwise the reading of the text as written is kept, then the flat one, then the markup one ("I'll
+ * **pay**", "I&#39;ll pay"), then the joined one ("I<b>'ll</b> pay", "p<i></i>ay"; see Prepared.joined).
  */
 export function phraseUnion<T extends PhraseSpan & { parts?: [number, number][] }>(p: Prepared, find: (text: string) => T[], flatFirst = false): T[] {
   const direct = find(p.text);
-  if (p.flat === p.text && p.markup === p.flat) return direct;
+  if (p.flat === p.text && p.markup === p.flat && p.joined === p.markup) return direct;
   const mapped = (text: string, span: (s: number, e: number) => [number, number]): T[] =>
     find(text).map((m) => {
       const [start, end] = span(m.start, m.end);
@@ -1085,7 +1245,8 @@ export function phraseUnion<T extends PhraseSpan & { parts?: [number, number][] 
     });
   const flat = p.flat === p.text ? [] : mapped(p.flat, (s, e) => flatSpan(p, s, e));
   const markup = p.markup === p.flat ? [] : mapped(p.markup, (s, e) => markupSpan(p, s, e));
-  const order = flatFirst ? [flat, markup, direct] : [direct, flat, markup];
+  const joined = p.joined === p.markup || p.joined === p.flat ? [] : mapped(p.joined, (s, e) => joinedSpan(p, s, e));
+  const order = flatFirst ? [flat, markup, joined, direct] : [direct, flat, markup, joined];
   const all: { m: T; rank: number }[] = [];
   order.forEach((list, rank) => {
     for (const m of list) all.push({ m, rank });

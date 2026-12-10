@@ -46,9 +46,15 @@
 //   the same group. The parts of a listed object are split at "and", "or", "plus" and at a comma before "the", "a",
 //   "my" and the like ("the deck, the NDA and the cap table" is three parts). A verb after "and" or "or" with its own
 //   object or particle ("I'll sign the NDA and send it back") ends the object and is a promise of its own.
+// - Also: "I plan to / I'm planning to / I intend to" and "I would" with an action verb ("I would send it Friday"; not
+//   an ability or an opinion, "I would explain it differently", nor reported or hypothetical: "I hoped that we would
+//   sign", "thought I would drop a note"), "pop / shoot / drop / fire ... over or across" (a send) and "shoot you an
+//   email" (a message), "speak at" ("I'll speak at the meetup"), "Please find attached the deck" and "please find the
+//   deck attached" (a send already made), and "Expect the deck from me" (a send, or a call: "expect a call from me").
 // - Known limits: an offer written without a trigger ("Do you want me to send it?", "Can I send you my CV?", "it
-//   would mean a lot if I could send you an update", "Will do!", "On it.", "The deck is on its
-//   way", "You'll have it by Friday", "Here's the contract") is not found, and a verb outside the list ("I'll make
+//   would mean a lot if I could send you an update", "The deck is on its
+//   way", "You'll have it by Friday", "Here's the contract") is not found ("Will do!" and "On it." are affirmatives
+//   that agree to whatever the message asks: see agree.ts), and a verb outside the list ("I'll make
 //   dinner") is not an offer. Progressive forms are read for send verbs only: "I'm booking the room" or "I'm
 //   checking with Sam" is missed, and so is "I'm emailing to ask" (left out on purpose: it is usually the message
 //   itself). "Sending ..." needs "over" or "now" in its sentence, so "Sending the contract tomorrow." is missed.
@@ -103,7 +109,8 @@ type Trigger =
   | "sending"
   | "have"
   | "present"
-  | "imperative";
+  | "imperative"
+  | "plan";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Verbs
@@ -234,9 +241,28 @@ function verbPhrase(
     case "drop": {
       const line = within(words, i + 1, 3, "line", "note", "message", "email", "text");
       if (line >= 0) return { key: "call", last: i, used: [i, line] };
-      const k = within(words, i + 1, 3, "over", "off", "round");
+      const k = within(words, i + 1, 3, "over", "off", "round", "across");
       return k >= 0 ? { key: "send", last: i, used: [i, k] } : null;
     }
+    case "pop":
+    case "shoot":
+    case "whizz":
+    case "fire": {
+      // "I'll shoot you an email", "fire over a note": a message; "I'll pop it over", "shoot the deck across": a send.
+      // Not "pop in" or "fire away".
+      if (word !== "pop") {
+        const line = within(words, i + 1, 3, "line", "note", "message", "email", "text", "dm");
+        if (line >= 0) return { key: "call", last: i, used: [i, line] };
+      }
+      const k = within(words, i + 1, 4, "over", "across", "round");
+      return k >= 0 ? { key: "send", last: i, used: [i, k] } : null;
+    }
+    case "speak":
+      // "I'll speak at the meetup", "happy to speak on the panel": not "speak soon" or "speak to Sam".
+      if (next === "at") return { key: "speak", last: i + 1 };
+      return next === "on" && (after === "the" || after === "a" || after === "your" || after === "our") && within(words, i + 3, 2, "panel", "stage", "podcast", "show", "programme", "program") >= 0
+        ? { key: "speak", last: i + 1 }
+        : null;
     case "put": {
       const k = within(words, i + 1, 3, "in");
       if (k >= 0 && words[k + 1]?.w === "touch") return { key: "intro", last: i, used: [i, k, k + 1] };
@@ -328,7 +354,7 @@ function verbPhrase(
   // "I'd agree with that", "I'll agree with Sam": an opinion, not an agreement to something.
   if (word === "agree" && next === "with") return null;
   if (!lenient) {
-    if (verb.ability && (trigger === "can" || trigger === "love")) return null;
+    if (verb.ability && (trigger === "can" || trigger === "love" || trigger === "would")) return null;
     if (trigger === "love" && (!LOVE_KEYS.has(verb.key) || word === "share")) return null;
     // "I'll update you" and "I'll introduce myself" are sign-offs and greetings, not offers.
     if (word === "update" && next === "you") return null;
@@ -493,6 +519,11 @@ const TRIGGERS: readonly { re: RegExp; trigger: Trigger }[] = [
   { trigger: "love", re: new RegExp(String.raw`${B}(?:I|we)(?:'d|${S}would)${S}(?:love|like|be${S}keen)${S}to(?=[ \t])`, "giu") },
   { trigger: "let-me", re: new RegExp(String.raw`${B}let${S}me(?=[ \t])`, "giu") },
   { trigger: "owe", re: new RegExp(String.raw`${B}(?:I|we)${S}owe${S}you(?![\p{L}])`, "giu") },
+  // "I plan to send the deck", "we're planning to host it": a plan the reader will hold the writer to.
+  { trigger: "plan", re: new RegExp(String.raw`${B}(?:I|we)(?:${S}plan|'m${S}planning|${S}am${S}planning|'re${S}planning|${S}are${S}planning|${S}intend|'m${S}intending)${S}to(?=[ \t])`, "giu") },
+  // "I would send it over Friday": a promise when an action verb follows (not one that states an ability or an
+  // opinion: "I would explain it differently", "I would write it as ...").
+  { trigger: "would", re: new RegExp(String.raw`${B}(?:I|we)${S}would(?=[ \t])`, "giu") },
 ];
 
 // Extra triggers in a source: "offer to send", "promised to send", "I'd send".
@@ -513,6 +544,9 @@ const IMPERATIVE_BEFORE = /(?:^|[.!?;:,\n][ \t"')\]]*|(?:^|[ \t,])(?:and|then|so
 // Words just before "can"/"could" that make it part of a clause, not an offer ("so we can send", "if I can help").
 const SUBORDINATE_BEFORE =
   /(?<![\p{L}])(?:so|that|if|how|what|whether|when|where|until|unless|before|after|which|while|as|because|though|than|once|whatever|wherever|anything|everything|all|best|most|way|sure|hope|wish|think)[ \t,]{1,3}$/iu;
+// Words just before "I would" that make it reported or hypothetical, not a promise ("I had hoped that we would sign",
+// "thought I would drop everyone a note", "anything that I would sign").
+const REPORTED_BEFORE = /(?<![\p{L}])(?:that|thought|think|hoped|hope|said|says|knew|know|wish|wished|guess|suppose|supposed|figured|assumed|expected|wondered|felt|yet|than|who|which|where|what|how|why|when)[ \t,]{1,3}$/iu;
 // Words just before "will" that make it a question or a doubt, not a promise ("not sure I'll", "if we will").
 const DOUBT_BEFORE = /(?<![\p{L}])(?:if|whether|doubt|wonder|unless|not[ \t]+sure|don't[ \t]+know|whatever)[ \t,]{1,3}$/iu;
 // "Not happy to", "never happy to".
@@ -777,7 +811,8 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
       // A negation, a doubt or a subordinate clause over a line break still counts ("not sure\nI'll").
       const folded = back.replace(/\s+/g, " ");
       if (trigger === "can" && SUBORDINATE_BEFORE.test(folded)) continue;
-      if ((trigger === "will" || trigger === "ill") && DOUBT_BEFORE.test(folded)) continue;
+      if ((trigger === "will" || trigger === "ill" || trigger === "plan" || trigger === "would") && DOUBT_BEFORE.test(folded)) continue;
+      if (trigger === "would" && !lenient && REPORTED_BEFORE.test(folded)) continue;
       if (trigger === "bare-will" && !writerIsSubject(text, start)) continue;
       if (trigger === "imperative" && !IMPERATIVE_BEFORE.test(back)) continue;
       if (trigger === "sending") {
@@ -821,6 +856,8 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
   // One at a time: a spread of a very long list overflows the call stack.
   for (const o of toFollow(text)) all.push(o);
   for (const o of onMe(text)) all.push(o);
+  for (const o of findAttached(text)) all.push(o);
+  for (const o of expectFromMe(text)) all.push(o);
   all.sort((a, b) => a.start - b.start || b.end - a.end);
   const out: OfferMatch[] = [];
   let lastEnd = -1;
@@ -883,6 +920,48 @@ function onMe(text: string): OfferMatch[] {
     const what = m.groups?.what ?? "";
     const at = m.index + m[0].toLowerCase().indexOf(what.toLowerCase());
     out.push({ key: "buy", object: [foldWord(what.toLowerCase())], parts: [[at, at + what.length]], start: m.index, end: m.index + m[0].length });
+  }
+  return out;
+}
+
+// "Please find attached the deck", "please find the deck attached", "Please find enclosed my CV": a send already made.
+const FIND_ATTACHED = /(?<![\p{L}])please[ \t]+find[ \t]+(?:(?<now>attached|enclosed)(?![\p{L}])|(?<what>(?:[\p{L}\p{N}'-]+[ \t]+){1,5}?)(?:attached|enclosed)(?![\p{L}]))/giu;
+
+function findAttached(text: string): OfferMatch[] {
+  const out: OfferMatch[] = [];
+  FIND_ATTACHED.lastIndex = 0;
+  for (const m of text.matchAll(FIND_ATTACHED)) {
+    const end = m.index + m[0].length;
+    const hit: VerbHit = { key: "send", head: -1, last: -1, used: [] };
+    // The object is between "find" and "attached", or after "attached" (also after "the enclosed": "please find the
+    // enclosed pictures").
+    const between = m.groups?.what;
+    const what = between !== undefined && between.trim().split(/[ \t]+/).every((w) => DETERMINERS.has(w.toLowerCase())) ? undefined : between;
+    const from = what === undefined ? end : end - m[0].length + m[0].toLowerCase().lastIndexOf(what.toLowerCase());
+    const words = wordsAfter(text, from).filter((w) => what === undefined || w.e <= from + what.length);
+    out.push({ key: "send", ...readObject(words, hit), start: m.index, end });
+  }
+  return out;
+}
+
+// "Expect the deck from me by Friday", "expect a call from me": a promise of a send or a call. Not "don't expect
+// much from me".
+const EXPECT_FROM_ME = /(?<![\p{L}'])expect[ \t]+(?<what>(?:[\p{L}\p{N}'-]+[ \t]+){1,5}?)from[ \t]+(?:me|us)(?![\p{L}])/giu;
+const CALL_WORDS: ReadonlySet<string> = new Set(["call", "ring", "phone", "text", "message", "ping", "dm", "line"]);
+
+function expectFromMe(text: string): OfferMatch[] {
+  const out: OfferMatch[] = [];
+  EXPECT_FROM_ME.lastIndex = 0;
+  for (const m of text.matchAll(EXPECT_FROM_ME)) {
+    if (NEGATED_BEFORE.test(text.slice(Math.max(0, m.index - 24), m.index).replace(/\s+/g, " "))) continue;
+    if (/(?:don't|do[ \t]+not|never|won't)[ \t]+$/i.test(text.slice(Math.max(0, m.index - 12), m.index))) continue;
+    const what = m.groups?.what ?? "";
+    const from = m.index + m[0].indexOf(what);
+    const words = wordsAfter(text, from).filter((w) => w.e <= from + what.length);
+    if (words.some((w) => w.w === "much" || w.w === "nothing" || w.w === "anything" || w.w === "more" || w.w === "less" || w.w === "miracles")) continue;
+    const read = readObject(words, { key: "send", head: -1, last: -1, used: [] });
+    const key = read.object.some((w) => CALL_WORDS.has(w)) ? "call" : "send";
+    out.push({ key, object: read.object, parts: read.parts, start: m.index, end: m.index + m[0].length });
   }
   return out;
 }

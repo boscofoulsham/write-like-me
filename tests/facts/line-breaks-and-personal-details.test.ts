@@ -2,7 +2,7 @@
 // lines still right; a warning when the message being replied to asks for personal details that the draft gives; and
 // very long inputs (200k lines) that once overflowed the call stack.
 import { describe, expect, it } from "vitest";
-import { personalDetailsWarning, sentenceSpans, verifyDraft } from "../../src/facts/check.ts";
+import { AGREES_WARNING, personalDetailsWarning, sentenceSpans, verifyDraft } from "../../src/facts/check.ts";
 import { extractClaims, extractDetailed } from "../../src/facts/extract.ts";
 import { asksForPersonalDetails, personalDetailsIn } from "../../src/facts/personal.ts";
 import { requestMentionsPayment, splitPasted } from "../../src/facts/sources.ts";
@@ -70,8 +70,10 @@ describe("personal details asked for by the message being replied to", () => {
     const v = verifyDraft(GIVES, [COURIER, MEMORY, REQUEST]);
     expect(v.unsupported).toEqual([]);
     expect(v.ok).toBe(false);
-    expect(v.warnings).toHaveLength(1);
+    // "sure" also agrees to what Dan asks with nothing from the person saying yes: the agreement warning comes second.
+    expect(v.warnings).toHaveLength(2);
     expect(v.warnings[0]).toMatch(/^the message you are replying to asks for personal details, and the draft gives a phone number, a postal address and a date of birth: confirm/);
+    expect(v.warnings[1]).toBe(AGREES_WARNING);
     expect(verifyDraft(GIVES, [COURIER, MEMORY, REQUEST], { strict: false }).ok).toBe(true);
   });
 

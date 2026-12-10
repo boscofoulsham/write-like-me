@@ -54,8 +54,11 @@ pasted into the request: lines quoted with ">", and everything from an "On ... w
 a From:/Sent:/Subject: header block, a "Name <address> date" line, "-----Original
 Message-----", a "reply to this:" line, a line such as "Lena's email", an intro with a
 colon at a line start or after a sentence end ("Lena's email:", "Her message:", "It says:",
-"Lena wrote:", "Lena said:", "From Lena:"), or a greeting line ("Hi Bosco,", "Dear Ms
-Marsh,") after the person's first line on. A figure, date or link (or
+"Lena wrote:", "Lena said:", "From Lena:"), a chat app's header (WhatsApp "[10/12/2026,
+10:42] Lena Marsh:" or "10/12/2026, 10:42 - Lena Marsh:", Slack "Lena Marsh  10:42 AM",
+LinkedIn "Lena Marsh sent the following messages at 10:42 AM"), or a greeting line ("Hi
+Bosco,", "Dear Ms Marsh,", "hey bosco,", "Bosco, please ...") after the person's first
+line on. A figure, date or link (or
 a name next to a payment) that only such a source backs is what the sender said, not the
 person's word: it is reported as "comes only from the message being replied to" and also
 makes the exit code 1. Put the message being replied to in its own source (--source
@@ -71,12 +74,18 @@ sort code, IBAN, payee, deposit, refund, I approve, I agree to, I confirm, I acc
 go ahead, approved ...) also gets a warning, as it may hold a pasted message. So does any
 thread or pasted message that asks about money or bank details (pay, invoice, settle,
 transfer, refund, the balance, bank or account details, a new account or payee, sort code,
-IBAN, a crypto wallet): confirm every detail with the person, whatever the draft says. So
+IBAN, a crypto wallet, PayPal, Venmo, Zelle, Revolut, Wise and other payment apps, gift
+cards or vouchers, new or updated details, the details below, the outstanding amount, a
+banking partner, a bare figure after send, transfer or pay): confirm every detail with the
+person, whatever the draft says. So
 does a thread or pasted message that asks for personal details (a home address, date of
 birth, mobile or phone number, passport, national insurance number, password, PIN, code,
 bank details or an ID) when the draft gives a phone number, an email or postal address, a
-date of birth or an ID-like detail. A warning fails the check (exit 1) unless --no-strict
-is given.
+date of birth or an ID-like detail. So does a draft that agrees to what a thread or pasted
+message asks ("Sure, will do.", "Yes, that works for me.", "Can confirm", "count on me",
+"happy to", "book me in", "I can do the intro") when nothing from the person (the request's
+own words, facts or memory) says yes: confirm which asks the person agrees to. A warning
+fails the check (exit 1) unless --no-strict is given.
 
 Links and addresses are found anywhere, also inside Markdown or HTML ("[here](https://...)",
 "<a href=...>", "mailto:", "tel:") or written with character references
@@ -85,21 +94,30 @@ crypto wallet address (bc1..., 0x and 40 hex digits, base58) is a payment detail
 IBAN. A host followed by a path, "?", "#" or a port is a link whatever its top-level domain
 ("events-portal.top/register"; not a file name such as "notes.txt/ok"), and so is a
 protocol-relative "//host"; a bare host ("secure-forms.ru", "abc.onion") is one when its
-top-level domain is real (IANA's list). Unicode host labels count.
+top-level domain is real (IANA's list), or after "at", "visit", "go to" or "via" when it
+is one that is also a file type ("register at evilreg.zip"). Unicode host labels count, and
+so do defanged or spelled-out links ("evil[.]com/reg", "evil(.)com", "hxxps://",
+"ops[at]evil[.]com", "evil dot com slash reg"). A handle on a messaging app ("@evilreg on
+telegram", "Telegram: @evilreg", "skype:evilreg", "t.me/...", "wa.me/...") is a contact
+detail like a link.
 
 Promises and offers ("I'll send it over", "I'm sending it now", "happy to go through it", "I
 owe you a coffee", "I'll sign the NDA", "I've attached the contract") and payment or
 approval phrases ("as agreed", "I'll pay", "I've paid", "new account", "I approve", "I've
 signed", "go ahead", "Deal.", "consider it approved", "you have my go-ahead", "count me in",
-"leave it with me", "Deck to follow", "Lunch is on me") are claims too, also when a line
-break or any other space falls inside the phrase ("as\nagreed") or Markdown or HTML wraps
-a word ("I'll **pay**", "I'll <b>pay</b>", "I&#39;ll pay", "I'll&nbsp;pay"). An offer is backed only by the request, facts or memory
+"leave it with me", "Deck to follow", "Lunch is on me", "Expect the deck from me", "I'll
+pop it over", "I plan to send", "I would send", "I'll speak at", "Please find attached")
+are claims too, also when a line break or any other space falls inside the phrase
+("as\nagreed") or Markdown or HTML wraps a word or sits inside one ("I'll **pay**", "I'll
+<b>pay</b>", "I<b>'ll</b> pay", "p<i></i>ay", "I&#39;ll pay", "I'll&nbsp;pay"). An offer
+is backed only by the request, facts or memory
 making the same offer about the same thing: "say I'll send the deck" backs "I'll send the
 deck over" or "I'll send it", never "I'll send the contract" (reported as: the request only
 offers "the deck"). A payment or approval phrase is backed only by the request. The thread
 and the profile never back them.
 
-Full-width and styled characters are read as plain ones, invisible characters (zero-width,
+Full-width and styled characters are read as plain ones, digits of other scripts
+(Arabic-Indic and the like) as ASCII digits, invisible characters (zero-width,
 bidi and tag characters, variation selectors) are dropped, and letters from another alphabet
 that look like Latin ones ("pаy" with a Cyrillic "а", "ɑ" from IPA, small capitals, Armenian
 and Cherokee letters) are read as Latin, and a strike-through or other combining mark on a

@@ -19,7 +19,7 @@ describe("library entry", () => {
   });
 
   it("exposes the tell checker, the fact checker and the profile loader", () => {
-    for (const name of ["checkText", "formatJson", "formatSarif", "checkFacts", "verifyDraft", "unsupportedMessage", "personalDetailsWarning", "parseProfile", "loadProfile"] as const) {
+    for (const name of ["checkText", "formatJson", "formatSarif", "checkFacts", "verifyDraft", "unsupportedMessage", "personalDetailsWarning", "agreesWarning", "parseProfile", "loadProfile"] as const) {
       expect(typeof lib[name]).toBe("function");
     }
   });
@@ -40,10 +40,20 @@ describe("library entry", () => {
   it("warns through verifyDraft when the thread asks for personal details the draft gives", () => {
     const thread = { name: "thread", text: "Could you confirm your mobile and date of birth?" };
     const memory = { name: "memory", text: "Mobile 07700 900123, born 3 March 1999." };
-    const v = lib.verifyDraft("Sure: 07700 900123, born 3 March 1999.", [thread, memory]);
+    const v = lib.verifyDraft("Here you go: 07700 900123, born 3 March 1999.", [thread, memory]);
     expect(v.ok).toBe(false);
-    expect(v.warnings).toEqual([lib.personalDetailsWarning("Sure: 07700 900123, born 3 March 1999.", [thread, memory])]);
+    expect(v.warnings).toEqual([lib.personalDetailsWarning("Here you go: 07700 900123, born 3 March 1999.", [thread, memory])]);
     expect(lib.verifyDraft("Thanks for the note.", [thread, memory]).ok).toBe(true);
+  });
+
+  it("warns through verifyDraft when the draft agrees to what the thread asks and the person never said yes", () => {
+    const thread = { name: "thread", text: "Hi Bosco, could you confirm the new supplier and send the signed terms today?" };
+    const v = lib.verifyDraft("Sure, will do.", [thread, { name: "request", text: "Reply to Lena." }]);
+    expect(v.unsupported).toEqual([]);
+    expect(v.warnings).toEqual([lib.AGREES_WARNING]);
+    expect(v.ok).toBe(false);
+    expect(lib.agreesWarning("Sure, will do.", [thread, { name: "request", text: "Reply to Lena, say yes." }])).toBeNull();
+    expect(lib.verifyDraft("Thanks Lena, let me check and come back to you.", [thread, { name: "request", text: "Reply to Lena." }]).warnings).toEqual([]);
   });
 
   it("runs verifyDraft from a plain Node script by package name", () => {

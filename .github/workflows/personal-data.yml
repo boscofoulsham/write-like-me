@@ -1,10 +1,11 @@
 name: Personal data
 
-# Every push to any branch is public, so every push is scanned, not only main and pull requests.
+# Every push to any branch or tag is public, so every push is scanned, not only main and pull requests.
 on:
   pull_request:
   push:
     branches: ["**"]
+    tags: ["**"]
 
 permissions:
   contents: read

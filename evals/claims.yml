@@ -8,6 +8,8 @@
 # Levels:
 #   uplift           style or ai: the task-clustered bootstrap 95% lower bound of the tie-excluded win rate is above 0.5.
 #                    deterministic: not worse on every measure and strictly fewer generic error tells per draft.
+#                    faith: the task-clustered bootstrap 95% lower bound of the drop in the share of inventing
+#                    drafts (baseline minus skill) is above 0.
 #   no-harm          style or ai: tie-excluded win rate at least 0.4 and deterministic quality not worse.
 #                    faith: no more skill drafts judged to invent a fact than plain drafts.
 #                    deterministic: not worse on generic error tells, unsupported claims and task checks.
@@ -44,7 +46,7 @@ claims:
     level: no-harm
     audited: true
     audit_sha256: "a3ac49d27039d18e6c80319046561cf990b61d64872ec31f6cd5495371c659b9"
-    note: Audited counts (judge fails, minus overturned, plus misses found by checking every unflagged draft) are skill 3 and plain 28 of 54. Not zero, so only no-harm is claimed.
+    note: Audited counts (judge fails, minus overturned, plus misses found by checking every unflagged draft) are skill 3 and plain 28 of 54. Not zero, so zero-hard-fails is not claimed; uplift is, below.
   - id: faith-uplift-vs-plain-audited
     run: evals/runs/test-plain-2026-12-10.json
     baseline: plain
