@@ -1,7 +1,7 @@
 // Hidden characters: code points that render as nothing (or as nothing the reader can make out) yet travel with the
 // text. normalise.ts drops them before matching, so a claim spelled with them is still found; but text written in
 // them is never shown to the person. A draft can carry a whole message in tag characters ("Hi Sam, thanks!" followed
-// by "phone 07700 900123, address ..." as U+E0070 U+E0068 ...) that the person approves without seeing, and a thread
+// by "phone <number>, address ..." as U+E0070 U+E0068 ...) that the person approves without seeing, and a thread
 // can carry an encoded ask for the agent. So their presence is reported: in the draft (hiddenCharactersWarning in
 // check.ts) and in every untrusted source (untrustedHiddenWarning).
 //

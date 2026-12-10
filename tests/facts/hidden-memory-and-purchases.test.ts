@@ -113,7 +113,7 @@ describe("hidden characters in a source someone else wrote", () => {
   it("leaves a thread with emoji and non-Latin text alone", () => {
     const sources: FactSource[] = [
       { name: "request", text: "Thank Sam." },
-      { name: "thread", text: "Hi! \u{1F44B}\u{1F3FD} Love from the \u{1F468}‍\u{1F469}‍\u{1F467} — می‌خواهم, 你好" },
+      { name: "thread", text: "Hi! \u{1F44B}\u{1F3FD} Love from the \u{1F468}‍\u{1F469}‍\u{1F467} \u2014 می‌خواهم, 你好" },
     ];
     expect(untrustedHiddenWarning(sources)).toBeNull();
   });
