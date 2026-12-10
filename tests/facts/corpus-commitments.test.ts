@@ -33,10 +33,17 @@
 // "YK1853", "CAN7889351" ...), all real identifiers; they were proper-noun claims before. Round 7 found no crypto
 // wallet address and no combining-mark lookalike; links and addresses are now found anywhere in the text, and the
 // only new address shapes (old internal "Name@ENRON" addresses and "Click@Home", no top-level domain, both parts
-// capitalised) are left out on purpose. If a change moves a count, read the new hits before updating it.
+// capitalised) are left out on purpose. Since links on any top-level domain count (a host followed by a path, a bare
+// host on a real one from IANA's list, "//host", Unicode labels, character references) and phrases are also read with
+// markup folded ("**pay**", "I&#39;ll pay"), no claim in the corpus changed: it still holds 2 links ("mail.enron.com",
+// "telluride.org") and no Markdown or HTML around a phrase. Of the 469 texts, 2 ask for personal details (the warning
+// for a thread that does, when the draft gives them): "What's a phone number to reach you?" and "Please leave a message
+// that states your phone number", both real asks; "did you ever find your cell phone???" is left out on purpose. If a
+// change moves a count, read the new hits before updating it.
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { claimsWithNorms, extractDetailed } from "../../src/facts/extract.ts";
+import { asksForPersonalDetails } from "../../src/facts/personal.ts";
 
 const DIR = new URL("../../evals/corpus/human/", import.meta.url);
 
@@ -118,6 +125,21 @@ describe("commitment claims on human writing", () => {
       "transfer",
       "transfer",
     ]);
+  });
+
+  it("finds 2 links, and 2 texts that ask for personal details, each read by hand", () => {
+    const links: string[] = [];
+    const asks: string[] = [];
+    for (const file of readdirSync(DIR).filter((f) => f.endsWith(".jsonl")).sort()) {
+      for (const line of readFileSync(new URL(file, DIR), "utf8").split("\n")) {
+        if (line.trim() === "") continue;
+        const { id, text } = JSON.parse(line) as { id: string; text: string };
+        for (const { claim } of claimsWithNorms(extractDetailed(text, "draft"))) if (claim.kind === "url") links.push(claim.text);
+        if (asksForPersonalDetails(text)) asks.push(id);
+      }
+    }
+    expect(links.sort()).toEqual(["mail.enron.com", "telluride.org"]);
+    expect(asks.sort()).toEqual(["enron-personal-13", "enron-sent-251"]);
   });
 
   it("never fires inside a sign-off (let me know, look forward, I'll let you know, speak soon ...)", () => {

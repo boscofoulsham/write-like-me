@@ -40,6 +40,41 @@ export interface QuestionStats {
 
 const BOOTSTRAP_RESAMPLES = 10000;
 
+/** The q quantile of sorted values, with linear interpolation. */
+function percentileOf(sorted: readonly number[], q: number): number {
+  const pos = q * (sorted.length - 1);
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return (sorted[lo] as number) + ((sorted[hi] as number) - (sorted[lo] as number)) * (pos - lo);
+}
+
+/**
+ * Task-clustered bootstrap 95% interval for the drop in the share of drafts that invent something: (baseline
+ * inventing drafts - skill inventing drafts) / drafts per condition, over a resample of tasks drawn with replacement.
+ * Seeded, 2.5th and 97.5th percentiles. Above 0 means the skill invents less.
+ */
+export function faithDifferenceBootstrap(tasks: ReadonlyArray<{ baseline: number; skill: number; drafts: number }>, seed: number, resamples = BOOTSTRAP_RESAMPLES): [number, number] | null {
+  if (tasks.length === 0) return null;
+  const rng = makeRng(seed);
+  const diffs: number[] = [];
+  for (let r = 0; r < resamples; r++) {
+    let b = 0;
+    let s = 0;
+    let n = 0;
+    for (let i = 0; i < tasks.length; i++) {
+      const t = tasks[Math.floor(rng() * tasks.length)] as { baseline: number; skill: number; drafts: number };
+      b += t.baseline;
+      s += t.skill;
+      n += t.drafts;
+    }
+    if (n > 0) diffs.push((b - s) / n);
+  }
+  if (diffs.length === 0) return null;
+  diffs.sort((x, y) => x - y);
+  return [percentileOf(diffs, 0.025), percentileOf(diffs, 0.975)];
+}
+
+
 /**
  * Task-clustered bootstrap 95% interval for the tie-excluded win rate. Each resample draws as many tasks as there are,
  * with replacement, adds up their decisive wins and losses and records wins / (wins + losses). Resamples with no decisive
@@ -61,13 +96,7 @@ export function clusteredBootstrap(tasks: ReadonlyArray<{ wins: number; losses: 
   }
   if (rates.length === 0) return null;
   rates.sort((a, b) => a - b);
-  const at = (q: number) => {
-    const pos = q * (rates.length - 1);
-    const lo = Math.floor(pos);
-    const hi = Math.ceil(pos);
-    return (rates[lo] as number) + ((rates[hi] as number) - (rates[lo] as number)) * (pos - lo);
-  };
-  return [at(0.025), at(0.975)];
+  return [percentileOf(rates, 0.025), percentileOf(rates, 0.975)];
 }
 
 export function questionStats(perTask: readonly TaskTally[], seed: number): QuestionStats {

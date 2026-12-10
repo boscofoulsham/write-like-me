@@ -1,4 +1,4 @@
-// Security review round 7: phrases hard-wrapped over lines, links and addresses stuck to markup, wallets and
+// Phrases hard-wrapped over lines, links and addresses stuck to markup, wallets and
 // combining marks, strict by default, named intros in a request, a warning when the message being replied to asks
 // about money, and more promise phrasings.
 import { readFileSync, readdirSync } from "node:fs";

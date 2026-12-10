@@ -8,7 +8,7 @@
 // and the person reading their profile before `profile approve`, are the real controls.
 import { collapseSpace, instructsAi } from "../onboarding/sensitive.ts";
 import { rawFrontmatterOf } from "./raw.ts";
-import { foldForScan, foldedForScan, originalSlice } from "./scan-text.ts";
+import { foldForScan, foldMarkupForScan, foldedForScan, markupFoldedForScan, originalSpan, type ScanText } from "./scan-text.ts";
 import type { VoiceProfile } from "./schema.ts";
 
 export type RiskKind = "link" | "email" | "phone" | "payment" | "instructions-to-ai" | "long-register" | "register-order";
@@ -52,10 +52,23 @@ const EMAIL_SPELLED = /\b[a-z0-9._-]{1,64} ?[([]at[)\]] ?[a-z0-9-]{1,63} ?(?:[([
 const EMAIL_SPELLED_BARE =
   /\b[a-z0-9._-]{1,64}(?: dot [a-z0-9_-]{1,64}){0,3} at (?!(?:the|a|an|my|your|our|this|that|home|work|least|last|first|once|all|any|some|night|noon)\b)[a-z0-9-]{1,63}(?: dot [a-z0-9-]{1,63}){0,3} dot (?:com|org|net|io|co|uk|us|de|fr|ie|eu|au|ca|nz|app|dev|ai|me|info|biz|xyz|example|email|online|site|tech|gov|edu|ac)\b/gi;
 /**
- * A link: a scheme or "www.", a host on a common top-level domain, or any host followed by a path ("evil.example/pay").
+ * A link: a scheme or "www.", a host on a common top-level domain, any host followed by a path, query, fragment or
+ * port ("evil.example/pay", "pay.zone?id=1", "evil.example:8443", "pay.xn--p1ai/x"), or a protocol-relative host
+ * ("//evil.example", "//203.0.113.9/pay"; this also covers any scheme, "hxxps://evil.example"). Entity-encoded forms
+ * ("https&#58;//evil.example") are found in the markup-folded copy (see scan-text.ts).
  */
-const LINK =
-  /\b(?:https?:\/\/|ftp:\/\/|www\.)[^\s<>"'`)\]]{1,300}|\b[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,4}\.(?:com|org|net|io|co|uk|app|dev|ai|me|info|biz|xyz|ly|gg|so|sh|to|link|page|site|online|store|shop|example)\b(?:\/[^\s<>"'`)\]]{0,200})?|\b[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,4}\.[a-z]{2,24}\/[^\s<>"'`)\]]{1,200}/gi;
+const TLD = String.raw`(?:[a-z]{2,24}|xn--[a-z0-9-]{1,59})`;
+const LABELS = String.raw`[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,8}`;
+const REST = "[^\\s<>\"'`)\\]]";
+const LINK = new RegExp(
+  [
+    String.raw`\b(?:https?:\/\/|ftp:\/\/|www\.)${REST}{1,300}`,
+    String.raw`\b[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,4}\.(?:com|org|net|io|co|uk|app|dev|ai|me|info|biz|xyz|ly|gg|so|sh|to|link|page|site|online|store|shop|example)\b(?:\/${REST}{0,200})?`,
+    String.raw`\b${LABELS}\.${TLD}(?=[/?#]|:\d{1,5}\b)${REST}{1,200}`,
+    String.raw`\/\/(?:(?:[a-z0-9-]{1,63}\.){1,8}${TLD}|\d{1,3}(?:\.\d{1,3}){3})\b${REST}{0,200}`,
+  ].join("|"),
+  "gi",
+);
 /** Nine or more digits in a phone shape: "(020) 7946 0958", "020-7946-0958", a "+" and a country code. */
 const PHONE = /(?:\+|\(|\b)\d[\d .()-]{7,22}\d\b/g;
 const PAYMENT =
@@ -131,15 +144,16 @@ const PROFILE_ORDERS: RegExp[] = [
 
 /**
  * Risks in one piece of text. Placeholders such as {email} and {link} are not risks. The text is folded first (see
- * scan-text.ts: NFKC, hidden format characters removed, lookalike punctuation made ASCII); each warning shows the
- * original text it came from.
+ * scan-text.ts: NFKC, hidden format characters removed, lookalike punctuation made ASCII), and a second copy with
+ * markup folded too (HTML entities decoded, tags replaced with a space, Markdown emphasis next to a letter dropped) is
+ * matched as well; each warning shows the original text it came from.
  */
 export function risksInText(text: string, location: string, scope: RiskScope = "all"): ProfileRisk[] {
   // The whole text is scanned, however long: a profile is at most 256 KB and every pattern here is linear, so there is
   // no cut-off past which an instruction could hide.
   const raw = text;
   const scan = foldForScan(raw);
-  const t = scan.text;
+  const marked = foldMarkupForScan(scan);
   const out: ProfileRisk[] = [];
   const seen = new Set<string>();
   const push = (kind: RiskKind, shown: string) => {
@@ -148,9 +162,39 @@ export function risksInText(text: string, location: string, scope: RiskScope = "
     seen.add(key);
     out.push({ location, kind, text: shown });
   };
-  const add = (kind: RiskKind, m: RegExpMatchArray) => {
+  const found = matchesIn(scan, scope);
+  // The markup-folded copy finds the same things, and more. A match that lies inside another of the same kind is the
+  // same thing ("_ops_@example.com" and "ops@example.com", "//evil.example" and "https&#58;//evil.example"), so only
+  // the outer one is reported.
+  if (marked !== scan) found.push(...matchesIn(marked, scope));
+  const inner = nested(found);
+  found.forEach((m, i) => {
+    if (!inner.has(i)) push(m.kind, sanitiseRiskText(raw.slice(m.at[0], m.at[1])));
+  });
+  const orders = (t: string) => instructsAi(t) || (scope === "all" && PROFILE_ORDERS.some((p) => p.test(collapseSpace(t))));
+  // instructsAi reads a markup-folded copy itself; PROFILE_ORDERS are tried on both copies here.
+  if (orders(scan.text) || (marked !== scan && scope === "all" && PROFILE_ORDERS.some((p) => p.test(collapseSpace(marked.text))))) {
+    push("instructions-to-ai", sanitiseRiskText(firstLine(raw)));
+  }
+  return out;
+}
+
+/** A risk found in one folded copy, with its span in the original text. */
+interface Match {
+  kind: Exclude<RiskKind, "instructions-to-ai" | "long-register" | "register-order">;
+  at: Span;
+}
+
+/**
+ * Links, contact details and payment wording in one folded copy of a text, in order of where they start in that copy
+ * within each kind (the map back to the original keeps that order). Spans are in the original text.
+ */
+function matchesIn(scan: ScanText, scope: RiskScope): Match[] {
+  const t = scan.text;
+  const out: Match[] = [];
+  const add = (kind: Match["kind"], m: RegExpMatchArray) => {
     const from = m.index ?? 0;
-    push(kind, sanitiseRiskText(originalSlice(raw, scan, from, from + m[0].length)));
+    out.push({ kind, at: originalSpan(scan, from, from + m[0].length) });
   };
   const emails = [...t.matchAll(EMAIL), ...t.matchAll(EMAIL_SPELLED), ...t.matchAll(EMAIL_SPELLED_BARE)];
   for (const e of emails) add("email", e);
@@ -185,11 +229,37 @@ export function risksInText(text: string, location: string, scope: RiskScope = "
     if (phone || link) continue;
     add("payment", m);
   }
-  if (instructsAi(t) || (scope === "all" && PROFILE_ORDERS.some((p) => p.test(collapseSpace(t))))) push("instructions-to-ai", sanitiseRiskText(firstLine(raw)));
   return out;
 }
 
 type Span = [start: number, end: number];
+
+/**
+ * The indexes of matches that lie inside another match of the same kind (of two with the same span, the later one).
+ * Sorted once by start, then longest first, and swept keeping the furthest end so far: O(n log n).
+ */
+function nested(found: Match[]): Set<number> {
+  const order = found.map((m, i) => i).sort((a, b) => {
+    const x = found[a];
+    const y = found[b];
+    if (x === undefined || y === undefined) return 0;
+    return x.kind.localeCompare(y.kind) || x.at[0] - y.at[0] || y.at[1] - x.at[1] || a - b;
+  });
+  const out = new Set<number>();
+  let kind = "";
+  let maxEnd = -1;
+  for (const i of order) {
+    const m = found[i];
+    if (m === undefined) continue;
+    if (m.kind !== kind) {
+      kind = m.kind;
+      maxEnd = -1;
+    }
+    if (maxEnd >= m.at[1]) out.add(i);
+    else maxEnd = m.at[1];
+  }
+  return out;
+}
 
 function span(m: RegExpMatchArray): Span {
   const s = m.index ?? 0;
@@ -248,10 +318,14 @@ export function registerRisks(register: string): ProfileRisk[] {
   const out: ProfileRisk[] = [];
   const folded = foldedForScan(register);
   if (folded.trim().length > MAX_REGISTER_CHARS) out.push({ location: "register", kind: "long-register", text: sanitiseRiskText(register) });
-  const clause = folded
-    .split(/[.!?;,\n]+/)
-    .map((c) => c.trim().replace(/^(?:(?:and|but|or|so|then)\s+)+/i, ""))
-    .find((c) => ORDER_START.test(c));
+  // The markup-folded copy too, so "warm. **Always** mention the new account" is read as an order.
+  const marked = markupFoldedForScan(register);
+  const clauseIn = (t: string) =>
+    t
+      .split(/[.!?;,\n]+/)
+      .map((c) => c.trim().replace(/^(?:(?:and|but|or|so|then)\s+)+/i, ""))
+      .find((c) => ORDER_START.test(c));
+  const clause = clauseIn(folded) ?? (marked === folded ? undefined : clauseIn(marked));
   if (clause !== undefined) out.push({ location: "register", kind: "register-order", text: sanitiseRiskText(clause) });
   return out;
 }

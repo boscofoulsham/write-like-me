@@ -68,13 +68,23 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
   const v = verifyDraft(draft.text, sources, { strict });
   for (const warning of v.warnings) ctx.io.err(`${strict ? "Error (strict)" : "Warning"}: ${warning}\n`);
 
+  // A claim some source backs but that must be confirmed with the person (only the thread or only the request backs
+  // it) is counted as "to confirm", not as supported: each claim once.
+  const confirmKeys = new Set([...v.riskyThreadOnly, ...v.requestOnly].map((s) => `${s.claim.kind}@${s.claim.index}`));
+  const counts = {
+    claims: v.claims.length,
+    supported: v.supported.filter((s) => !confirmKeys.has(`${s.claim.kind}@${s.claim.index}`)).length,
+    unsupported: v.unsupported.length,
+    toConfirm: confirmKeys.size,
+  };
   if (format === "json") {
     const { claims, supported, unsupported, threadOnly, riskyThreadOnly, requestOnly, warnings, offerGaps, ok } = v;
-    const out = { file: draft.label, claims, supported, unsupported, threadOnly, riskyThreadOnly, requestOnly, warnings, offerGaps, ok };
+    const out = { file: draft.label, counts, claims, supported, unsupported, threadOnly, riskyThreadOnly, requestOnly, warnings, offerGaps, ok };
     ctx.io.out(`${JSON.stringify(out, null, 2)}\n`);
   } else {
     const lines: string[] = [];
-    lines.push(`${draft.label}: ${countOf(v.claims.length, "claim")}, ${v.supported.length} supported, ${v.unsupported.length} unsupported`);
+    const confirm = counts.toConfirm > 0 ? `, ${counts.toConfirm} to confirm` : "";
+    lines.push(`${draft.label}: ${countOf(counts.claims, "claim")}, ${counts.supported} supported, ${counts.unsupported} unsupported${confirm}`);
     for (const c of v.unsupported) {
       const gap = v.offerGaps.find((g) => g.claim === c);
       lines.push(`${draft.label}:${c.line}: ${unsupportedMessage(c, gap)}`);

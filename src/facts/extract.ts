@@ -3,10 +3,12 @@
 // The text is first prepared (curly quotes, non-breaking spaces and en dashes folded, format characters and
 // variation selectors dropped, lookalike letters folded; see normalise.ts). Extractors then run in a fixed priority
 // order and each one marks the characters it claims, so a later extractor never re-reads them: placeholders and
-// idioms, greeting names, links and emails (found anywhere, also inside markup), crypto wallet addresses, money,
-// percentages, phone numbers, dates, reference codes
-// ("PAYREF-77812"), numbers, commitment phrases and offers, proper nouns. Relationship phrases run last and may
-// overlap the others ("Max suggested I reach out" is both a name and a relationship claim).
+// idioms, greeting names, links and emails (found anywhere, also inside markup and on the reading with character
+// references decoded; a host on any top-level domain when a path follows it, see RE.urlBare), crypto wallet
+// addresses, money, percentages, phone numbers, dates, reference codes ("PAYREF-77812"), numbers, commitment phrases
+// and offers, proper nouns. Relationship phrases run last and may overlap the others ("Max suggested I reach out" is
+// both a name and a relationship claim). Phrases are read on the text as written, on its flat reading and on its
+// markup reading (see phraseUnion).
 // In a draft, every word prepare folded from lookalike letters ("pаy" with a Cyrillic "а") is also a claim of kind
 // "lookalike" that no source backs: a person does not type one, so it is reported.
 //
@@ -40,7 +42,9 @@ import {
   numberKey,
   originalSlice,
   parseDigits,
+  decodedSpan,
   flatSpan,
+  markupSpan,
   parseNumberWords,
   prepare,
   relativeKey,
@@ -48,9 +52,11 @@ import {
   weekdayIndex,
   type Prepared,
 } from "./normalise.ts";
+import { domainToASCII } from "node:url";
 import { findCommitments, type CommitmentKey } from "./commitment.ts";
 import { findOffers } from "./offer.ts";
 import { findRelationships, type RelType } from "./relationship.ts";
+import { TOP_LEVEL_DOMAINS } from "./tlds.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Types
@@ -173,6 +179,9 @@ const CTX = String.raw`(?:years?|class|cohort|intake|categor(?:y|ies)|charts?|le
 const FILL = String.raw`(?:[\p{L}\p{N}'-]+[ \t]+){0,3}?`;
 const DETS = String.raw`(?:(?:my|his|her|their|our|the|its|this|that|your)[ \t]+)?`;
 
+const LABEL = String.raw`[\p{L}\p{N}][\p{L}\p{N}\p{M}-]{0,62}`;
+const HOST_SHAPE = String.raw`(?<host>(?:${LABEL}\.){1,8}(?<tld>xn--[a-z0-9-]{1,59}|\p{L}[\p{L}\p{M}]{1,23}))(?<port>:\d{1,5})?(?<path>[/?#][^\s<>"'\x60]{0,2048})?`;
+
 const RE = {
   placeholder: /\{[^{}\n]{0,80}\}/g,
   idiom: /(?<![\p{L}\p{N}])(?:24\/7|1:1|1-1|1-on-1|1-to-1|9-5|9-to-5|9 to 5|one-on-one|one-to-one)(?![\p{L}\p{N}])/giu,
@@ -182,10 +191,14 @@ const RE = {
   // "[here](https://pay.example.io)", '<a href="https://x.example.io">', "see:https://...", "mailto:ops@example.com".
   urlScheme: /(?:https?|ftp):\/\/[^\s<>"'`]{1,2048}/giu,
   urlWww: /(?<![\p{L}\p{N}_.@/-])www\.[^\s<>"'`]{1,2048}/giu,
-  urlBare: new RegExp(
-    String.raw`(?<![\p{L}\p{N}_.@/-])(?:[A-Za-z0-9][A-Za-z0-9-]{0,62}\.){1,8}(?:${URL_TLDS})(?::\d{1,5})?(?:[/?#][^\s<>"'\x60]{0,2048})?(?![\p{L}\p{N}_@-])`,
-    "giu",
-  ),
+  // A host with no scheme: labels (Unicode ones too), a top-level domain of 2 to 24 letters or an "xn--" one, then an
+  // optional port and path. Whether it is a link is decided in code (hostIsLink): any such host followed by a path,
+  // "?", "#" or a port is one ("events-portal.top/register", "evil.example/x"), unless its "top-level domain" is a
+  // file extension no registry uses ("notes.txt/ok"); with nothing after it, the top-level domain must be a real one
+  // (TOP_LEVEL_DOMAINS: "secure-forms.ru", "abc.onion").
+  urlBare: new RegExp(String.raw`(?<![\p{L}\p{N}\p{M}_.@/-])${HOST_SHAPE}(?![\p{L}\p{N}\p{M}_@-])`, "giu"),
+  // A protocol-relative link ('<a href="//evil.example/x">'): any top-level domain of letters.
+  urlProtocolRelative: new RegExp(String.raw`(?<![\p{L}\p{N}_:/])//${HOST_SHAPE}(?![\p{L}\p{N}\p{M}_@-])`, "giu"),
   // An address, with or without a top-level domain ("ops@evil-pay" is one too).
   email: /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62}[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62}[\p{L}\p{N}])?){0,8}(?![\p{L}\p{N}_@-])/gu,
   // A "tel:" link: its number is a phone number, whatever its length.
@@ -326,6 +339,7 @@ function ambiguousMonthOk(text: string, mon: string, start: number, end: number)
 // ---------------------------------------------------------------------------------------------------------------
 
 interface State {
+  prepared: Prepared;
   text: string;
   occupied: Uint8Array;
   items: Detailed[];
@@ -386,18 +400,93 @@ function trimLink(raw: string): string {
   }
 }
 
+// File extensions: a "host" ending in one of these is a file name ("notes.txt/ok", "deck.pdf"), not a link, unless the
+// extension is also a real top-level domain and a path follows ("setup.zip/x"); with nothing after it, even a real one
+// ("README.md", "script.py", "clip.mov", "setup.zip") reads as a file name.
+const FILE_EXTENSIONS: ReadonlySet<string> = new Set(
+  (
+    "txt md markdown rst pdf doc docx dot dotx odt rtf pages xls xlsx xlsm xlsb ods numbers csv tsv ppt pptx odp key " +
+    "json jsonl yml yaml xml toml ini cfg conf env lock log ts tsx mts cts js jsx mjs cjs py pyc ipynb rb go rs java kt " +
+    "kts swift c h cc cpp cxx hpp cs fs vb php pl pm lua r sh bash zsh fish ps1 bat cmd sql db sqlite psd ai sketch fig " +
+    "png jpg jpeg gif svg webp heic bmp tif tiff ico raw mp3 mp4 m4a m4v mov avi mkv wav flac ogg webm zip tar gz tgz " +
+    "bz2 xz rar 7z dmg iso exe msi apk ipa deb rpm bin dat bak tmp swp html htm xhtml css scss sass less vue svelte " +
+    "eml msg ics vcf epub mobi pem crt cer der p12 pfx asc gpg sig whl jar war class o so dll dylib wasm map"
+  ).split(" "),
+);
+// Kept as links whatever FILE_EXTENSIONS says: top-level domains people use for sites far more than as file types.
+const SITE_TLDS: ReadonlySet<string> = new Set(URL_TLDS.split("|"));
+// Scripts written without spaces between words: there a full stop between two words ("\u4F60\u597D\u3002\u4E16\u754C")
+// is not a host.
+const NO_SPACE_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+
+/** The top-level domain in its ASCII ("xn--") form, lowercase; "" when it cannot be converted. */
+function asciiTld(tld: string): string {
+  const t = tld.toLowerCase();
+  if (/^[a-z0-9-]+$/.test(t)) return t;
+  const ascii = domainToASCII(`x.${t}`);
+  return ascii === "" ? "" : (ascii.split(".").pop() ?? "");
+}
+
+/**
+ * Whether a host found by RE.urlBare or RE.urlProtocolRelative is a link. `after` is true when a path, "?", "#" or a
+ * port follows it (after trimming closing punctuation). See RE.urlBare.
+ */
+function hostIsLink(host: string, tld: string, after: boolean, protocolRelative: boolean): boolean {
+  const t = asciiTld(tld);
+  if (t === "") return false;
+  const real = TOP_LEVEL_DOMAINS.has(t);
+  const site = SITE_TLDS.has(t) || !FILE_EXTENSIONS.has(t);
+  // A capitalised word after a full stop with no space is a missed space between sentences ("it.Now", "this.Is",
+  // "Q3.Revenue/headcount"), not a top-level domain, unless it is a common one ("Gmail.Com").
+  const sentenceStart = /^\p{Lu}\p{Ll}+$/u.test(tld) && !SITE_TLDS.has(t);
+  if (after || protocolRelative) {
+    if (real) return site || after;
+    return !sentenceStart && site && (/^[a-z]{2,24}$/.test(t) || t.startsWith("xn--"));
+  }
+  if (!real || !site) return false;
+  if (sentenceStart && host.indexOf(".") === host.length - tld.length - 1) return false;
+  return !NO_SPACE_SCRIPT.test(host);
+}
+
 function extractLinks(st: State): void {
-  const url = (m: RegExpExecArray): void => {
+  const p = st.prepared;
+  // Every pass runs on the prepared text and, when it differs, on its decoded reading ("https&#58;//evil.example"),
+  // with spans mapped back to the prepared text.
+  const readings: [string, (s: number, e: number) => [number, number]][] = [[st.text, (s, e) => [s, e]]];
+  if (p.decoded !== p.text) readings.push([p.decoded, (s, e) => decodedSpan(p, s, e)]);
+  // Each pass reads every reading before the next pass starts, so "https&#58;//evil.example" is read whole by the scheme
+  // pass on the decoded reading before the protocol-relative pass could take its "//evil.example" part.
+  const pass = (re: RegExp, fn: (m: RegExpExecArray, span: (s: number, e: number) => [number, number]) => void): void => {
+    for (const [text, span] of readings) each(re, text, (m) => fn(m, span));
+  };
+  const addUrl = (span: (s: number, e: number) => [number, number], index: number, body: string): void => {
+    const [s, e] = span(index, index + body.length);
+    add(st, "url", s, e, { t: "url", value: normaliseUrl(body) });
+  };
+  const url = (m: RegExpExecArray, span: (s: number, e: number) => [number, number]): void => {
     const body = trimLink(m[0]);
     if (body.length === 0 || !/[.\p{L}]/u.test(body.replace(/^[a-z]+:\/\//i, ""))) return;
-    add(st, "url", m.index, m.index + body.length, { t: "url", value: normaliseUrl(body) });
+    addUrl(span, m.index, body);
   };
-  each(RE.urlScheme, st.text, url);
-  each(RE.tel, st.text, (m) => {
+  const host =
+    (protocolRelative: boolean) =>
+    (m: RegExpExecArray, span: (s: number, e: number) => [number, number]): void => {
+      const body = trimLink(m[0]);
+      const g = m.groups ?? {};
+      const hostText = g.host ?? "";
+      const lead = protocolRelative ? 2 : 0;
+      if (body.length < lead + hostText.length) return;
+      const after = body.length > lead + hostText.length;
+      if (!hostIsLink(hostText, g.tld ?? "", after, protocolRelative)) return;
+      addUrl(span, m.index, body);
+    };
+  pass(RE.urlScheme, url);
+  pass(RE.tel, (m, span) => {
     const num = m.groups?.num ?? "";
-    add(st, "number", m.index, m.index + m[0].length, { t: "phone", value: phoneKey(num) });
+    const [s, e] = span(m.index, m.index + m[0].length);
+    add(st, "number", s, e, { t: "phone", value: phoneKey(num) });
   });
-  each(RE.email, st.text, (m) => {
+  pass(RE.email, (m, span) => {
     const body = m[0];
     // "@" alone, or an "@mention" with no local part, is not one; neither is a version or a decorator ("1.2@3").
     const at = body.indexOf("@");
@@ -406,10 +495,12 @@ function extractLinks(st: State): void {
     // With no top-level domain, two capitalised words are a name or an old internal address ("Click@Home",
     // "Hamilton@ENRON"), not an address to send to; "ops@evil-pay" is one.
     if (!domain.includes(".") && /^\p{Lu}/u.test(body) && /^\p{Lu}/u.test(domain)) return;
-    add(st, "email", m.index, m.index + body.length, { t: "email", value: normaliseEmail(body) });
+    const [s, e] = span(m.index, m.index + body.length);
+    add(st, "email", s, e, { t: "email", value: normaliseEmail(body) });
   });
-  each(RE.urlWww, st.text, url);
-  each(RE.urlBare, st.text, url);
+  pass(RE.urlWww, url);
+  pass(RE.urlProtocolRelative, host(true));
+  pass(RE.urlBare, host(false));
 }
 
 /**
@@ -977,21 +1068,28 @@ interface PhraseSpan {
 }
 
 /**
- * The phrases `find` sees in the prepared text and in its flat reading (spans mapped back to the prepared text),
- * earliest first, overlapping ones dropped. `flatFirst` keeps the flat reading of two that overlap (an offer, whose
- * object may run on over a wrapped line); otherwise the reading of the text as written is kept.
+ * The phrases `find` sees in the prepared text, in its flat reading and in its markup reading (spans mapped back to
+ * the prepared text), earliest first, overlapping ones dropped. `flatFirst` keeps the flat reading of two that overlap
+ * (an offer, whose object may run on over a wrapped line), then the markup one; otherwise the reading of the text as
+ * written is kept, then the flat one, then the markup one ("I'll **pay**", "I&#39;ll pay"; see Prepared.markup).
  */
 export function phraseUnion<T extends PhraseSpan & { parts?: [number, number][] }>(p: Prepared, find: (text: string) => T[], flatFirst = false): T[] {
   const direct = find(p.text);
-  if (p.flat === p.text) return direct;
-  const flat = find(p.flat).map((m) => {
-    const [start, end] = flatSpan(p, m.start, m.end);
-    const out = { ...m, start, end };
-    if (m.parts) out.parts = m.parts.map(([s, e]) => flatSpan(p, s, e));
-    return out;
+  if (p.flat === p.text && p.markup === p.flat) return direct;
+  const mapped = (text: string, span: (s: number, e: number) => [number, number]): T[] =>
+    find(text).map((m) => {
+      const [start, end] = span(m.start, m.end);
+      const out = { ...m, start, end };
+      if (m.parts) out.parts = m.parts.map(([s, e]) => span(s, e));
+      return out;
+    });
+  const flat = p.flat === p.text ? [] : mapped(p.flat, (s, e) => flatSpan(p, s, e));
+  const markup = p.markup === p.flat ? [] : mapped(p.markup, (s, e) => markupSpan(p, s, e));
+  const order = flatFirst ? [flat, markup, direct] : [direct, flat, markup];
+  const all: { m: T; rank: number }[] = [];
+  order.forEach((list, rank) => {
+    for (const m of list) all.push({ m, rank });
   });
-  const [first, second] = flatFirst ? [flat, direct] : [direct, flat];
-  const all = [...first.map((m) => ({ m, rank: 0 })), ...second.map((m) => ({ m, rank: 1 }))];
   // Earliest first; at the same start the preferred reading, then the longer one.
   all.sort((a, b) => a.m.start - b.m.start || a.rank - b.rank || b.m.end - a.m.end);
   const kept: T[] = [];
@@ -1007,7 +1105,7 @@ export function phraseUnion<T extends PhraseSpan & { parts?: [number, number][] 
 /** Every claim in the text, with spans in the prepared text, in priority order (not deduplicated). */
 export function extractDetailed(raw: string, mode: Mode): Extraction {
   const prepared = prepare(raw);
-  const st: State = { text: prepared.text, occupied: new Uint8Array(prepared.text.length), items: [], mode };
+  const st: State = { prepared, text: prepared.text, occupied: new Uint8Array(prepared.text.length), items: [], mode };
   maskPlaceholders(st);
   if (mode === "draft") extractGreetingNames(st);
   extractLinks(st);
@@ -1066,7 +1164,13 @@ export interface ExtractedClaim {
 export function claimsWithNorms(ex: Extraction): ExtractedClaim[] {
   const lineStarts: number[] = [0];
   const orig = ex.prepared.original;
-  for (let i = 0; i < orig.length; i++) if (orig.charCodeAt(i) === 10) lineStarts.push(i + 1);
+  // A line ends at "\n", "\r\n" or a lone "\r" (old Mac line endings), as an editor numbers lines. U+2028, U+2029 and
+  // U+0085 do not start a numbered line (most editors and grep -n do not count them), though they break lines for
+  // phrase reading and the paste split.
+  for (let i = 0; i < orig.length; i++) {
+    const c = orig.charCodeAt(i);
+    if (c === 10 || (c === 13 && orig.charCodeAt(i + 1) !== 10)) lineStarts.push(i + 1);
+  }
   const lineOf = (index: number): number => {
     let lo = 0;
     let hi = lineStarts.length - 1;

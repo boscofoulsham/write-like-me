@@ -45,6 +45,13 @@ claims:
     audited: true
     audit_sha256: "a3ac49d27039d18e6c80319046561cf990b61d64872ec31f6cd5495371c659b9"
     note: Audited counts (judge fails, minus overturned, plus misses found by checking every unflagged draft) are skill 3 and plain 28 of 54. Not zero, so only no-harm is claimed.
+  - id: faith-uplift-vs-plain-audited
+    run: evals/runs/test-plain-2026-12-10.json
+    baseline: plain
+    question: faith
+    level: uplift
+    audited: true
+    audit_sha256: "a3ac49d27039d18e6c80319046561cf990b61d64872ec31f6cd5495371c659b9"
   - id: deterministic-no-harm-vs-plain
     run: evals/runs/test-plain-2026-12-10.json
     baseline: plain
@@ -59,6 +66,13 @@ claims:
     audited: true
     audit_sha256: "ad62a499a0d3eb77a7520886e002838088dc5ffee257a7478c3ed1bbebc9db00"
     note: Audited counts are skill 7 and profile 24 of 54.
+  - id: faith-uplift-vs-profile-audited
+    run: evals/runs/test-profile-2026-12-10.json
+    baseline: profile
+    question: faith
+    level: uplift
+    audited: true
+    audit_sha256: "ad62a499a0d3eb77a7520886e002838088dc5ffee257a7478c3ed1bbebc9db00"
   # Skill vs plain, with profiles built by `profile build` from each persona's samples and approved without edits.
   - id: style-uplift-vs-plain-auto-profiles
     run: evals/runs/test-autoprofile-2026-12-10.json
@@ -79,6 +93,13 @@ claims:
     audited: true
     audit_sha256: "96a30c9ca81fa6477d309caa8e612a671574512384b84871e5a7c8154812661b"
     note: Audited counts are skill 2 and plain 23 of 54.
+  - id: faith-uplift-vs-plain-auto-profiles-audited
+    run: evals/runs/test-autoprofile-2026-12-10.json
+    baseline: plain
+    question: faith
+    level: uplift
+    audited: true
+    audit_sha256: "96a30c9ca81fa6477d309caa8e612a671574512384b84871e5a7c8154812661b"
 # Not claimed, because the evidence does not support it:
 # - anything per persona. Each persona has only 6 held-out tasks, so a task-clustered interval is too coarse to claim
 #   on (Alex and Dana won every task against the plain agent, Bosco 14-3-1 with a lower bound of 0.53; against the

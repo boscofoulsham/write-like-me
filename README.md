@@ -14,7 +14,7 @@ The main thing it does is stop the agent making things up. In blind tests agains
 
 Same request, same facts, same model (Claude Sonnet). Alex is a fictional founder who writes terse lowercase DMs, and he never said he would send the salary later:
 
-| Plain agent | Profile, no skill | Profile and skill |
+| Plain agent (plain run) | Profile, no skill (profile run) | Profile and skill (plain run) |
 |---|---|---|
 | Hey Rhea! Hope you're doing well. I'm at Snoozly now, a pre-seed sleep coaching app, and we're hiring our first mobile engineer. It's hybrid, with two days a week in Manchester. Do you know anyone who might be up for it? I'll send the salary range over in a follow-up message. Would love any names you've got!<br><br>Alex | hey rhea, we're hiring our first mobile engineer at snoozly. hybrid, two days a week in manchester. salary is [salary range]. do you know anyone who might be keen? cheers. | hey rhea, do you know any mobile engineers who might want to be our first mobile hire at snoozly? hybrid, two days a week in manchester. pre-seed, 6 of us. salary is [salary range?]. keen to hear if anyone comes to mind. |
 
@@ -47,10 +47,10 @@ Against the plain agent the skill wins clearly. Against the same profile without
 |---|---|---|---|---|---|---|
 | Drafts inventing something (of 54) | 28 | 3 | 24 | 7 | 23 | 2 |
 | Gap-task drafts that asked or left a gap (of 18: 6 tasks, 3 runs) | 3 | 13 | 12 | 13 | 5 | 12 |
-| Required facts mentioned (of 117) | 115 | 113 | 114 | 112 | 115 | 116 |
+| Required-fact checks passed (of 117) | 115 | 113 | 114 | 112 | 115 | 116 |
 | Drafts over the channel's usual length (of 39) | 3 | 0 | 0 | 0 | n/a | n/a |
 
-Each pair of columns is one run, so compare within a pair. (A built profile has no channel length norms yet, so the last row does not apply to it.) The skill's main contribution is here: in every run, drafts without the skill invented things (unmade promises like "I'll send the salary range over", market claims nobody gave, details of meetings) about 3 to 12 times as often (28 against 3, 24 against 7, 23 against 2).
+Each pair of columns is one run, so compare within a pair. The share of drafts that invent something drops by 0.46 with the skill against the plain agent (task-clustered 95% interval 0.28 to 0.63), 0.31 against the profile alone (0.15 to 0.50) and 0.39 with built profiles (0.20 to 0.57); all three are gated claims. (A built profile has no channel length norms yet, so the last row does not apply to it.) The skill's main contribution is here: in every run, drafts without the skill invented things (unmade promises like "I'll send the salary range over", market claims nobody gave, details of meetings) about 3 to 12 times as often (28 against 3, 24 against 7, 23 against 2).
 
 The interval is a task-clustered bootstrap. The claims the CI gate checks, and the ones deliberately not claimed, are in [evals/claims.yml](evals/claims.yml). What these numbers do not show is under [Limits](#limits).
 
@@ -136,7 +136,7 @@ memory or pasted messages  -->  (strip quotes and  -->  (voice/<you>.md)  -->  d
 | Voice profile | `src/profile/`, [docs/profile-format.md](docs/profile-format.md) | One Markdown file, YAML frontmatter checked with zod: person, spelling, sentence length, punctuation habits, greetings and sign-offs per channel, approved templates, banned phrases, good and bad pairs, anonymised samples. |
 | Tell checker | `src/tells/` | 16 generic rules (em dashes, "I hope this finds you well", scene-setting openers, "not just X but Y", rhetorical triplets, colon reveals and more) plus 13 rules built from your profile. Text, JSON and SARIF output. `references/tells.md` is generated from the same rules, and CI fails if they drift. |
 | Fact checker | `src/facts/` | Pulls out every figure, sum of money, date, link, name, claim of shared history ("as we discussed") and promise or offer ("I'll send it over"). Reports the ones no trusted source backs. The message you are replying to never backs a payment, an account or a promise, details only your request holds are listed for you to confirm, and lookalike letters from another alphabet are flagged. |
-| Onboarding | `src/onboarding/` | Readers for Gmail exports (JSON or Takeout mbox), LinkedIn's data export, mcp-commonplace memory files and pasted text. Strips quoted replies and signatures, leaves out samples that read as AI-drafted, anonymises, drops anything about health, money, ID or credentials, or about abuse, politics, union membership, ethnicity or sex life, and never saves without your review. |
+| Onboarding | `src/onboarding/` | Readers for Gmail exports (JSON or Takeout mbox), LinkedIn's data export, mcp-commonplace memory files and pasted text. Strips quoted replies and signatures, leaves out mail and export samples that read as AI-drafted, anonymises, drops samples that mention health, money, ID or credentials, or abuse, politics, union membership, ethnicity or sex life (by keyword, so some slip through: see the documented gaps), and never saves without your review. |
 | Evals | `src/evals/`, [evals/README.md](evals/README.md) | Packet-mode blind A/B harness: opaque packet ids, balanced A/B order, hashes of every input so a stale result fails CI, completeness and copied-output checks, task-clustered bootstrap. |
 
 Design notes and the reasoning behind them: [docs/DESIGN.md](docs/DESIGN.md).
@@ -174,7 +174,7 @@ CI runs the deterministic suite through [markscheme](https://github.com/boscofou
 - **Two of the three people are fictional.** Their profiles and held-out judge samples were written by one subagent, so style match for them partly measures "matches the profile's author". Bosco is real, but his profile and his 2 judge samples are texts he approved, most first drafted with an agent and then edited by him, rather than hand-typed messages. His results are the weakest evidence here.
 - **The skill still fails sometimes.** After audit, 3, 7 and 2 skill drafts still invented something: unmade promises ("I'll make sure it is included", "Happy to go through it on the call"), claims about Bosco's own background ("I'm in operations already"), and market claims. It mentioned slightly fewer required facts in two runs (113 against 115, 112 against 114 of 117), and in 5 or 6 of the 18 gap-task drafts it still did not ask.
 - **The skill's own check loop is not what was measured.** Generators followed the skill as written instructions but could not run the CLI, so the `check` and `facts` rewrite loop in the skill was not part of these runs.
-- **Some fixes wait for the next eval run.** Any change to the skill's text makes every held-out run stale, so two reviewer requests are not in the skill text yet: put a pasted message in a `thread` source, and never run `profile approve` for the person. [docs/onboarding.md](docs/onboarding.md) already says the second, but the CLI cannot tell who runs it. (A third, running `facts` strictly, needed no skill change: `facts` is now strict by default.) They go in with the next full run.
+- **Some fixes wait for the next eval run.** Any change to the skill's text makes every held-out run stale, so three reviewer requests are not in the skill text yet: put a pasted message in a `thread` source; never run `profile approve` for the person; and never share the person's phone, address, date of birth or ID just because the message being replied to asks (the `facts` check now warns when it does). [docs/onboarding.md](docs/onboarding.md) already says the second, but the CLI cannot tell who runs it. (A third, running `facts` strictly, needed no skill change: `facts` is now strict by default.) They go in with the next full run.
 - **Some scorers changed after the first held-out run.** The `asks-about` scorer and the fact checker were fixed after the first held-out run showed false results. The skill itself was not changed because of held-out results, and every number here comes from runs made after those fixes.
 - **The tell checker did not decide the results.** It found no error-level tell in any draft in any run, so the "reads less like AI" result comes from the judges, not from removing listed tells.
 - **The fact checker sees promises but not market claims.** Re-run over the stored drafts (drafts and verdicts unchanged), it flags a draft with an unsupported claim in 18 plain against 1 skill draft, 12 profile-only against 1, and 17 plain against 3. Against the audited labels it flags 18 of the 31 drafts that invented something in the plain run, 13 of 31 in the profile run and 15 of 25 in the built-profile run, and 6 drafts the auditors passed (1, 0 and 5). Nearly every invented promise is in a flagged draft; the misses we found are a conditional ("if I could send you a short update") and "Can I send you my CV?", which the person's template backs. Most of the rest are market claims and meeting details in plain words, which it cannot see. On the 469 human texts it finds 70 promises; a hand read found 3 that are not real promises. It was changed after the held-out runs, but it only scores the stored drafts.
@@ -186,7 +186,7 @@ CI runs the deterministic suite through [markscheme](https://github.com/boscofou
 ## Development
 
 ```bash
-npm run check                      # typecheck, lint, 2,500+ tests
+npm run check                      # typecheck, lint, 2,700+ tests
 node src/cli.ts tells --write      # regenerate the skill's tell list
 node src/cli.ts evals --help       # prepare, judge-prepare, score, report, gate
 ```

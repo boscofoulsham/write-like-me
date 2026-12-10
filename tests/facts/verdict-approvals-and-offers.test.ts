@@ -1,4 +1,4 @@
-// Review round 6: one library verdict (verifyDraft) that matches the CLI, approval and agreement promises, phone
+// One library verdict (verifyDraft) that matches the CLI, approval and agreement promises, phone
 // numbers and reference codes only the request backs, a plain message for an offer backed only in part, invisible
 // characters and more lookalike alphabets.
 import { describe, expect, it } from "vitest";

@@ -370,8 +370,8 @@ and checks nothing against the repository.
 
 ## Claims and the gate
 
-The level names and their bars (`uplift`: task-clustered bootstrap lower bound of the tie-excluded win rate above 0.5;
-`no-harm`: win rate at least 0.4 and deterministic checks not worse) are the same as in
+The level names and their bars for style and ai (`uplift`: task-clustered bootstrap lower bound of the tie-excluded
+win rate above 0.5; `no-harm`: win rate at least 0.4 and deterministic checks not worse) are the same as in
 [operator-skills](https://github.com/boscofoulsham/operator-skills/blob/main/evals/claims.yml). The file shape differs
 on purpose: operator-skills holds each skill to one level on its newest run, so it is a map from skill to level, while
 here one skill is measured against two baselines on four questions, so each claim names its run file, question and
@@ -393,6 +393,7 @@ checks above; a run that is not fresh fails all its claims.
 | style, ai | no-harm | the tie-excluded win rate is at least 0.4 and deterministic quality is not worse |
 | faith | zero-hard-fails | no skill draft is judged to invent a fact (with `audited: true`: after the audit) |
 | faith | no-harm | no more skill drafts than baseline drafts are judged to invent a fact (with `audited: true`: after the audit) |
+| faith | uplift | the task-clustered bootstrap 95% lower bound of the drop in the share of inventing drafts (baseline minus skill) is above 0 (with `audited: true`: after the audit) |
 | deterministic | no-harm | deterministic quality is not worse |
 | deterministic | uplift | not worse, and strictly fewer generic error tells per draft |
 
@@ -432,7 +433,7 @@ to the test.) The test also checks every other profiles folder recorded in a run
   the order they first appear there, it recomputes the numbers from the stored verdicts, drafts and faith audits and
   requires: per run, one table row (a line starting with `|`) holding style won, lost, tied, then the style win rate
   with its interval (`0.94 (0.84 to 1.00)`), then ai won, lost, tied; the "Drafts inventing" (audited), "Gap-task
-  drafts", "Required facts" and "Drafts over" rows holding exactly one `<baseline> | <skill>` column pair per run, in
+  drafts", "Required-fact checks" and "Drafts over" rows holding exactly one `<baseline> | <skill>` column pair per run, in
   claims order (`n/a` where a run has no channel norms); the first run's headline ("50 times out of 54", "3 of its
   54 drafts invented something, against 28"); and the audit totals ("9 of 77 overturned", "19 misses found");
 - `runs-fresh`: every run file named in `evals/claims.yml` is fresh;

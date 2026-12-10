@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { realpathSync } from "node:fs";
 
-/** Paths (as git prints them) that may contain the character. Keep this empty. */
+/** Paths (as git prints them) that may contain the character: only the real human corpus. */
 // Real human texts keep their punctuation exactly as written: measuring false positives is their whole point.
 export const ALLOW: readonly string[] = ["evals/corpus/human/"];
 

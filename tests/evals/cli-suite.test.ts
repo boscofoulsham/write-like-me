@@ -161,7 +161,7 @@ describe("markscheme suite checks", () => {
         q.main,
         row("Drafts inventing something", [...x.inv, ...y.inv]),
         row("Gap-task drafts", [...x.gap, ...y.gap]),
-        row("Required facts", [...x.facts, ...y.facts]),
+        row("Required-fact checks passed", [...x.facts, ...y.facts]),
         row("Drafts over the norm", [...x.len, ...y.len]),
         "",
       ].join("\n");
@@ -176,10 +176,10 @@ describe("markscheme suite checks", () => {
       writeFileSync(readme, build({ swap: true }));
       expect(judgeReadmeNumbers(a.root).at(-1)).toMatch(/^RESULT: FAIL/);
     }
-    writeFileSync(readme, build().replace(row("Required facts", [...p.facts, ...q.facts]), row("Required facts", [Number(p.facts[0]) + 1, ...p.facts.slice(1), ...q.facts])));
+    writeFileSync(readme, build().replace(row("Required-fact checks passed", [...p.facts, ...q.facts]), row("Required-fact checks passed", [Number(p.facts[0]) + 1, ...p.facts.slice(1), ...q.facts])));
     lines = judgeReadmeNumbers(a.root);
     expect(lines.at(-1)).toBe("RESULT: FAIL (1 README number(s) do not match the run files)");
-    expect(lines.find((l) => l.startsWith('"Required facts" row'))).toContain("has ");
+    expect(lines.find((l) => l.startsWith('"Required-fact checks" row'))).toContain("has ");
     writeFileSync(readme, build({ head: "999 times out of 54." }));
     expect(judgeReadmeNumbers(a.root).at(-1)).toMatch(/^RESULT: FAIL/);
     writeFileSync(readme, build({ totals: "Re-checked: 1 of 99 overturned and 0 misses found." }));

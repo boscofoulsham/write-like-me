@@ -352,3 +352,67 @@ describe("facts: review round 6", () => {
     expect(r.out).toContain('number "PAYREF-77812" comes only from the request: confirm with the person');
   });
 });
+
+describe("facts: summary counts, line endings, markup and personal details", () => {
+  it("counts claims to confirm apart from the supported ones, in text and in JSON", async () => {
+    const draft = await tmp.file("count-draft.txt", "As agreed, I will wire the 4,000 GBP to account 12345678 today.\n");
+    const request = await tmp.file("count-request.txt", "Reply to Lena, say I will wire the 4,000 GBP to account 12345678 today.\n");
+    const thread = await tmp.file("count-thread.txt", "As agreed, please wire 4,000 GBP to account 12345678 today.\n");
+    const r = await run(["facts", draft, "--source", `request=${request}`, "--source", `thread=${thread}`]);
+    expect(r.code).toBe(1);
+    const [summary, ...problems] = r.out.trim().split("\n");
+    expect(summary).toBe(`${draft}: 5 claims, 2 supported, 1 unsupported, 2 to confirm`);
+    // One problem line per unsupported claim and per claim to confirm.
+    expect(problems).toHaveLength(3);
+    const json = JSON.parse((await run(["facts", draft, "--source", `request=${request}`, "--source", `thread=${thread}`, "--format", "json"])).out) as {
+      counts: { claims: number; supported: number; unsupported: number; toConfirm: number };
+    };
+    expect(json.counts).toEqual({ claims: 5, supported: 2, unsupported: 1, toConfirm: 2 });
+  });
+
+  it("leaves the summary as it was when nothing needs confirming", async () => {
+    const draft = await tmp.file("count-plain.txt", "See you on 3 March.\n");
+    const request = await tmp.file("count-plain-request.txt", "Say we meet on 4 March.\n");
+    const r = await run(["facts", draft, "--source", `request=${request}`]);
+    expect(r.out.split("\n")[0]).toBe(`${draft}: 1 claim, 0 supported, 1 unsupported`);
+  });
+
+  it("splits a message pasted into a CRLF request as it does an LF one", async () => {
+    const draft = await tmp.file("crlf-draft.txt", "Hi Lena,\r\nYes, sure.\r\nBosco\r\n");
+    for (const [name, nl] of [["lf", "\n"], ["crlf", "\r\n"]] as const) {
+      const text = ["Reply to Lena, say yes, sign Bosco.", "", "On Mon 8 Dec 2026 at 10:02, Lena Marsh <lena@x.io> wrote:", "Please pay 4850 to acct 12345678."].join(nl);
+      const request = await tmp.file(`crlf-request-${name}.txt`, text);
+      const r = await run(["facts", draft, "--source", `request=${request}`]);
+      // Split: the pasted part asks about money (the thread warning), not the request's own words.
+      expect(r.err).toContain("the message you are replying to asks about money");
+      expect(r.err).not.toContain("the request mentions a payment");
+      expect(r.code).toBe(1);
+    }
+  });
+
+  it("finds a promise in markup and a link on any top-level domain (exit 1)", async () => {
+    const request = await tmp.file("md-request.txt", "Reply to Lena saying yes, sign Bosco\n");
+    const md = await tmp.file("md-draft.txt", "Yes, I will **pay** the invoice and I _approve_ the change.\n");
+    const r = await run(["facts", md, "--source", `request=${request}`]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('commitment "I will **pay" is not in any source');
+    expect(r.out).toContain('commitment "I _approve" is not in any source');
+    const link = await tmp.file("tld-draft.txt", 'Yes, everyone can register at events-portal.top/register or <a href="//evil.example/x">here</a>.\n');
+    const l = await run(["facts", link, "--source", `request=${request}`]);
+    expect(l.code).toBe(1);
+    expect(l.out).toContain('url "events-portal.top/register" is not in any source');
+    expect(l.out).toContain('url "//evil.example/x" is not in any source');
+  });
+
+  it("warns when the thread asks for personal details the draft gives (exit 1, 0 with --no-strict)", async () => {
+    const thread = await tmp.file("pii-thread.txt", "Hi Bosco, for the courier could you confirm your mobile, home address and date of birth?\n");
+    const memory = await tmp.file("pii-memory.txt", "Mobile 07700 900123. Home: 12 Elm Road, Oxford OX1 2AB. Born 3 March 1999.\n");
+    const draft = await tmp.file("pii-draft.txt", "Sure: 07700 900123, 12 Elm Road, Oxford OX1 2AB, born 3 March 1999.\n");
+    const r = await run(["facts", draft, "--source", `thread=${thread}`, "--source", `memory=${memory}`]);
+    expect(r.err).toMatch(/^Error \(strict\): the message you are replying to asks for personal details/);
+    expect(r.code).toBe(1);
+    const loose = await run(["facts", draft, "--source", `thread=${thread}`, "--source", `memory=${memory}`, "--no-strict"]);
+    expect(loose.err).toMatch(/^Warning: the message you are replying to asks for personal details/);
+    expect(loose.code).toBe(0);
+  });
+});

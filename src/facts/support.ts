@@ -4,7 +4,7 @@ import type { FactSource } from "../types.ts";
 import { commitmentKeys, type CommitmentKey } from "./commitment.ts";
 import { extractDetailed, type Norm } from "./extract.ts";
 import { NAME_CONNECTORS } from "./lexicon.ts";
-import { WORD_RE, normaliseNameToken, numberKey, singular, vagueRange, weekdayOf } from "./normalise.ts";
+import { WORD_RE, normaliseNameToken, numberKey, singular, vagueRange, weekdayOf, type Prepared } from "./normalise.ts";
 import { indexOffers, offerBacked, sourceOffers, type OfferIndex, type OfferObject } from "./offer.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 import { relationshipEvidence, type RelType } from "./relationship.ts";
@@ -54,9 +54,19 @@ export interface SourceIndex {
   offerIndex: OfferIndex;
 }
 
-/** The offers a trusted source holds, read on the text as written and on its flat reading. */
-function sourceOffersBoth(text: string, flat: string): OfferObject[] {
-  return flat === text ? sourceOffers(text) : [...sourceOffers(flat), ...sourceOffers(text)];
+/** The distinct readings of a prepared source: as written, flat (wrapped lines joined) and with markup folded. */
+function readingsOf(p: Prepared): string[] {
+  const out = [p.text];
+  if (p.flat !== p.text) out.push(p.flat);
+  if (p.markup !== p.flat) out.push(p.markup);
+  return out;
+}
+
+/** The offers a trusted source holds, read on every reading (readingsOf). */
+function sourceOffersAll(p: Prepared): OfferObject[] {
+  const out: OfferObject[] = [];
+  for (const t of readingsOf(p)) for (const o of sourceOffers(t)) out.push(o);
+  return out;
 }
 
 function addValue(idx: SourceIndex, value: number): void {
@@ -98,13 +108,13 @@ export function buildIndex({ source, trusted, request }: SourceSpec): SourceInde
     emails: new Set(),
     tokens: [],
     positions: new Map(),
-    // Phrases are read on the text as written and on its flat reading (a phrase hard-wrapped over lines; see
-    // Prepared.flat in normalise.ts).
-    relEvidence: new Set([...relationshipEvidence(ex.prepared.text), ...relationshipEvidence(ex.prepared.flat)]),
+    // Phrases are read on the text as written, on its flat reading (a phrase hard-wrapped over lines) and on its
+    // markup reading ("as **agreed**", "I&#39;ll pay"; see Prepared in normalise.ts).
+    relEvidence: new Set(readingsOf(ex.prepared).flatMap((t) => [...relationshipEvidence(t)])),
     idents: new Set(),
     phones: new Set(),
-    commitments: request ? new Set([...commitmentKeys(ex.prepared.text), ...commitmentKeys(ex.prepared.flat)]) : new Set(),
-    offers: own ? sourceOffersBoth(ex.prepared.text, ex.prepared.flat) : [],
+    commitments: request ? new Set(readingsOf(ex.prepared).flatMap((t) => [...commitmentKeys(t)])) : new Set(),
+    offers: own ? sourceOffersAll(ex.prepared) : [],
     offerIndex: new Map(),
   };
   idx.offerIndex = indexOffers(idx.offers);

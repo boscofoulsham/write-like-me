@@ -21,10 +21,14 @@
 // - phone number: the same digits (an international "+44" form equals the same number written from "0").
 // - sort code, IBAN and reference code ("PAYREF-77812", "INV/2026/0042": 6 or more capitals and digits with both):
 //   the same characters, separators ignored.
-// - url and email: equal after normalising (no scheme, no "www.", no trailing slash, lowercase). Both are found
-//   anywhere in the text, also stuck to markup ("[here](https://...)", '<a href="...">', "mailto:", "see:https://"),
-//   an address with no top-level domain ("ops@evil-pay") counts, and a full-width or ideographic dot is a dot. A
-//   "tel:" link is a phone number.
+// - url and email: equal after normalising (no scheme or protocol-relative "//", no "www.", no trailing slash,
+//   lowercase, Unicode host labels in "xn--" form). Both are found anywhere in the text, also stuck to markup
+//   ("[here](https://...)", '<a href="...">', "mailto:", "see:https://") or written with character references
+//   ("https&#58;//..."), an address with no top-level domain ("ops@evil-pay") counts, and a full-width or ideographic
+//   dot is a dot. A host with no scheme is a link when a path, "?", "#" or a port follows it, whatever its top-level
+//   domain ("events-portal.top/register", "evil.example/x"; not a file name such as "notes.txt/ok"), and with nothing
+//   after it when its top-level domain is a real one (IANA's list, and ".onion": "secure-forms.ru"); so is a
+//   protocol-relative "//host". A "tel:" link is a phone number.
 // - crypto wallet address (bech32 "bc1...", "0x" and 40 hex digits, base58 "1..." or "3..."): the same address, like
 //   an IBAN; only the request backing one is confirmed with the person (request-only.ts).
 // - proper noun: a case-insensitive whole-word occurrence, possessives stripped and a trailing plural "s"
@@ -62,7 +66,10 @@
 // (request-only.ts): people rarely type these into a request, and it may have been copied from a pasted message, so
 // it is confirmed with the person. A request whose own words mention a payment or an approval also gets a warning
 // (pastedMessageWarning in sources.ts), and so does an untrusted source (the thread, a pasted message) that asks about
-// money or bank details, whatever the draft says (untrustedMoneyWarning). verifyDraft applies all of this at once and
+// money or bank details, whatever the draft says (untrustedMoneyWarning), and one that asks for personal details (a home
+// address, a date of birth, a phone number, a passport, a password or code, an ID) when the draft gives a phone number,
+// email or postal address, date of birth or ID-like detail (personalDetailsWarning; see personal.ts). verifyDraft
+// applies all of this at once and
 // says whether the draft may go out (a warning fails it too unless strict is false, as with the CLI's --no-strict);
 // checkFacts alone does not.
 //
@@ -74,15 +81,18 @@
 // written with lookalike letters or a removed mark is also a claim of kind "lookalike" that no source backs: nobody
 // types one, so it is always reported. Phrases (commitments, offers, relationships, payment wording) are also read on
 // a flat copy of the text where a line break or any run of spaces inside a paragraph is one space (Prepared.flat), so a
-// phrase hard-wrapped over lines ("as\nagreed", "consider it\napproved") is still found; claims keep their original
-// line numbers.
+// phrase hard-wrapped over lines ("as\nagreed", "consider it\napproved") is still found, and on a markup copy of that
+// where character references are decoded, tags are spaces and emphasis marks are dropped (Prepared.markup), so "I'll
+// **pay**", "I&#39;ll pay", "I'll <b>pay</b>" and "I'll&nbsp;pay" are found too; claims keep their original line
+// numbers. Every line break ("\r\n", a lone "\r", U+2028, U+2029, U+0085) ends a line for the paste split.
 
 import type { Claim, ClaimKind, FactCheckResult, FactSource, SupportedClaim } from "../types.ts";
 import { claimsWithNorms, extractDetailed, type Norm } from "./extract.ts";
 import { originalSlice } from "./normalise.ts";
 import { indexOffers, unbackedParts, type OfferIndex } from "./offer.ts";
 import { requestOnlyClaims } from "./request-only.ts";
-import { mentionsMoney, pastedMessageWarning, UNTRUSTED_MONEY_WARNING } from "./sources.ts";
+import { asksForPersonalDetails, personalDetailsIn, personalDetailsWarningText } from "./personal.ts";
+import { LINE_BREAK, mentionsMoney, pastedMessageWarning, UNTRUSTED_MONEY_WARNING } from "./sources.ts";
 import { accountLike, backs, indexSources, sourceSpecs, type SourceIndex } from "./support.ts";
 
 export { isTrustedSource, pastedMessageWarning, splitPasted, UNTRUSTED_MONEY_WARNING } from "./sources.ts";
@@ -233,8 +243,9 @@ function listed(xs: readonly string[]): string {
 
 export interface VerifyOptions {
   /**
-   * Also fail on a warning: the request's own words mention a payment or an approval, or the message being replied
-   * to asks about money or bank details. True by default, as in the CLI (--no-strict turns it off there).
+   * Also fail on a warning: the request's own words mention a payment or an approval, the message being replied to
+   * asks about money or bank details, or it asks for personal details that the draft gives. True by default, as in the
+   * CLI (--no-strict turns it off there).
    */
   strict?: boolean;
 }
@@ -248,13 +259,29 @@ export function untrustedMoneyWarning(sources: FactSource[]): string | null {
   return sourceSpecs(sources).some((s) => !s.trusted && mentionsMoney(s.source.text)) ? UNTRUSTED_MONEY_WARNING : null;
 }
 
+/**
+ * The warning to give when an untrusted source (a thread, or a message pasted into the request) asks for personal
+ * details (a home address, a date of birth, a mobile or phone number, a passport, national insurance number, password,
+ * PIN, code, bank details or an ID; asksForPersonalDetails in personal.ts) and the draft gives a phone number, an
+ * email address, a postal address, a date of birth or an ID-like detail, whatever the sources back; null otherwise.
+ */
+export function personalDetailsWarning(draft: string, sources: FactSource[]): string | null {
+  if (!sourceSpecs(sources).some((s) => !s.trusted && asksForPersonalDetails(s.source.text))) return null;
+  const ex = extractDetailed(draft, "draft");
+  const found = personalDetailsIn(ex.prepared, ex.items);
+  return found.length === 0 ? null : personalDetailsWarningText(found);
+}
+
 /** Everything the fact checker finds in a draft, and whether it may go out (see verifyDraft). */
 export interface DraftVerdict extends FactCheckResult {
   /** Payment details, phone numbers, links and addresses only the request backs (requestOnlyClaims). */
   requestOnly: SupportedClaim[];
   /** Thread-only claims to confirm with the person before sending (riskyThreadOnly). */
   riskyThreadOnly: SupportedClaim[];
-  /** The pasted-message warning (pastedMessageWarning) and the money warning (untrustedMoneyWarning), when given. */
+  /**
+   * The pasted-message warning (pastedMessageWarning), the money warning (untrustedMoneyWarning) and the personal
+   * details warning (personalDetailsWarning), when given.
+   */
   warnings: string[];
   /** Why each unbacked offer is not backed, when a trusted source offers something of its kind. */
   offerGaps: OfferGap[];
@@ -267,8 +294,8 @@ export interface DraftVerdict extends FactCheckResult {
 
 /**
  * The fact checker's whole verdict on a draft: checkFacts, then the request-only rule (requestOnlyClaims), the thread
- * rule (riskyThreadOnly), the pasted-message warning (pastedMessageWarning) and the money warning
- * (untrustedMoneyWarning). `ok` is what the CLI's exit status says (0 when true); a warning fails it too unless
+ * rule (riskyThreadOnly), the pasted-message warning (pastedMessageWarning), the money warning
+ * (untrustedMoneyWarning) and the personal details warning (personalDetailsWarning). `ok` is what the CLI's exit status says (0 when true); a warning fails it too unless
  * `strict` is false (the CLI's --no-strict). Use this, not checkFacts alone, to decide whether a draft
  * may go out.
  */
@@ -276,7 +303,9 @@ export function verifyDraft(draft: string, sources: FactSource[], options: Verif
   const { result, offerGaps } = checkDetailed(draft, sources);
   const requestOnly = requestOnlyClaims(draft, sources);
   const risky = riskyThreadOnly(result, draft);
-  const warnings = [pastedMessageWarning(sources), untrustedMoneyWarning(sources)].filter((w): w is string => w !== null);
+  const warnings = [pastedMessageWarning(sources), untrustedMoneyWarning(sources), personalDetailsWarning(draft, sources)].filter(
+    (w): w is string => w !== null,
+  );
   const failed = result.unsupported.length > 0 || risky.length > 0 || requestOnly.length > 0;
   const ok = !failed && !(options.strict !== false && warnings.length > 0);
   return { ...result, riskyThreadOnly: risky, requestOnly, warnings, offerGaps, ok };
@@ -297,6 +326,7 @@ const RISKY_KINDS: ReadonlySet<ClaimKind> = new Set<ClaimKind>([
   "email",
 ]);
 
+const LINE_BREAKS = new RegExp(LINE_BREAK.source, "g");
 const LIST_ITEM = /^\s*(?:[-*\u2022\u2013]|\d+[.)])\s+\S/;
 const SENTENCE_END = /[.!?]+["'\u201d\u2019)\]]*(?=\s|$)/g;
 
@@ -309,12 +339,17 @@ export function sentenceSpans(text: string): [number, number][] {
   const out: [number, number][] = [];
   // Blocks of lines that belong together, as [start, end) offsets.
   const blocks: [number, number][] = [];
-  let pos = 0;
   let prevBlank = true;
-  for (const line of text.split("\n")) {
-    const start = pos;
-    const end = pos + line.length;
-    pos = end + 1;
+  // Lines end at every line break ("\r\n", "\n", a lone "\r", U+2028, U+2029, U+0085), offsets kept.
+  const lineSpans: [number, number][] = [];
+  let pos = 0;
+  for (const m of text.matchAll(LINE_BREAKS)) {
+    lineSpans.push([pos, m.index]);
+    pos = m.index + m[0].length;
+  }
+  lineSpans.push([pos, text.length]);
+  for (const [start, end] of lineSpans) {
+    const line = text.slice(start, end);
     if (line.trim() === "") {
       prevBlank = true;
       continue;

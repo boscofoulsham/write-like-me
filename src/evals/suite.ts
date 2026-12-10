@@ -8,7 +8,7 @@ import { parseProfile } from "../profile/load.ts";
 import { checkText } from "../tells/check.ts";
 import { computeResults } from "./analyse.ts";
 import { auditedFaith, readAudit } from "./audit.ts";
-import { RunCache, evaluateClaim, readClaims, runPath } from "./claims.ts";
+import { RunCache, evaluateClaim, faithDrop, readClaims, runPath } from "./claims.ts";
 import { type RunFile, readRunFile, runBaseline } from "./runfile.ts";
 import { PERSONAS } from "./task-schema.ts";
 import { validateTasksDir } from "./tasks.ts";
@@ -142,12 +142,14 @@ export function judgeCorpusFalsePositives(root: string, errorThreshold: number, 
  * appear there) it recomputes, from the stored verdicts, drafts and faith audits, and requires in README.md:
  * - per run, one table row (a line starting with "|") holding the style triple, then the style win rate with its
  *   interval ("0.94 (0.84 to 1.00)"), then the ai triple, each triple written "<won>, <lost>, <tied>";
- * - the rows "Drafts inventing", "Gap-task drafts", "Required facts" and "Drafts over" each holding exactly one
+ * - the rows "Drafts inventing", "Gap-task drafts", "Required-fact checks" and "Drafts over" each holding exactly one
  *   "<baseline> | <skill>" column pair per run, in claims order (audited invented counts where a run has an audit;
  *   "n/a" for the length row when a run has no channel norms);
  * - the first run's headline sentences: "<won> times out of <pairs>" and "<skill> of its <drafts> drafts invented
  *   something, against <baseline>";
- * - the audit totals over all runs: "<overturned> of <hard fails> overturned" and "<missed> misses found".
+ * - the audit totals over all runs: "<overturned> of <hard fails> overturned" and "<missed> misses found";
+ * - for each run with a faith uplift claim, the drop in the share of inventing drafts and its interval:
+ *   "<drop> ... (<lo> to <hi>)" or "<drop> ... <lo> to <hi>", each to two decimals.
  */
 export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals", "claims.yml")): string[] {
   const readmePath = join(root, "README.md");
@@ -178,6 +180,8 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
   const cols: Record<"invented" | "gap" | "facts" | "length", string[]> = { invented: [], gap: [], facts: [], length: [] };
   const totals = { judged: 0, overturned: 0, missed: 0 };
   const headline: string[] = [];
+  const claims = readClaims(claimsPath);
+  const drops: string[] = [];
   for (const { path, run } of runs) {
     const baseline = runBaseline(run);
     const results = computeResults(run);
@@ -208,6 +212,11 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
     if (headline.length === 0) {
       headline.push(`${j.style.overall.wins} times out of ${j.style.overall.n}`, `${faith.skill.invented} of its ${results.faith.skill.drafts} drafts invented something, against ${faith.baseline.invented}`);
     }
+    if (claims.some((c) => c.run === path && c.question === "faith" && c.level === "uplift")) {
+      const audited = claims.some((c) => c.run === path && c.question === "faith" && c.level === "uplift" && c.audited === true);
+      const { drop, ci } = faithDrop(run, results, baseline, audited ? audit?.audit : undefined);
+      if (ci) drops.push(`${two(drop)}|${two(ci[0])} to ${two(ci[1])}`);
+    }
     const ok = rows.some((r) => inOrder(r, [style, rate, ai]));
     if (!ok) bad++;
     lines.push(`${oneLine(path)} (skill vs ${baseline}): style "${style}", rate "${rate}", ai "${ai}": ${ok ? "in a README table row" : "NOT in one README table row (style, rate, then ai)"}`);
@@ -215,7 +224,7 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
   const labels: Array<[keyof typeof cols, string]> = [
     ["invented", "Drafts inventing"],
     ["gap", "Gap-task drafts"],
-    ["facts", "Required facts"],
+    ["facts", "Required-fact checks"],
     ["length", "Drafts over"],
   ];
   for (const [k, label] of labels) {
@@ -230,6 +239,14 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
     const ok = readme.includes(phrase);
     if (!ok) bad++;
     lines.push(`"${phrase}": ${ok ? "in the README" : "NOT in the README"}`);
+  }
+  for (const d of drops) {
+    const [drop = "", interval = ""] = d.split("|");
+    // Some mention of the drop with the interval within the next 120 characters.
+    let ok = false;
+    for (let at = readme.indexOf(drop); at >= 0 && !ok; at = readme.indexOf(drop, at + 1)) ok = readme.slice(at, at + drop.length + 120).includes(interval);
+    if (!ok) bad++;
+    lines.push(`faith drop "${drop}" with interval "${interval}": ${ok ? "in the README" : "NOT in the README"}`);
   }
   return [...lines, result(bad === 0, bad === 0 ? `README matches ${runs.length} run file(s)` : `${bad} README number(s) do not match the run files`)];
 }

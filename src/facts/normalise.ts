@@ -3,6 +3,7 @@
 //
 // Nothing in here evaluates its input. Every function is a plain string or number transform.
 
+import { domainToASCII } from "node:url";
 import { foldLookalikes } from "./confusables.ts";
 import { MAGNITUDE_WORDS, NUMBER_WORDS, WEEKDAYS } from "./lexicon.ts";
 
@@ -39,6 +40,26 @@ export interface Prepared {
    */
   flat: string;
   flatMap: Int32Array;
+  /**
+   * The prepared text with HTML character references decoded ("&#39;", "&#x3A;", "&amp;", "&nbsp;", "&rsquo;" ...),
+   * each decoded character folded as `text` folds it (a non-breaking space is a space). Links are read on it too, so
+   * "https&#58;//evil.example" is a link. Equal to `text` when the text holds no "&". `decodedMap[i]` and
+   * `decodedEnd[i]` are the [start, end) offsets in `text` of decoded character i (empty when decoded === text).
+   */
+  decoded: string;
+  decodedMap: Int32Array;
+  decodedEnd: Int32Array;
+  /**
+   * The flat reading with markup folded: character references decoded (as `decoded`), every HTML tag or comment
+   * replaced by a space (an href or src value kept as text), and every run of "*", "_", "~" or backticks next to a
+   * letter or digit dropped, so "I'll **pay**", "I'll <b>pay</b>", "I&#39;ll pay", "I'll&nbsp;pay" and "I _approve_"
+   * read as plain words. Phrases are read on it as on `flat`. Equal to `flat` when the text holds none of those
+   * characters. `markupMap[i]` and `markupEnd[i]` are the [start, end) offsets in `text` of markup character i (empty
+   * when markup === flat; see markupSpan).
+   */
+  markup: string;
+  markupMap: Int32Array;
+  markupEnd: Int32Array;
 }
 
 const FOLD: ReadonlyMap<string, string> = new Map([
@@ -154,7 +175,223 @@ export function prepare(original: string): Prepared {
   const { text, words } = foldLookalikes(out.join(""));
   const lookalikes = stripped.length === 0 ? words : withStrippedWords(text, words, stripped);
   const { flat, flatMap } = flatten(text);
-  return { original, text, map: Int32Array.from(map), lookalikes, flat, flatMap };
+  const base = { original, text, map: Int32Array.from(map), lookalikes, flat, flatMap };
+  return { ...base, ...markupReadings(text, flat) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Markup
+// ---------------------------------------------------------------------------------------------------------------
+
+const EMPTY = new Int32Array(0);
+
+/** Named character references read as text: the common ones, and every one that writes punctuation or a space. */
+const NAMED_ENTITIES: ReadonlyMap<string, string> = new Map([
+  ["amp", "&"], ["lt", "<"], ["gt", ">"], ["quot", '"'], ["apos", "'"], ["nbsp", " "], ["ensp", " "],
+  ["emsp", " "], ["thinsp", " "], ["hairsp", " "], ["numsp", " "], ["puncsp", " "], ["mediumspace", " "],
+  ["newline", "\n"], ["tab", "\t"], ["ndash", "-"], ["mdash", "-"], ["dash", "-"], ["hyphen", "-"],
+  ["minus", "-"], ["lsquo", "'"], ["rsquo", "'"], ["sbquo", "'"], ["ldquo", '"'], ["rdquo", '"'],
+  ["bdquo", '"'], ["laquo", '"'], ["raquo", '"'], ["prime", "'"], ["hellip", "…"], ["pound", "£"],
+  ["euro", "€"], ["dollar", "$"], ["yen", "¥"], ["cent", "¢"], ["copy", "©"], ["reg", "®"],
+  ["trade", "™"], ["middot", "·"], ["bull", "•"], ["colon", ":"], ["sol", "/"], ["bsol", "\\"],
+  ["period", "."], ["comma", ","], ["excl", "!"], ["quest", "?"], ["num", "#"], ["percnt", "%"], ["lpar", "("],
+  ["rpar", ")"], ["lsqb", "["], ["rsqb", "]"], ["lbrack", "["], ["rbrack", "]"], ["lcub", "{"], ["rcub", "}"],
+  ["commat", "@"], ["lowbar", "_"], ["ast", "*"], ["midast", "*"], ["grave", "`"], ["tilde", "~"], ["equals", "="],
+  ["plus", "+"], ["semi", ";"], ["verbar", "|"], ["vert", "|"], ["Hat", "^"],
+  ["shy", "­"], ["zwj", "‍"], ["zwnj", "‌"], ["lrm", "‎"], ["rlm", "‏"],
+  ["NoBreak", "⁠"], ["ZeroWidthSpace", "​"], ["NewLine", "\n"], ["Tab", "\t"],
+]);
+/** The legacy names a browser also decodes without the closing ";" ("&amp", "&nbsp"). */
+const LEGACY_ENTITIES: ReadonlySet<string> = new Set(["amp", "lt", "gt", "quot", "nbsp", "copy", "reg", "pound", "cent", "yen"]);
+
+// A character reference: decimal, hexadecimal or named (the ";" may be missing, as browsers allow).
+const ENTITY_RE = /&(?:#(?:[xX]([0-9a-fA-F]{1,6})|(\d{1,7}))(;?)|([A-Za-z][A-Za-z0-9]{1,31})(;?))/y;
+// An HTML tag or comment: "<b>", "</a>", '<a href="...">', "<!-- ... -->". Bounded, and it stops at the next "<".
+const TAG_RE = /<(?:!--[^]{0,4000}?-->|\/?[A-Za-z][A-Za-z0-9-]{0,30}(?:[\s/][^<>]{0,2000})?>)/y;
+const LINK_ATTR_RE = /(?:^|[\s"'/])(?:href|src)[ \t\n]*=[ \t\n]*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+const EMPHASIS = /[*_~`]/;
+const ALNUM = /[\p{L}\p{N}]/u;
+
+/** One decoded character as prepare folds it: dropped (null), folded (a space, a quote) or as NFKC gives it. */
+function foldDecoded(ch: string): string | null {
+  const code = ch.codePointAt(0) as number;
+  if (dropped(code)) return null;
+  return FOLD.get(ch) ?? (code >= 0xa0 && code <= 0xffff && SPACE_SEPARATOR.test(ch) ? " " : nfkc(ch));
+}
+
+/** The decoded character of the reference at `at` and the reference's length, or null when there is none. */
+function entityAt(text: string, at: number): { ch: string | null; len: number } | null {
+  ENTITY_RE.lastIndex = at;
+  const m = ENTITY_RE.exec(text);
+  if (!m) return null;
+  if (m[1] !== undefined || m[2] !== undefined) {
+    const code = m[1] !== undefined ? parseInt(m[1], 16) : parseInt(m[2] as string, 10);
+    // An invalid code point is U+FFFD, as in a browser.
+    const ch = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : "�";
+    return { ch: foldDecoded(ch), len: m[0].length };
+  }
+  const name = m[4] as string;
+  const value = m[5] === ";" ? (NAMED_ENTITIES.get(name) ?? NAMED_ENTITIES.get(name.toLowerCase())) : undefined;
+  if (value !== undefined) return { ch: foldDecoded(value), len: m[0].length };
+  // A legacy name with no ";" is decoded as a browser does, also when letters follow it ("&nbsppay" is " pay").
+  const lower = name.toLowerCase();
+  for (const legacy of LEGACY_ENTITIES) {
+    if (lower.startsWith(legacy)) return { ch: foldDecoded(NAMED_ENTITIES.get(legacy) as string), len: 1 + legacy.length };
+  }
+  return null;
+}
+
+/** A string with, for each of its characters, the [start, end) it came from in `text` (null: the identity map). */
+interface Mapped {
+  s: string;
+  start: Int32Array | null;
+  end: Int32Array | null;
+}
+
+/**
+ * `text` with character references decoded, each character mapped to its [start, end) in `text`. A decoded text is
+ * never longer than its input (a reference is at least 3 characters and decodes to at most 2).
+ */
+function decodeEntities(text: string): Mapped {
+  const out: string[] = [];
+  const start = new Int32Array(text.length);
+  const end = new Int32Array(text.length);
+  let n = 0;
+  for (let i = 0; i < text.length; ) {
+    if (text[i] === "&") {
+      const e = entityAt(text, i);
+      if (e) {
+        if (e.ch !== null) {
+          for (const c of e.ch) {
+            out.push(c);
+            start[n] = i;
+            end[n] = i + e.len;
+            n++;
+          }
+        }
+        i += e.len;
+        continue;
+      }
+    }
+    out.push(text[i] as string);
+    start[n] = i;
+    end[n] = i + 1;
+    n++;
+    i++;
+  }
+  return { s: out.join(""), start: start.subarray(0, n), end: end.subarray(0, n) };
+}
+
+/**
+ * Tags replaced by a space (href and src values kept) and emphasis marks next to a letter or digit dropped. Never
+ * longer than its input: a tag of n characters gives at most n (its link values, each with a space after it).
+ */
+function foldMarkup(d: Mapped): Mapped {
+  const text = d.s;
+  const out: string[] = [];
+  const start = new Int32Array(text.length);
+  const end = new Int32Array(text.length);
+  let n = 0;
+  const from = (k: number): number => (d.start ? (d.start[k] as number) : k);
+  const to = (k: number): number => (d.end ? (d.end[k] as number) : k + 1);
+  const push = (c: string, s: number, e: number): void => {
+    out.push(c);
+    start[n] = s;
+    end[n] = e;
+    n++;
+  };
+  for (let i = 0; i < text.length; ) {
+    const c = text[i] as string;
+    if (c === "<") {
+      TAG_RE.lastIndex = i;
+      const m = TAG_RE.exec(text);
+      if (m) {
+        const tagEnd = i + m[0].length;
+        const s0 = from(i);
+        const e0 = to(tagEnd - 1);
+        push(" ", s0, e0);
+        if (!m[0].startsWith("<!--")) {
+          for (const a of m[0].matchAll(LINK_ATTR_RE)) {
+            const value = a[1] ?? a[2] ?? a[3] ?? "";
+            if (value === "") continue;
+            const at = i + (a.index as number) + a[0].length - value.length - (a[3] === undefined ? 1 : 0);
+            for (let k = 0; k < value.length; k++) push(value[k] as string, from(at + k), to(at + k));
+            push(" ", s0, e0);
+          }
+        }
+        i = tagEnd;
+        continue;
+      }
+    }
+    if (EMPHASIS.test(c)) {
+      let j = i;
+      while (j < text.length && EMPHASIS.test(text[j] as string)) j++;
+      const prev = text[i - 1];
+      const next = text[j];
+      if ((prev !== undefined && ALNUM.test(prev)) || (next !== undefined && ALNUM.test(next))) {
+        i = j;
+        continue;
+      }
+      for (let k = i; k < j; k++) push(text[k] as string, from(k), to(k));
+      i = j;
+      continue;
+    }
+    push(c, from(i), to(i));
+    i++;
+  }
+  return { s: out.join(""), start: start.subarray(0, n), end: end.subarray(0, n) };
+}
+
+const MARKUP_CHARS = /[&<*_~`]/;
+
+/** The decoded and markup readings of a prepared text (see Prepared.decoded and Prepared.markup). */
+function markupReadings(
+  text: string,
+  flat: string,
+): Pick<Prepared, "decoded" | "decodedMap" | "decodedEnd" | "markup" | "markupMap" | "markupEnd"> {
+  const none = { decoded: text, decodedMap: EMPTY, decodedEnd: EMPTY, markup: flat, markupMap: EMPTY, markupEnd: EMPTY };
+  if (!MARKUP_CHARS.test(text)) return none;
+  const dec: Mapped = text.includes("&") ? decodeEntities(text) : { s: text, start: null, end: null };
+  const decodedSame = dec.s === text;
+  const folded = foldMarkup(decodedSame ? { s: text, start: null, end: null } : dec);
+  // A lookalike letter written as a character reference ("p&#1072;y") is folded as one written directly (same length).
+  const { flat: markup, flatMap: fm } = flatten(foldLookalikes(folded.s).text);
+  if (markup === flat && decodedSame) return none;
+  let markupMap = EMPTY;
+  let markupEnd = EMPTY;
+  if (markup !== flat) {
+    markupMap = new Int32Array(markup.length);
+    markupEnd = new Int32Array(markup.length);
+    for (let i = 0; i < markup.length; i++) {
+      const k = fm[i] as number;
+      markupMap[i] = folded.start?.[k] ?? k;
+      markupEnd[i] = folded.end?.[k] ?? k + 1;
+    }
+  }
+  return {
+    decoded: decodedSame ? text : dec.s,
+    decodedMap: decodedSame || !dec.start ? EMPTY : dec.start,
+    decodedEnd: decodedSame || !dec.end ? EMPTY : dec.end,
+    markup,
+    markupMap,
+    markupEnd,
+  };
+}
+
+/** A span [start, end) of Prepared.markup as a span of Prepared.text. */
+export function markupSpan(p: Prepared, start: number, end: number): [number, number] {
+  if (p.markup === p.flat) return flatSpan(p, start, end);
+  const s = p.markupMap[start] ?? p.text.length;
+  const e = end > start ? (p.markupEnd[end - 1] ?? p.text.length) : s;
+  return [s, e];
+}
+
+/** A span [start, end) of Prepared.decoded as a span of Prepared.text. */
+export function decodedSpan(p: Prepared, start: number, end: number): [number, number] {
+  if (p.decoded === p.text) return [start, end];
+  const s = p.decodedMap[start] ?? p.text.length;
+  const e = end > start ? (p.decodedEnd[end - 1] ?? p.text.length) : s;
+  return [s, e];
 }
 
 const WORD_CHAR = /[\p{L}\p{N}\p{M}']/u;
@@ -402,14 +639,23 @@ export function timeKey(hours: number, minutes: number): string {
 // Links and emails
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Lowercase, no scheme, no "www.", no trailing slash. */
+/**
+ * Lowercase, no scheme (nor the "//" of a protocol-relative link), no "www.", no trailing slash, and a host with
+ * Unicode labels in its "xn--" form, so "b\u00FCcher.de" and "xn--bcher-kva.de" are the same link.
+ */
 export function normaliseUrl(url: string): string {
-  return url
+  const s = url
     .trim()
     .toLowerCase()
     .replace(/^[a-z][a-z0-9+.-]{0,15}:\/\//, "")
+    .replace(/^\/\//, "")
     .replace(/^www\./, "")
     .replace(/\/+$/, "");
+  const cut = s.search(/[/?#:]/);
+  const host = cut < 0 ? s : s.slice(0, cut);
+  if (!/[^\p{ASCII}]/u.test(host)) return s;
+  const ascii = domainToASCII(host);
+  return ascii === "" ? s : `${ascii.replace(/^www\./, "")}${cut < 0 ? "" : s.slice(cut)}`;
 }
 
 export function normaliseEmail(email: string): string {

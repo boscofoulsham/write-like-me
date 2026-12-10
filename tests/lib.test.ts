@@ -19,7 +19,7 @@ describe("library entry", () => {
   });
 
   it("exposes the tell checker, the fact checker and the profile loader", () => {
-    for (const name of ["checkText", "formatJson", "formatSarif", "checkFacts", "verifyDraft", "unsupportedMessage", "parseProfile", "loadProfile"] as const) {
+    for (const name of ["checkText", "formatJson", "formatSarif", "checkFacts", "verifyDraft", "unsupportedMessage", "personalDetailsWarning", "parseProfile", "loadProfile"] as const) {
       expect(typeof lib[name]).toBe("function");
     }
   });
@@ -35,6 +35,15 @@ describe("library entry", () => {
     // The request names a payment, so the default (strict, as in the CLI) fails on its warning; --no-strict does not.
     expect(lib.verifyDraft("Hi Lena, thanks! Bosco", sources).ok).toBe(false);
     expect(lib.verifyDraft("Hi Lena, thanks! Bosco", sources, { strict: false }).ok).toBe(true);
+  });
+
+  it("warns through verifyDraft when the thread asks for personal details the draft gives", () => {
+    const thread = { name: "thread", text: "Could you confirm your mobile and date of birth?" };
+    const memory = { name: "memory", text: "Mobile 07700 900123, born 3 March 1999." };
+    const v = lib.verifyDraft("Sure: 07700 900123, born 3 March 1999.", [thread, memory]);
+    expect(v.ok).toBe(false);
+    expect(v.warnings).toEqual([lib.personalDetailsWarning("Sure: 07700 900123, born 3 March 1999.", [thread, memory])]);
+    expect(lib.verifyDraft("Thanks for the note.", [thread, memory]).ok).toBe(true);
   });
 
   it("runs verifyDraft from a plain Node script by package name", () => {

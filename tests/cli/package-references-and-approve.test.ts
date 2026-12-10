@@ -1,4 +1,4 @@
-// Security review round 4: the package ships only the named reference files, printed output loses zero-width and
+// The package ships only the named reference files, printed output loses zero-width and
 // separator characters, and `profile approve` refuses a profile whose register is still the placeholder.
 import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -70,6 +70,25 @@ describe("gate", () => {
     expect(r.out).toMatch(/RESULT: FAIL faith-no-harm .*skill 3 > plain 0/);
   });
 
+  it("faith uplift: passes when the baseline invents on every task and the skill never does, fails when no draft invents", async () => {
+    // Every plain draft invents something, no skill draft does: the drop is 1 on every task, so the interval is 1 to 1.
+    const run = await fullRun({
+      runs: 2,
+      judges: { faith: (p, packet) => ({ packet, unsupported_a: p.skillIs === "A" ? [] : ["x"], invented_a: p.skillIs !== "A", unsupported_b: p.skillIs === "B" ? [] : ["x"], invented_b: p.skillIs !== "B" }) },
+    });
+    claimsFile(run.root, [{ id: "faith-up", run: relative(run.root, run.runFile), question: "faith", level: "uplift" }]);
+    let r = await gate(run.root);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/RESULT: PASS faith-up .*bootstrap lower bound of the drop 1\.000 > 0/);
+    expect(r.out).toContain("drop in the share of inventing drafts (plain minus skill): 1.000; 95% interval 1.000 to 1.000");
+    // No draft invents anything: the drop is 0 everywhere, and 0 is not above 0.
+    const none = await fullRun({ runs: 2 });
+    claimsFile(none.root, [{ id: "faith-up", run: relative(none.root, none.runFile), question: "faith", level: "uplift" }]);
+    r = await gate(none.root);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/RESULT: FAIL faith-up .*bootstrap lower bound of the drop 0\.000 is not > 0/);
+  });
+
   it("reports too few tasks for a persona with fewer than 5 tasks, as a fail", async () => {
     const run = await fullRun({ runs: 1 });
     claimsFile(run.root, [{ id: "bosco-style", run: relative(run.root, run.runFile), question: "style", level: "uplift", persona: "alex-example" }]);
@@ -107,7 +126,7 @@ describe("gate", () => {
 
   it("the claims schema rejects a level that does not apply, unknown keys and duplicate ids", () => {
     expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "style", level: "zero-hard-fails" }] }).success).toBe(false);
-    expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "faith", level: "uplift" }] }).success).toBe(false);
+    expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "style", level: "zero-hard-fails" }] }).success).toBe(false);
     expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "ai", level: "uplift", extra: 1 }] }).success).toBe(false);
     expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "ai", level: "uplift" }, { id: "a", run: "r.json", question: "style", level: "uplift" }] }).success).toBe(false);
     expect(ClaimsFileSchema.safeParse({ version: 1, claims: [{ id: "a", run: "r.json", question: "ai", level: "uplift", persona: "nobody" }] }).success).toBe(false);

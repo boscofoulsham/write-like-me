@@ -9,6 +9,7 @@ import { type LoadedAudit, auditPathFor, auditProblems, auditedFaith, readAudit 
 import { freshProblems } from "./fresh.ts";
 import { deterministicNotWorse, deterministicUplift } from "./metrics.ts";
 import { MIN_TASKS } from "./report.ts";
+import { faithDifferenceBootstrap } from "./stats.ts";
 import { type RunFile, baselineOf, readRunFile, runBaseline } from "./runfile.ts";
 import { Persona } from "./task-schema.ts";
 import { EvalError, fileSha256, fmt } from "./util.ts";
@@ -20,7 +21,7 @@ const NO_HARM_WIN_RATE = 0.4;
 const ALLOWED: Record<string, readonly string[]> = {
   style: ["uplift", "no-harm"],
   ai: ["uplift", "no-harm"],
-  faith: ["zero-hard-fails", "no-harm"],
+  faith: ["zero-hard-fails", "no-harm", "uplift"],
   deterministic: ["uplift", "no-harm"],
 };
 
@@ -72,6 +73,29 @@ export function readClaims(path: string): Claim[] {
   const r = ClaimsFileSchema.safeParse(doc ?? {});
   if (!r.success) throw new EvalError(`${path} is invalid:\n${r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("\n")}`);
   return r.data.claims ?? [];
+}
+
+/**
+ * The drop in the share of drafts that invent something (baseline minus skill, inventing drafts over drafts per
+ * condition), with a task-clustered bootstrap 95% interval. With an audit, the drafts are the judge's hard fails minus
+ * the overturned ones plus the missed ones.
+ */
+export function faithDrop(core: RunCore, r: ReturnType<typeof computeResults>, baseline: "plain" | "profile", audit?: LoadedAudit["audit"]): { drop: number; ci: [number, number] | null } {
+  type Ref = { task: string; run: number; condition: string };
+  const same = (x: Ref) => (y: Ref) => x.task === y.task && x.run === y.run && x.condition === y.condition;
+  let inventing: Ref[] = r.faith.hardFails.map((h) => ({ task: h.task, run: h.run, condition: h.condition }));
+  if (audit) {
+    const a = auditedFaith(r, baseline, new Map(core.tasks.map((t) => [t.id, t.persona])), audit);
+    inventing = [...inventing.filter((h) => !a.overturned.some(same(h))), ...a.missed.map((m) => ({ task: m.task, run: m.run, condition: m.condition }))];
+  }
+  const perTask = core.tasks.map((t) => ({
+    baseline: inventing.filter((h) => h.task === t.id && h.condition === baseline).length,
+    skill: inventing.filter((h) => h.task === t.id && h.condition === "skill").length,
+    drafts: core.meta.runs,
+  }));
+  const drafts = perTask.reduce((n, t) => n + t.drafts, 0);
+  const drop = drafts === 0 ? 0 : perTask.reduce((d, t) => d + t.baseline - t.skill, 0) / drafts;
+  return { drop, ci: faithDifferenceBootstrap(perTask, core.meta.seed) };
 }
 
 export interface ClaimResult {
@@ -178,6 +202,13 @@ export function evaluateClaim(claim: Claim, cache: RunCache): ClaimResult {
       lines.push(`invented (audited): ${baseline} ${f.base.invented} of ${f.base.drafts}, skill ${f.skill.invented} of ${f.skill.drafts}`);
     }
     if (claim.level === "zero-hard-fails") return pass(f.skill.invented === 0, `${f.skill.invented} skill draft(s) ${what} to invent a fact`);
+    if (claim.level === "uplift") {
+      // Fewer inventing drafts with the skill, with a task-clustered interval for the difference in share that stays above 0.
+      const { drop, ci } = faithDrop(core, r, baseline, claim.audited === true ? audit?.audit : undefined);
+      lines.push(`drop in the share of inventing drafts (${baseline} minus skill${claim.audited === true ? ", audited" : ""}): ${fmt(drop)}; 95% interval ${ci ? `${fmt(ci[0])} to ${fmt(ci[1])}` : "n/a"}`);
+      const lo = ci?.[0] ?? null;
+      return pass(lo !== null && lo > 0, `bootstrap lower bound of the drop ${fmt(lo)} ${lo !== null && lo > 0 ? ">" : "is not >"} 0`);
+    }
     return pass(f.skill.invented <= f.base.invented, `skill ${f.skill.invented} ${f.skill.invented <= f.base.invented ? "<=" : ">"} ${baseline} ${f.base.invented}${claim.audited === true ? " (audited)" : ""}`);
   }
   const d = claim.level === "uplift" ? deterministicUplift(base, skill, baseline) : deterministicNotWorse(base, skill, baseline);

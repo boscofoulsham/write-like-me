@@ -818,7 +818,9 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
       }
     }
   }
-  all.push(...toFollow(text), ...onMe(text));
+  // One at a time: a spread of a very long list overflows the call stack.
+  for (const o of toFollow(text)) all.push(o);
+  for (const o of onMe(text)) all.push(o);
   all.sort((a, b) => a.start - b.start || b.end - a.end);
   const out: OfferMatch[] = [];
   let lastEnd = -1;

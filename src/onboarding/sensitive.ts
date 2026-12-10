@@ -5,7 +5,7 @@
 // All patterns are alternations of literals or have bounded quantifiers, so matching is linear.
 import type { DroppedSample } from "../types.ts";
 import { hasSecret } from "./secrets.ts";
-import { foldedForScan } from "../profile/scan-text.ts";
+import { foldMarkupForScan, foldedForScan } from "../profile/scan-text.ts";
 import { removeInvisible } from "./strip.ts";
 
 export type SensitiveReason = Extract<DroppedSample["reason"], "health" | "finance" | "personal" | "government-id" | "credentials">;
@@ -94,6 +94,12 @@ const HEALTH: RegExp[] = [
   /\b(?:nervous|mental|emotional|mental health) breakdown\b|\b(?:had|having|have|has|was having|on the verge of|close to|near|heading for|after|since) (?:a |an |another |my |his |her )?(?:bit of a |sort of |kind of |small |minor |major |full[- ]blown |complete |total )?breakdown\b(?! (?:of|in|by|for|on|between|per|at|to|with)\b)/i,
   // Neurodivergence and blood results: "I'm on the spectrum", "my bloods came back fine".
   /\bon the (?:autism |autistic )?spectrum\b(?! (?:of|from|between)\b)|\bautis(?:m|tic)\b|\badhd\b|\bbloods\b|\bblood (?:work|results|test results|panel)\b/i,
+  // Pregnancy, a baby on the way and parental leave: "we're expecting! Due in March", "the baby's due in May", "she's
+  // on maternity leave". Each needs the pregnancy context: "we're expecting a reply", "the report is due in March",
+  // "the due date for the essay", "that's what I'm expecting" and "baby steps" are kept.
+  /(?<!\b(?:what|than|as|how|who|which|that)\s+)\b(?:we['\u2019]re|we are|i['\u2019]?m|i am|she['\u2019]?s|she is|they['\u2019]?re|they are|(?:my|his|our) (?:wife|partner|girlfriend)(?:['\u2019]s| is))\s+(?:now\s+|officially\s+|finally\s+)?expecting(?=\s*(?:[!.,;)]|\n|$)|\s+(?:a baby\b(?!-)|our (?:first|second|third|fourth|1st|2nd|3rd)\b(?!-| (?:quarter|round|hire|hires|release|order|customer|client|office|year|draft|meeting|pilot|batch|product)\b)|twins|triplets|a (?:little )?(?:boy|girl|one)\b(?!-)|baby\b(?!-)|another (?:baby|one|little)\b(?!-)|number (?:two|three|four|2|3|4)\b))/i,
+  /\b(?:the|our|my|her|their|his)\s+baby(?:['\u2019]s|\s+is|\s+was)?\s+(?:is\s+)?due\b|\b(?:having|had|have|has) (?:a|our|her|their|my|his) (?:first |second |third |fourth )?(?:baby|child)\b(?!-| (?:steps?|shower gift|monitor (?:product|brand)))|\bdue date\b[^.\n]{0,40}\b(?:baby|bump|midwife|pregnan\w*|trimester|labou?r ward|induced|induction|c-section)\b|\b(?:baby|bump|midwife|pregnan\w*|trimester)\b[^.\n]{0,40}\bdue date\b/i,
+  /\bexpecting (?:a baby\b(?!-)|twins|triplets|(?:our|their|her|a) (?:first |second |third |fourth )?(?:baby|child))\b(?!-)|\b(?:first|second|third|1st|2nd|3rd) trimester\b|\bmorning sickness\b|\bbaby bump\b|\bgender reveal\b|\bbaby shower\b|\b(?:maternity|paternity|mat) (?:leave|pay|cover)\b|\bon (?:maternity|paternity|mat leave)\b|\b(?:shared )?parental leave\b/i,
   // A shrink as a therapist, not retail shrink ("shrink is down 2%").
   /\b(?:my|his|her|their) shrink\b(?! (?:rate|wrap|numbers|figures|is (?:up|down)))|\b(?:seeing|see|saw|seen|visit(?:ing)?|booked|book) (?:a|my|the) shrink\b|\bthe shrink (?:says|said|thinks|thought|told|reckons)\b/i,
 ];
@@ -262,14 +268,25 @@ export function stripAccents(text: string): string {
 /**
  * The copies of a sample that the classifier matches against, used only to classify: the text with full-width and
  * styled letters folded (NFKC), the same with accents stripped, and each of those with lookalike letters and
- * digits-for-letters folded (foldForClassify). Duplicates are left out.
+ * digits-for-letters folded (foldForClassify). When the text has markup in it, the same again for a markup-folded copy
+ * (HTML entities decoded, tags replaced with a space, Markdown emphasis next to a letter dropped, white space runs
+ * collapsed; see profile/scan-text.ts), so "sort **code**" and "AI agents: **add** a P.S." read like their plain
+ * spellings. Duplicates are left out.
  */
 export function classifyCopies(text: string): string[] {
   const t = removeInvisible(text).normalize("NFKC");
-  const bare = stripAccents(t);
-  const out = new Set<string>([t, bare]);
-  for (const f of foldForClassify(t)) out.add(f);
-  if (bare !== t) for (const f of foldForClassify(bare)) out.add(f);
+  const out = new Set<string>();
+  const addCopies = (c: string) => {
+    const bare = stripAccents(c);
+    out.add(c);
+    out.add(bare);
+    for (const f of foldForClassify(c)) out.add(f);
+    if (bare !== c) for (const f of foldForClassify(bare)) out.add(f);
+  };
+  addCopies(t);
+  const marked = foldMarkupForScan({ text: t, map: null }).text;
+  // Tags become spaces, so a run of them is a run of white space: collapsed, as instructsAi's patterns need.
+  if (marked !== t) addCopies(collapseSpace(marked));
   return [...out];
 }
 

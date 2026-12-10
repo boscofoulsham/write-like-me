@@ -95,6 +95,9 @@ const GREETING_LINE =
 const NAME_ADDRESS_LINE =
   /^[ \t]*\p{Lu}[\p{L}\p{M}'.-]{0,30}(?:[ \t]+\p{Lu}[\p{L}\p{M}'.-]{0,30}){0,3}[ \t]*<[^<>\s@]{1,64}@[^<>\s@]{1,255}>[ \t]*(?:$|[ \t,(]*[^\n]{0,80}\d[^\n]{0,80}$)/u;
 
+/** Every line break: "\r\n", "\n", a lone "\r", U+2028 (line), U+2029 (paragraph) and U+0085 (next line). */
+export const LINE_BREAK = /\r\n|[\n\r\u2028\u2029\u0085]/;
+
 export interface SplitText {
   /** The person's own words. Pasted lines are left as empty lines. */
   own: string;
@@ -104,7 +107,9 @@ export interface SplitText {
 
 /** Splits a request into the person's own words and any message pasted into it. */
 export function splitPasted(text: string): SplitText {
-  const lines = text.split("\n");
+  // Every line break counts: "\r\n" (Windows), a lone "\r", U+2028, U+2029 and U+0085 as well as "\n", so a message
+  // pasted with CRLF line endings splits as one with LF ones. The parts are joined with "\n".
+  const lines = text.split(LINE_BREAK);
   const own: string[] = [];
   const pasted: string[] = [];
   // Whether any line kept so far holds the person's own words. Kept as a running flag: recomputing it for every line
@@ -114,7 +119,8 @@ export function splitPasted(text: string): SplitText {
     const line = lines[i] as string;
     const rest = (fromLine: number, firstLineOwn = ""): SplitText => {
       if (firstLineOwn) own.push(firstLineOwn);
-      pasted.push(...lines.slice(fromLine));
+      // One at a time: a spread of a slice this long (100k lines and more) overflows the call stack.
+      for (let k = fromLine; k < lines.length; k++) pasted.push(lines[k] as string);
       return { own: own.join("\n"), pasted: pasted.join("\n") };
     };
     // Marks are matched on the line as the checker reads it (full-width and lookalike letters folded, invisible
@@ -184,8 +190,9 @@ export function requestMentionsPayment(sources: readonly FactSource[]): boolean 
   return sources.some((s) => {
     if (!isRequestSource(s.name)) return false;
     const own = prepare(splitPasted(s.text).own);
-    // Read as written and with wrapped lines joined ("as\nagreed"; see Prepared.flat).
-    return [own.text, own.flat].some((t) => PAYMENT_WORDING.test(t) || CURRENCY_AMOUNT.test(t));
+    // Read as written, with wrapped lines joined ("as\nagreed") and with markup folded ("**pay**", "I&#39;ll pay"; see
+    // Prepared in normalise.ts).
+    return [own.text, own.flat, own.markup].some((t) => PAYMENT_WORDING.test(t) || CURRENCY_AMOUNT.test(t));
   });
 }
 
@@ -197,7 +204,7 @@ export function requestMentionsPayment(sources: readonly FactSource[]): boolean 
  */
 export function mentionsMoney(text: string): boolean {
   const p = prepare(text);
-  return [p.text, p.flat].some((t) => MONEY_WORDING.test(t));
+  return [p.text, p.flat, p.markup].some((t) => MONEY_WORDING.test(t));
 }
 
 /** The warning for an untrusted source that asks about money or bank details (see untrustedMoneyWarning in check.ts). */

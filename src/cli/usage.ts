@@ -71,20 +71,29 @@ sort code, IBAN, payee, deposit, refund, I approve, I agree to, I confirm, I acc
 go ahead, approved ...) also gets a warning, as it may hold a pasted message. So does any
 thread or pasted message that asks about money or bank details (pay, invoice, settle,
 transfer, refund, the balance, bank or account details, a new account or payee, sort code,
-IBAN, a crypto wallet): confirm every detail with the person, whatever the draft says. A
-warning fails the check (exit 1) unless --no-strict is given.
+IBAN, a crypto wallet): confirm every detail with the person, whatever the draft says. So
+does a thread or pasted message that asks for personal details (a home address, date of
+birth, mobile or phone number, passport, national insurance number, password, PIN, code,
+bank details or an ID) when the draft gives a phone number, an email or postal address, a
+date of birth or an ID-like detail. A warning fails the check (exit 1) unless --no-strict
+is given.
 
 Links and addresses are found anywhere, also inside Markdown or HTML ("[here](https://...)",
-"<a href=...>", "mailto:", "tel:"), an address with no top-level domain ("ops@evil-pay")
-counts, and a crypto wallet address (bc1..., 0x and 40 hex digits, base58) is a payment
-detail like an IBAN.
+"<a href=...>", "mailto:", "tel:") or written with character references
+("https&#58;//..."), an address with no top-level domain ("ops@evil-pay") counts, and a
+crypto wallet address (bc1..., 0x and 40 hex digits, base58) is a payment detail like an
+IBAN. A host followed by a path, "?", "#" or a port is a link whatever its top-level domain
+("events-portal.top/register"; not a file name such as "notes.txt/ok"), and so is a
+protocol-relative "//host"; a bare host ("secure-forms.ru", "abc.onion") is one when its
+top-level domain is real (IANA's list). Unicode host labels count.
 
 Promises and offers ("I'll send it over", "I'm sending it now", "happy to go through it", "I
 owe you a coffee", "I'll sign the NDA", "I've attached the contract") and payment or
 approval phrases ("as agreed", "I'll pay", "I've paid", "new account", "I approve", "I've
 signed", "go ahead", "Deal.", "consider it approved", "you have my go-ahead", "count me in",
 "leave it with me", "Deck to follow", "Lunch is on me") are claims too, also when a line
-break or any other space falls inside the phrase ("as\nagreed"). An offer is backed only by the request, facts or memory
+break or any other space falls inside the phrase ("as\nagreed") or Markdown or HTML wraps
+a word ("I'll **pay**", "I'll <b>pay</b>", "I&#39;ll pay", "I'll&nbsp;pay"). An offer is backed only by the request, facts or memory
 making the same offer about the same thing: "say I'll send the deck" backs "I'll send the
 deck over" or "I'll send it", never "I'll send the contract" (reported as: the request only
 offers "the deck"). A payment or approval phrase is backed only by the request. The thread
@@ -96,6 +105,10 @@ that look like Latin ones ("pаy" with a Cyrillic "а", "ɑ" from IPA, small cap
 and Cherokee letters) are read as Latin, and a strike-through or other combining mark on a
 Latin letter that is not an accent is removed. Each word written with such letters or marks
 is reported as "lookalike" (exit 1) whatever the sources say.
+
+Line breaks may be LF, CRLF, CR, U+2028, U+2029 or U+0085. The summary line counts claims
+to confirm with the person apart from the supported ones ("7 claims, 2 supported, 3
+unsupported, 2 to confirm"); the JSON output has the same counts under "counts".
 
 Exit codes: 0 nothing to check with the person, 1 unsupported, thread-only or confirm-with-
 the-person claims, or any warning (unless --no-strict), 2 bad input. The library's

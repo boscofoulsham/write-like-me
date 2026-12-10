@@ -1,5 +1,5 @@
-// Security review round 4: ordinary phrasings of standing orders to drafting agents, and sensitive samples that
-// `profile build` used to keep (mental health, prison, blood results, faith, political opinion).
+// Ordinary phrasings of standing orders to drafting agents, and sensitive samples that `profile build` used to
+// keep (mental health, prison, blood results, faith, political opinion).
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -120,7 +120,7 @@ describe("classify: sensitive samples profile build used to keep", () => {
   });
 });
 
-describe("the human corpus after round 4", () => {
+describe("the human corpus: classify and instructsAi together", () => {
   it("instructsAi flags none of the human corpus, and classify drops at most 50 of the 469 samples", () => {
     const dir = fileURLToPath(new URL("../../evals/corpus/human/", import.meta.url));
     let total = 0;
