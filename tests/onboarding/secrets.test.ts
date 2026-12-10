@@ -13,6 +13,12 @@ describe("secretSpans: key-value secrets", () => {
     ["my pass for the admin panel is CorrectHorseBatteryStaple so", "my pass for the admin panel is {handle} so"],
     ["secret is wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY.", "secret is {handle}."],
     ["login is jamie and pw is Hunter22", "login is jamie and pw is {handle}"],
+    // After a keyword that only ever names a password, any value of four or more characters is one.
+    ["pw is sunshine, order whatever you need", "pw is {handle}, order whatever you need"],
+    ["the pwd is tulips ok", "the pwd is {handle} ok"],
+    ["passwd: marigold", "passwd: {handle}"],
+    ["my password is lemon", "my password is {handle}"],
+    ["the passcode is blue whale", "the passcode is {handle} whale"],
   ])("%s", (input, output) => {
     expect(r(input)).toBe(output);
   });

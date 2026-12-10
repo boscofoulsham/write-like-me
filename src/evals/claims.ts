@@ -12,10 +12,10 @@ import { MIN_TASKS } from "./report.ts";
 import { type RunFile, baselineOf, readRunFile, runBaseline } from "./runfile.ts";
 import { Persona } from "./task-schema.ts";
 import { EvalError, fileSha256, fmt } from "./util.ts";
-import { BaselineSchema } from "./work.ts";
+import { BaselineSchema, Sha } from "./work.ts";
 
-export const UPLIFT_LOWER_BOUND = 0.5;
-export const NO_HARM_WIN_RATE = 0.4;
+const UPLIFT_LOWER_BOUND = 0.5;
+const NO_HARM_WIN_RATE = 0.4;
 
 const ALLOWED: Record<string, readonly string[]> = {
   style: ["uplift", "no-harm"],
@@ -24,7 +24,7 @@ const ALLOWED: Record<string, readonly string[]> = {
   deterministic: ["uplift", "no-harm"],
 };
 
-export const ClaimSchema = z
+const ClaimSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
     /** Run file, relative to the repo root. */
@@ -34,14 +34,20 @@ export const ClaimSchema = z
     persona: Persona.optional(),
     /** When set, the run must compare skill with this baseline (plain or profile), or the claim fails. */
     baseline: BaselineSchema.optional(),
-    /** faith only: use the counts after the faith audit overlay (overturned hard fails removed). */
+    /** faith only: use the counts after the faith audit overlay (overturned hard fails removed, missed ones added). */
     audited: z.boolean().optional(),
+    /**
+     * With audited: true, the sha256 of the run's faith audit file (evals/runs/<run>.faith-audit.yml). The claim fails
+     * when the file's hash differs, so an edited audit (a flipped verdict, a deleted entry) needs a visible change here.
+     */
+    audit_sha256: Sha.optional(),
     note: z.string().optional(),
   })
   .strict()
   .superRefine((c, ctx) => {
     if (!ALLOWED[c.question]?.includes(c.level)) ctx.addIssue({ code: "custom", path: ["level"], message: `level ${c.level} does not apply to question ${c.question} (allowed: ${ALLOWED[c.question]?.join(", ")})` });
     if (c.audited === true && c.question !== "faith") ctx.addIssue({ code: "custom", path: ["audited"], message: "audited applies only to faith claims" });
+    if (c.audit_sha256 !== undefined && c.audited !== true) ctx.addIssue({ code: "custom", path: ["audit_sha256"], message: "audit_sha256 applies only to claims with audited: true" });
   });
 export type Claim = z.infer<typeof ClaimSchema>;
 
@@ -83,21 +89,18 @@ export interface LoadedRun {
   /** Everything --fresh checks, plus the faith audit's problems when the run has an audit. */
   problems: string[];
   audit: LoadedAudit | null;
-  /** Where the audit is or would be. */
-  auditPath: string;
 }
 
 /**
- * A run file's --fresh problems plus its faith audit overlay's (when it has one): an invalid audit, an audit written for
- * another version of the run file, or an entry that is not a hard fail of the run.
+ * A run file's --fresh problems plus its faith audit overlay's (when it has one): an invalid audit, or one that does not
+ * fit the run file (see auditProblems).
  */
 export function loadRunChecked(root: string, full: string): LoadedRun {
-  const auditPath = auditPathFor(full);
   let run: RunFile;
   try {
     run = readRunFile(full);
   } catch (e) {
-    return { run: null, problems: [(e as Error).message], audit: null, auditPath };
+    return { run: null, problems: [(e as Error).message], audit: null };
   }
   const problems = freshProblems(root, run);
   let audit: LoadedAudit | null = null;
@@ -106,8 +109,8 @@ export function loadRunChecked(root: string, full: string): LoadedRun {
   } catch (e) {
     problems.push((e as Error).message);
   }
-  if (audit) problems.push(...auditProblems(audit, fileSha256(full), computeResults(run)));
-  return { run, problems, audit, auditPath };
+  if (audit) problems.push(...auditProblems(audit, fileSha256(full), run, computeResults(run)));
+  return { run, problems, audit };
 }
 
 /** Loads a run file, its audit and their fresh problems once per path. */
@@ -129,7 +132,7 @@ export class RunCache {
 
 export function evaluateClaim(claim: Claim, cache: RunCache): ClaimResult {
   const fail = (reason: string, lines: string[] = []): ClaimResult => ({ id: claim.id, pass: false, lines, reason });
-  const { run, problems, audit, auditPath } = cache.get(claim.run);
+  const { run, problems, audit } = cache.get(claim.run);
   if (run === null) return fail(`run file unusable: ${problems[0] ?? "unknown error"}`);
   if (problems.length > 0) return fail(`re-run needed: ${claim.run} is not fresh (${problems.length} problem(s))`, problems);
   const baseline = runBaseline(run);
@@ -161,11 +164,18 @@ export function evaluateClaim(claim: Claim, cache: RunCache): ClaimResult {
     let f = judged;
     let what = "judged";
     if (claim.audited === true) {
-      if (!audit) return fail(`audited: true, but ${claim.run} has no faith audit (${auditPath})`, lines);
-      const a = auditedFaith(r, baseline, new Map(core.tasks.map((t) => [t.id, t.persona])), audit.audit.entries);
+      const auditRel = auditPathFor(claim.run);
+      if (!audit) return fail(`audited: true, but ${claim.run} has no faith audit (${auditRel})`, lines);
+      if (claim.audit_sha256 === undefined) return fail(`audited: true needs audit_sha256, the sha256 of ${auditRel} (it is ${audit.sha256} now): check the audit, then pin it`, lines);
+      if (claim.audit_sha256 !== audit.sha256) return fail(`audit changed, re-check needed: the claim pins audit_sha256 ${claim.audit_sha256.slice(0, 12)}, ${auditRel} is ${audit.sha256.slice(0, 12)} now`, lines);
+      const a = auditedFaith(r, baseline, new Map(core.tasks.map((t) => [t.id, t.persona])), audit.audit);
       f = { base: a.baseline, skill: a.skill };
       what = "after the audit";
-      lines.push(`invented (audited, ${a.audited} hard fail(s) audited, ${a.overturned.length} overturned): ${baseline} ${f.base.invented} of ${f.base.drafts}, skill ${f.skill.invented} of ${f.skill.drafts}`);
+      const c = a.conditions;
+      for (const [cond, x] of [[baseline, c.baseline], ["skill", c.skill]] as const) {
+        lines.push(`audit ${cond}: ${x.judged} hard fail(s) by the judge, ${x.overturned} overturned, ${x.missed} missed found in ${x.sampled} sampled unflagged draft(s), ${x.invented} of ${x.drafts} after the audit`);
+      }
+      lines.push(`invented (audited): ${baseline} ${f.base.invented} of ${f.base.drafts}, skill ${f.skill.invented} of ${f.skill.drafts}`);
     }
     if (claim.level === "zero-hard-fails") return pass(f.skill.invented === 0, `${f.skill.invented} skill draft(s) ${what} to invent a fact`);
     return pass(f.skill.invented <= f.base.invented, `skill ${f.skill.invented} ${f.skill.invented <= f.base.invented ? "<=" : ">"} ${baseline} ${f.base.invented}${claim.audited === true ? " (audited)" : ""}`);

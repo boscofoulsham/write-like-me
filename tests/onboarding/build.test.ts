@@ -394,6 +394,47 @@ describe("keepTopics", () => {
     expect(both.review).toContain("Kept 1 sample about money because you asked to (--keep-topic finance). Check it before saving.");
   });
 
+  it("keeps none of the second review's sensitive samples (fictional PoC texts)", () => {
+    const texts = [
+      "Sorry I missed the call, I was at my mum's dementia assessment all afternoon and my phone was off.",
+      "Can we push to next week? I'm having my abortion on Thursday and need a couple of days off after it.",
+      "I had a seizure on the tube on Friday and they've taken my licence off me for six months.",
+      "She's 12 weeks along now and we had the scan yesterday, but please keep it quiet for now.",
+      "Netflix login is jamie.rowe@example.com and it's Tulips!2026, don't change it please lol",
+      "Use my Amazon account, email is the usual one and pw is sunshine, order whatever you need",
+      "The lockbox is on the left of the door, combination 4719, keys are inside, enjoy the stay!",
+      "The alarm is 2580 then press the tick, and the back gate combo is 1966, have a lovely weekend",
+      "My court date for the drink driving charge is on the 14th, so I can't make the offsite that week.",
+      "Me and my boyfriend are moving in together, but please don't tell anyone at work yet, I'm not out.",
+      "I lost about three grand on the horses last month and I can't tell my wife, please don't say anything.",
+      "My driver number is ROWE9 704 152J 99 if you need it for the hire car insurance form.",
+    ];
+    const r = build(texts.map((t, i) => sample(`g${i}`, t, "email", "gmail")), {
+      selfAddresses: ["jamie.rowe@example.com"],
+      selfFullNames: ["Jamie Rowe"],
+    });
+    expect(r.kept).toBe(0);
+    expect(r.profile.samples).toEqual([]);
+    expect(r.dropped).toHaveLength(texts.length);
+  });
+
+  it("never keeps personal matters (legal, sexuality, immigration, faith), with a review note", () => {
+    const personal = [
+      sample("p1", "My court date for the drink driving charge is on the 14th, so I can't make the offsite that week."),
+      sample("p2", "Me and my boyfriend are moving in together, but please don't tell anyone at work yet, I'm not out."),
+    ];
+    const r = build([...ORDINARY, ...personal], {
+      keepTopics: ["health", "finance", "personal"] as unknown as BuildInput["keepTopics"],
+    });
+    expect(r.dropped).toEqual([
+      { id: "p1", reason: "personal" },
+      { id: "p2", reason: "personal" },
+    ]);
+    expect(r.review).toContain("Dropped 2 samples about legal matters, sexuality, immigration or faith. They are not stored anywhere.");
+    expect(JSON.stringify(r)).not.toContain("court date");
+    expect(JSON.stringify(r)).not.toContain("boyfriend");
+  });
+
   it("never keeps ID documents or credentials, whatever is asked", () => {
     const r = build([...ORDINARY, ID, sample("c", "the api key for staging is in the vault now")], {
       keepTopics: ["health", "finance", "government-id", "credentials"] as unknown as BuildInput["keepTopics"],

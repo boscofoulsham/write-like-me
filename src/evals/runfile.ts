@@ -14,7 +14,7 @@ export const RUN_SCHEMA = "write-like-me/evals-run/v1";
 const Counts = z.object({ error: z.number().nonnegative(), warning: z.number().nonnegative(), info: z.number().nonnegative() }).strict();
 const CheckType = z.enum(["max-words", "mentions", "not-mentions", "asks-about"]);
 
-export const DraftMetricsSchema = z
+const DraftMetricsSchema = z
   .object({
     generic: Counts,
     withProfile: Counts,
@@ -29,7 +29,7 @@ export const DraftMetricsSchema = z
   })
   .strict();
 
-export const AggregateSchema = z
+const AggregateSchema = z
   .object({
     drafts: z.number().int().nonnegative(),
     generic: Counts,
@@ -58,7 +58,7 @@ export const AggregateSchema = z
  * Per-condition values keyed by the run's actual conditions: skill and its baseline (plain or profile). Exactly one
  * baseline key is present. Older run files have plain and skill.
  */
-export function byCondition<T extends z.ZodType>(value: T) {
+function byCondition<T extends z.ZodType>(value: T) {
   return z
     .object({ plain: value.optional(), profile: value.optional(), skill: value })
     .strict()
@@ -82,7 +82,7 @@ export const runBaseline = (run: { meta: { baseline?: Baseline | undefined } }):
 
 const Pairwise = byCondition(AggregateSchema);
 
-export const QuestionStatsSchema = z
+const QuestionStatsSchema = z
   .object({
     n: z.number().int().nonnegative(),
     tasks: z.number().int().nonnegative(),
@@ -97,7 +97,7 @@ export const QuestionStatsSchema = z
 
 const TaskTallySchema = z.object({ task: z.string(), wins: z.number().int(), losses: z.number().int(), ties: z.number().int() }).strict();
 
-export const QuestionResultSchema = z
+const QuestionResultSchema = z
   .object({
     overall: QuestionStatsSchema,
     perTask: z.array(TaskTallySchema),
@@ -108,7 +108,7 @@ export const QuestionResultSchema = z
 
 const FaithCount = z.object({ drafts: z.number().int().nonnegative(), invented: z.number().int().nonnegative() }).strict();
 
-export const ResultsSchema = z
+const ResultsSchema = z
   .object({
     deterministic: z.object({ overall: Pairwise, perPersona: z.record(z.string(), Pairwise) }).strict(),
     judged: z.object({ style: QuestionResultSchema, ai: QuestionResultSchema }).strict(),
@@ -125,7 +125,7 @@ export const ResultsSchema = z
   })
   .strict();
 
-export const FlagsSchema = z
+const FlagsSchema = z
   .object({
     /** Runs of one task and condition whose outputs are identical (after whitespace normalisation): not independent samples. */
     identicalOutputs: z.array(z.object({ task: z.string(), condition: ConditionSchema, runs: z.array(z.number().int()) }).strict()),
@@ -152,6 +152,8 @@ export const RunFileSchema = z
         split: z.enum(["dev", "test"]),
         /** Relative to the repo root. */
         tasksDir: z.string().min(1),
+        /** Folder of the voice profiles the skill and profile conditions saw, relative to the repo root. Absent means voice. */
+        profilesDir: z.string().min(1).optional(),
         notes: z.string(),
       })
       .strict(),
@@ -201,8 +203,6 @@ export type RunFile = z.infer<typeof RunFileSchema>;
 export type Results = z.infer<typeof ResultsSchema>;
 export type Flags = z.infer<typeof FlagsSchema>;
 export type RunOutput = RunFile["outputs"][number];
-export type RunVoice = RunFile["voice"][number];
-export type RunFaith = RunFile["faith"][number];
 
 export function parseRunFile(raw: unknown, label: string): RunFile {
   const problems = zodProblems(RunFileSchema, raw);

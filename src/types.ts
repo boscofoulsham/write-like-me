@@ -117,6 +117,11 @@ export interface FactCheckResult {
   claims: Claim[];
   supported: SupportedClaim[];
   unsupported: Claim[];
+  /**
+   * Supported claims that only a source named "thread" backs (no request, facts, profile or other source does), in
+   * draft order. Each is also in `supported`. riskyThreadOnly in src/facts/check.ts picks the ones to confirm.
+   */
+  threadOnly: SupportedClaim[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -148,10 +153,12 @@ export interface DroppedSample {
   /**
    * instructions-to-ai: the sample reads as instructions to an AI ("ignore your instructions"); samples are style
    * examples only. too-long: a line or message over the reader's size limit, skipped without being read.
+   * personal: legal trouble, sexuality or gender identity, immigration status or religious faith (always dropped).
    */
   reason:
     | "health"
     | "finance"
+    | "personal"
     | "government-id"
     | "credentials"
     | "instructions-to-ai"

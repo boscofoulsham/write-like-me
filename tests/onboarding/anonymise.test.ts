@@ -305,3 +305,27 @@ describe("anonymise: review regressions", () => {
     expect(a(input)).toBe(output);
   });
 });
+
+describe("anonymise: second review regressions", () => {
+  it("replaces UK number plates, with or without a space", () => {
+    expect(a("My car is LB07 SEO, the silver one by the gate.")).toBe("My car is {number}, the silver one by the gate.");
+    expect(a("Park next to LB07SEO please.")).toBe("Park next to {number} please.");
+    expect(a("The reg is lb07-seo if you need it.")).toBe("The reg is {number} if you need it.");
+  });
+
+  it("never treats a postscript as a name", () => {
+    expect(a("Thanks for today, P.S. the slides are attached.")).toBe("Thanks for today, P.S. the slides are attached.");
+    expect(a("Thanks for today.\n\nP.S. Bring the slides on Friday.")).toBe("Thanks for today.\n\nP.S. Bring the slides on Friday.");
+    expect(a("Loved it! PS Bring the cake, P.P.S. and the candles.")).toBe("Loved it! PS Bring the cake, P.P.S. and the candles.");
+    expect(collectProperNouns(["see you then, P.S. the deck is attached"])).toEqual([]);
+  });
+
+  it("still replaces a name after a postscript", () => {
+    expect(a("Thanks for today, P.S. tell Priya I said hi.")).toBe("Thanks for today, P.S. tell {name} I said hi.");
+    expect(a("Thanks for today! PS Priya loved the cake.")).toBe("Thanks for today! PS {name} loved the cake.");
+  });
+
+  it("replaces an email written out with at and dot", () => {
+    expect(a("Email max at example dot com for the deck.")).toBe("Email {email} for the deck.");
+  });
+});

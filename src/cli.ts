@@ -2,6 +2,7 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runCli } from "./cli/main.ts";
+import { InputError, MAX_INPUT_BYTES } from "./cli/io.ts";
 import type { CliIo } from "./cli/io.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -11,10 +12,24 @@ export function main(argv: string[], io: CliIo, opts: { repoRoot?: string } = {}
   return runCli(argv, io, { repoRoot: opts.repoRoot ?? REPO_ROOT });
 }
 
-async function readAllStdin(): Promise<string> {
+/**
+ * Read a stream to the end as UTF-8, counting bytes as they arrive: once past `max` it stops reading (leaving the
+ * loop destroys the stream) and throws, so a huge or endless pipe never fills memory.
+ */
+export async function readAllLimited(stream: AsyncIterable<unknown>, max = MAX_INPUT_BYTES): Promise<string> {
   const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string));
+  let bytes = 0;
+  for await (const chunk of stream) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+    bytes += buf.length;
+    if (bytes > max) throw new InputError(`stdin is over ${Math.round(max / (1024 * 1024))} MB, refusing to read it`);
+    chunks.push(buf);
+  }
   return Buffer.concat(chunks).toString("utf8");
+}
+
+function readAllStdin(): Promise<string> {
+  return readAllLimited(process.stdin);
 }
 
 /**

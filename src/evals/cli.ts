@@ -23,7 +23,7 @@ const DEFAULT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const USAGE = `usage: write-like-me evals <command> [flags]
 
 commands:
-  prepare        --split dev|test --seed N --out DIR [--runs 3] [--baseline plain|profile] [--tasks DIR] [--root DIR]
+  prepare        --split dev|test --seed N --out DIR [--runs 3] [--baseline plain|profile] [--tasks DIR] [--profiles DIR] [--root DIR]
   judge-prepare  --work DIR [--root DIR]
   score          --work DIR --out FILE --generator-model NAME --judge-model NAME [--notes TEXT] [--date YYYY-MM-DD] [--root DIR]
   report         --run FILE [--fresh] [--root DIR]
@@ -58,7 +58,11 @@ function intFlag(v: string | boolean | undefined, name: string, dflt?: number): 
 const str = (v: string | boolean | undefined) => (typeof v === "string" ? v : undefined);
 
 async function prepareCmd(argv: string[], io: Io): Promise<number> {
-  const v = parse(argv, { split: { type: "string" }, runs: { type: "string" }, seed: { type: "string" }, out: { type: "string" }, tasks: { type: "string" }, baseline: { type: "string" } }, ["split", "seed", "out"]);
+  const v = parse(
+    argv,
+    { split: { type: "string" }, runs: { type: "string" }, seed: { type: "string" }, out: { type: "string" }, tasks: { type: "string" }, profiles: { type: "string" }, baseline: { type: "string" } },
+    ["split", "seed", "out"],
+  );
   const split = str(v.split);
   if (split !== "dev" && split !== "test") throw new UsageError("--split must be dev or test");
   const baselineFlag = str(v.baseline) ?? "plain";
@@ -68,9 +72,10 @@ async function prepareCmd(argv: string[], io: Io): Promise<number> {
   if (runs < 1) throw new UsageError("--runs must be at least 1");
   const root = resolve(str(v.root) ?? DEFAULT_ROOT);
   const tasks = str(v.tasks);
-  const r = prepareWork({ root, split, runs, seed: intFlag(v.seed, "seed"), out: str(v.out) ?? "", baseline, ...(tasks ? { tasksDir: resolve(tasks) } : {}) });
+  const profiles = str(v.profiles);
+  const r = prepareWork({ root, split, runs, seed: intFlag(v.seed, "seed"), out: str(v.out) ?? "", baseline, ...(tasks ? { tasksDir: resolve(tasks) } : {}), ...(profiles ? { profilesDir: resolve(profiles) } : {}) });
   const lines = [
-    `Prepared ${r.packets} generation packets in ${r.groups.length} groups at ${r.work} (split ${split}, ${runs} run(s), skill vs ${r.baseline}).`,
+    `Prepared ${r.packets} generation packets in ${r.groups.length} groups at ${r.work} (split ${split}, ${runs} run(s), skill vs ${r.baseline}, profiles from ${r.profilesDir}/).`,
     "",
     "Groups (one generator subagent per group; any order, in parallel is fine):",
     ...r.groups.map((g) => `  ${g.id}  ${g.packets.length} packet(s)`),
@@ -152,7 +157,7 @@ async function reportCmd(argv: string[], io: Io): Promise<number> {
     auditNote = [(e as Error).message];
   }
   if (audit) {
-    const ap = auditProblems(audit, runSha256, results);
+    const ap = auditProblems(audit, runSha256, run, results);
     if (ap.length > 0) {
       auditNote = ap;
       audit = null;

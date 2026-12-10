@@ -16,7 +16,7 @@ export type RunCore = Pick<RunFile, "meta" | "tasks" | "outputs" | "voice" | "fa
  * claims) and that persona's row in the full report use the same seed, so the report and the gate print the same
  * interval for the same data.
  */
-export function bootstrapSeed(seed: number, question: string, group?: { key: "persona" | "channel"; value: string }): number {
+function bootstrapSeed(seed: number, question: string, group?: { key: "persona" | "channel"; value: string }): number {
   return subSeed(seed, group ? `bootstrap:${question}:${group.key}:${group.value}` : `bootstrap:${question}`);
 }
 

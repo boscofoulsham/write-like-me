@@ -27,6 +27,10 @@ describe("sanitise", () => {
     expect(sanitise("a‪b‮c⁦d⁩e")).toBe("abcde");
   });
 
+  it("removes the bidi marks U+200E, U+200F and U+061C", () => {
+    expect(sanitise("a\u200Eb\u200Fc\u061Cd")).toBe("abcd");
+  });
+
   it("does not remove ordinary non-ASCII text", () => {
     expect(sanitise("café £170k ✓")).toBe("café £170k ✓");
   });

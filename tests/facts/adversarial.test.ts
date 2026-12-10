@@ -120,7 +120,7 @@ describe("sources are untrusted text", () => {
   });
 
   it("handles empty inputs", () => {
-    expect(checkFacts("", [])).toEqual({ claims: [], supported: [], unsupported: [] });
+    expect(checkFacts("", [])).toEqual({ claims: [], supported: [], unsupported: [], threadOnly: [] });
     expect(checkFacts("We have 400 users.", [{ name: "empty", text: "" }]).unsupported.map((c) => c.text)).toEqual([
       "400",
     ]);

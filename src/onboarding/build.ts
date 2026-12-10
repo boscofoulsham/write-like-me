@@ -11,7 +11,7 @@ import { classify, instructsAi } from "./sensitive.ts";
 import { cleanBody, isTooShort, normaliseText, stripSignatureBlock } from "./strip.ts";
 import { COMMON_WORDS } from "./wordlists.ts";
 
-/** Sensitive topics the person may choose to keep. Government ID and credentials are always dropped. */
+/** Sensitive topics the person may choose to keep. Government ID, credentials and personal matters are always dropped. */
 export const KEEP_TOPICS = ["health", "finance"] as const;
 export type KeepTopic = (typeof KEEP_TOPICS)[number];
 
@@ -87,6 +87,7 @@ function notStored(n: number): string {
 const DROP_NOTES: Record<DroppedSample["reason"], (n: number) => string> = {
   health: (n) => `Dropped ${plural(n, "sample", "samples")} about health. ${notStored(n)}`,
   finance: (n) => `Dropped ${plural(n, "sample", "samples")} about money or bank details. ${notStored(n)}`,
+  personal: (n) => `Dropped ${plural(n, "sample", "samples")} about legal matters, sexuality, immigration or faith. ${notStored(n)}`,
   "government-id": (n) => `Dropped ${plural(n, "sample", "samples")} that mentioned ID documents. ${notStored(n)}`,
   credentials: (n) =>
     `Dropped ${plural(n, "sample", "samples")} that looked like ${n === 1 ? "it" : "they"} held passwords, keys or codes. ${notStored(n)}`,
@@ -261,7 +262,7 @@ export function buildProfileDraftWith(input: BuildInput, deps: BuildDeps): Build
       continue;
     }
     // Sensitive samples are dropped whole, before anything else looks at them, unless the person asked to keep
-    // that topic (health or money only; ID documents and credentials are always dropped).
+    // that topic (health or money only; ID documents, credentials and personal matters are always dropped).
     const reason = classify(text);
     const keepTopic = reason === "health" || reason === "finance" ? (keepTopics.has(reason) ? reason : undefined) : undefined;
     if (reason && !keepTopic) {

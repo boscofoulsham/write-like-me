@@ -179,3 +179,26 @@ describe("stripSignatureBlock", () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });
+
+// Second review: quoted replies in other languages and clients leaked the other person's words. Fictional texts.
+describe("stripQuotedAndSignature: quote intros in other languages", () => {
+  const mine = "Sounds great, see you Thursday at the usual place then!";
+  it.each([
+    "Il giorno lun 1 dic 2026 alle ore 09:00 Priya Natarajan <priya@example.com> ha scritto:",
+    "Op ma 1 dec 2026 om 09:00 schreef Priya Natarajan <priya@example.com>:",
+    "Em seg., 1 de dez. de 2026 \u00E0s 09:00, Priya <priya@example.com> escreveu:",
+    "Le lun. 1 d\u00E9c. 2026 \u00E0 09:00, Priya <priya@example.com> a \u00E9crit :",
+    "W dniu 1.12.2026 o 09:00, Priya <priya@example.com> napisa\u0142(a):",
+    "2026\u5E7412\u67081\u65E5(\u6708) 9:00 Priya <priya@example.com>:",
+    "On 1 Dec 2026, at 09:00, Priya Natarajan <priya@example.com> wrote:",
+  ])("cuts at: %s", (intro) => {
+    const out = cleanBody(`${mine}\n\n${intro}\nMy biopsy results came back and it's not good news, please keep it between us.\n`);
+    expect(out).toBe(mine);
+  });
+
+  it("does not cut at a long line, or one without an address in angle brackets", () => {
+    const long = `${"word ".repeat(90)}<priya@example.com>:`;
+    expect(stripQuotedAndSignature(`${mine}\n${long}\nmore of mine`)).toContain("more of mine");
+    expect(stripQuotedAndSignature(`${mine}\nThe plan for Friday:\n- slides`)).toContain("- slides");
+  });
+});

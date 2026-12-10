@@ -18,6 +18,7 @@ import {
   type JudgePair,
   type JudgeType,
   WorkMeta,
+  metaProfilesDir,
   opaqueId,
   workBaseline,
   paths,
@@ -76,10 +77,10 @@ export function readAnswers(w: LoadedWork): Map<string, string> {
 /** Problems if the inputs changed since prepare (the answers would describe other inputs). */
 export function inputsChangedSincePrepare(root: string, w: LoadedWork): string[] {
   const tasks = loadTasks(join(root, w.meta.tasksDir), w.meta.split);
-  return compareHashes(w.meta.hashes, inputHashes(root, tasks), "since prepare");
+  return compareHashes(w.meta.hashes, inputHashes(root, tasks, metaProfilesDir(w.meta)), "since prepare");
 }
 
-export function compareHashes(recorded: InputHashes, now: InputHashes, when: string): string[] {
+function compareHashes(recorded: InputHashes, now: InputHashes, when: string): string[] {
   const out: string[] = [];
   const short = (h: string | undefined) => (h ?? "missing").slice(0, 12);
   if (recorded.skill !== now.skill) out.push(`the skill folder changed ${when} (${short(recorded.skill)} -> ${short(now.skill)}): re-run needed`);
@@ -199,7 +200,7 @@ Reply with exactly one line of JSON with these keys and nothing else:
 `;
 }
 
-export function judgeInstruction(work: string, type: JudgeType): string {
+function judgeInstruction(work: string, type: JudgeType): string {
   const what = type === "voice" ? "which draft sounds like the person and which reads like AI" : "which statements in each draft are not supported by the sources";
   return [
     `You are a judge in a blind writing evaluation (${what}). Your packets are the .md files in ${work}/judge/{GROUP}/.`,

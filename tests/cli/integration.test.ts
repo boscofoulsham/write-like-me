@@ -1,6 +1,6 @@
 // Runs each command against the real modules, spawned or in-process. Every test always runs.
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stringify } from "yaml";
@@ -181,4 +181,105 @@ describe("real modules", () => {
     const b = spawnSync("bash", ["-c", 'node "$0" tells | head -1 >/dev/null; echo "status=${PIPESTATUS[0]}" >&2', CLI], { encoding: "utf8", timeout: 60_000 });
     expect(b.stderr.trim()).toBe("status=0");
   });
+
+  it("check: stdin over 50 MB stops reading early and exits 2 (spawned)", async () => {
+    const big = join(tmp.dir, "stdin-big.bin");
+    await writeFile(big, Buffer.alloc(60 * 1024 * 1024, 97));
+    const r = spawnSync("bash", ["-c", 'node "$0" check - < "$1"', CLI, big], { encoding: "utf8", timeout: 60_000 });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("stdin is over 50 MB");
+  });
 });
+
+const reviewed = (yes: boolean) => ({ ...profileObject, provenance: { ...profileObject.provenance, reviewed_by_person: yes } });
+
+describe("profile approve", () => {
+  it("prints the profile, then sets reviewed_by_person to true and changes nothing else", async () => {
+    const text = `---\n# my own comment, kept\n${stringify(reviewed(false))}---\n\nNotes for the agent.\n`;
+    const f = await tmp.file("approve.md", text);
+    const r = await run(["profile", "approve", f]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("----- profile -----");
+    expect(r.out).toContain("reviewed_by_person: false");
+    expect(r.out).toContain(`Marked ${f} as reviewed by you`);
+    const after = await readFile(f, "utf8");
+    expect(after).toBe(text.replace("reviewed_by_person: false", "reviewed_by_person: true"));
+    expect((await run(["profile", "validate", f])).code).toBe(0);
+  });
+
+  it("leaves a sample that quotes the same line alone, and keeps CRLF line endings", async () => {
+    const withSample = { ...reviewed(false), samples: [{ channel: "email", text: "Fixed it:\n  reviewed_by_person: false\nall good now" }] };
+    const text = `---\n${stringify(withSample)}---\n`.replace(/\n/g, "\r\n");
+    const f = await tmp.file("approve-crlf.md", text);
+    expect((await run(["profile", "approve", f])).code).toBe(0);
+    const after = await readFile(f, "utf8");
+    const lines = (t: string) => t.split("\r\n");
+    const changed = lines(after).filter((l, i) => l !== lines(text)[i]);
+    expect(changed).toEqual(["  reviewed_by_person: true"]);
+    expect(after).toContain("    reviewed_by_person: false");
+  });
+
+  it("re-renders a profile whose provenance is written in flow style, and checks it reads back", async () => {
+    const text = `---\n${stringify({ ...profileObject, provenance: undefined }).trimEnd()}\nprovenance: { sources: [fictional], anonymised: true, reviewed_by_person: false, built: "2026-12-09" }\n---\nBody.\n`;
+    const f = await tmp.file("approve-flow.md", text);
+    const r = await run(["profile", "approve", f]);
+    expect(r.code).toBe(0);
+    const v = await run(["profile", "validate", f]);
+    expect(v.code).toBe(0);
+    expect(await readFile(f, "utf8")).toMatch(/reviewed_by_person: true/);
+    expect(await readFile(f, "utf8")).toContain("Body.");
+  });
+
+  it("does nothing to a profile that is already approved", async () => {
+    const text = `---\n${stringify(reviewed(true))}---\n`;
+    const f = await tmp.file("approve-done.md", text);
+    const r = await run(["profile", "approve", f]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("already marked as reviewed");
+    expect(await readFile(f, "utf8")).toBe(text);
+  });
+
+  it("refuses a file that is not a valid profile, and does not touch it", async () => {
+    const text = `---\n${stringify({ ...reviewed(false), name: "" })}---\n`;
+    const f = await tmp.file("approve-bad.md", text);
+    const r = await run(["profile", "approve", f]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("name: must not be empty");
+    expect(r.out).not.toContain("Marked");
+    expect(await readFile(f, "utf8")).toBe(text);
+    expect((await run(["profile", "approve"])).code).toBe(2);
+    expect((await run(["profile", "approve", "--help"])).out).toContain("The \"I have read it\" step");
+  });
+});
+
+describe("profile build: --out inside a git repository", () => {
+  const samples = Array.from({ length: 3 }, (_, i) => `Hey! Thanks so much for the intro, really appreciate it. Happy to chat any time (${i}).\n\nCheers,\nSam`).join("\n---\n");
+  const warning = "This file is inside a git repository and is not ignored: a later `git add .` would commit your samples. Save it under private/ or add it to .gitignore.";
+
+  it("warns when the file would be picked up by git add, and still writes it", async () => {
+    const repo = join(tmp.dir, "repo-warn");
+    await mkdir(join(repo, "private"), { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    await writeFile(join(repo, ".gitignore"), "private/\n");
+    const paste = await tmp.file("paste-git.txt", samples);
+
+    const out = join(repo, "profile.md");
+    const r = await run(["profile", "build", "--name", "Sam", "--paste", paste, "--out", out, "--write", "--today", "2026-12-09"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(warning);
+    expect(await readFile(out, "utf8")).toContain("schema: write-like-me/v1");
+
+    const safe = join(repo, "private", "profile.md");
+    const ok = await run(["profile", "build", "--name", "Sam", "--paste", paste, "--out", safe, "--write", "--today", "2026-12-09"]);
+    expect(ok.code).toBe(0);
+    expect(ok.err).not.toContain("git repository");
+  });
+
+  it("says nothing outside a git repository", async () => {
+    const paste = await tmp.file("paste-nogit.txt", samples);
+    const r = await run(["profile", "build", "--name", "Sam", "--paste", paste, "--out", join(tmp.dir, "no-git-profile.md"), "--today", "2026-12-09"]);
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("git repository");
+  });
+});
+

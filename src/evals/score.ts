@@ -6,28 +6,32 @@ import { parseProfile } from "../profile/load.ts";
 import { completenessProblems, computeFlags, computeResults } from "./analyse.ts";
 import { inputsChangedSincePrepare, loadWork, readAnswers } from "./judge.ts";
 import { type MetricsContext, draftMetrics } from "./metrics.ts";
-import { readJudgeSamples, readPersonaFacts, readProfileText } from "./personas.ts";
+import { DEFAULT_PROFILES_DIR, readJudgeSamples, readPersonaFacts, readProfileText } from "./personas.ts";
 import { conditionsFor } from "./prompts.ts";
 import { RUN_SCHEMA, type RunFile, RunFileSchema } from "./runfile.ts";
 import type { Persona } from "./task-schema.ts";
 import { type LoadedTask, loadTasks } from "./tasks.ts";
 import { parseVerdicts } from "./verdicts.ts";
 import { EvalError, StaleError, limitList, today, zodProblems } from "./util.ts";
-import { JudgeKey, JudgeManifest, type JudgeType, paths, readJson, workBaseline } from "./work.ts";
+import { JudgeKey, JudgeManifest, type JudgeType, metaProfilesDir, paths, readJson, workBaseline } from "./work.ts";
 
-/** Builds the metric context (task, facts, profile) for each task. Throws if a profile does not parse. */
-export function metricsContexts(root: string, tasks: readonly LoadedTask[]): Map<string, MetricsContext> {
+/**
+ * Builds the metric context (task, facts, profile) for each task, with the profiles from the folder the conditions saw
+ * (relative to root, default voice). Throws if a profile does not parse.
+ */
+export function metricsContexts(root: string, tasks: readonly LoadedTask[], profilesDir: string = DEFAULT_PROFILES_DIR): Map<string, MetricsContext> {
   const personas = [...new Set(tasks.map((t) => t.task.persona))].sort() as Persona[];
   const per = new Map<string, Omit<MetricsContext, "task">>();
   for (const p of personas) {
     const facts = readPersonaFacts(root, p).facts;
-    const profileText = readProfileText(root, p).text;
+    const profileText = readProfileText(root, p, profilesDir).text;
+    const label = `${profilesDir}/${p}.md`;
     let profile;
     try {
-      profile = parseProfile(profileText, `voice/${p}.md`).profile;
+      profile = parseProfile(profileText, label).profile;
     } catch (e) {
       const issues = (e as { issues?: string[] }).issues;
-      throw new EvalError(`voice/${p}.md does not parse: ${(e as Error).message}${issues ? `\n${issues.join("\n")}` : ""}`);
+      throw new EvalError(`${label} does not parse: ${(e as Error).message}${issues ? `\n${issues.join("\n")}` : ""}`);
     }
     per.set(p, { facts, profileText, profile });
   }
@@ -94,7 +98,8 @@ export function scoreWork(o: ScoreOptions): RunFile {
     : [];
   const verdicts = parseVerdicts(files, typeOf);
 
-  const contexts = metricsContexts(o.root, tasks);
+  const profilesDir = metaProfilesDir(w.meta);
+  const contexts = metricsContexts(o.root, tasks, profilesDir);
   const outputs: RunFile["outputs"] = Object.entries(w.key.packets)
     .map(([id, k]) => {
       const text = answers.get(id) ?? "";
@@ -125,6 +130,7 @@ export function scoreWork(o: ScoreOptions): RunFile {
       runs: w.meta.runs,
       split: w.meta.split,
       tasksDir: w.meta.tasksDir,
+      profilesDir,
       notes: o.notes ?? "",
     },
     tasks: tasks.map((t) => ({ id: t.task.id, persona: t.task.persona, channel: t.task.channel, kind: t.task.kind })),

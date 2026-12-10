@@ -6,6 +6,7 @@ import {
   guessChannel,
   readGmailJson,
   readGmailJsonReport,
+  normaliseProfileUrl,
   readLinkedInExport,
   readLinkedInExportReport,
   readMbox,
@@ -227,9 +228,81 @@ describe("readLinkedInExport (fixture)", () => {
   it("drops messages under five words", () => {
     expect(report.dropped).toContainEqual({ id: "linkedin-m7", reason: "too-short" });
   });
-  it("matches the name case-insensitively", () => {
+  it("takes the profile URL in the most conversations as the person's, so the name does not decide", () => {
+    expect(report.identity).toEqual({ url: "linkedin.com/in/example-jamie", how: "counted" });
     expect(readLinkedInExport(files, "  jamie   ROWE ")).toHaveLength(samples.length);
-    expect(readLinkedInExport(files, "")).toEqual(readLinkedInExport({ sharesCsv: files.sharesCsv }, ""));
+    expect(readLinkedInExport(files, "")).toHaveLength(samples.length);
+  });
+});
+
+describe("readLinkedInExport (namesakes)", () => {
+  // From the second review: someone else called Jamie Rowe messages the person. Fictional.
+  const messagesCsv = fixture("linkedin-namesake/messages.csv");
+
+  it("drops a message from another profile with the same display name", () => {
+    const r = readLinkedInExportReport({ messagesCsv }, ME_NAME);
+    expect(r.identity).toEqual({ url: "linkedin.com/in/example-jamie", how: "counted" });
+    expect(r.samples.map((s) => s.id)).toEqual(["linkedin-m1"]);
+    expect(r.dropped).toEqual([{ id: "linkedin-m2", reason: "not-authored-by-person" }]);
+    expect(JSON.stringify(r.samples)).not.toContain("NDA");
+  });
+
+  it("uses --me-profile-url when given, in any spelling of the URL", () => {
+    const r = readLinkedInExportReport({ messagesCsv }, ME_NAME, { meProfileUrl: "HTTPS://linkedin.com/in/Impostor-777/?trk=x" });
+    expect(r.identity).toEqual({ url: "linkedin.com/in/impostor-777", how: "given" });
+    expect(r.samples.map((s) => s.id)).toEqual(["linkedin-m2"]);
+    expect(readLinkedInExport({ messagesCsv }, ME_NAME, { meProfileUrl: "https://www.linkedin.com/in/example-jamie/" }).map((s) => s.id)).toEqual(["linkedin-m1"]);
+  });
+
+  it("counts every URL in a recipient cell that lists several", () => {
+    const csv = [
+      "CONVERSATION ID,FROM,SENDER PROFILE URL,TO,RECIPIENT PROFILE URLS,DATE,CONTENT",
+      'g1,Max Bell,https://www.linkedin.com/in/max,"Jamie Rowe, Ana Ruiz","https://www.linkedin.com/in/me,https://www.linkedin.com/in/ana",2026-12-01,welcome to the group chat everyone',
+      "c2,Jamie Rowe,https://www.linkedin.com/in/me,Ana Ruiz,https://www.linkedin.com/in/ana,2026-12-02,thanks so much for the intro yesterday",
+      "c3,Jamie Rowe,https://www.linkedin.com/in/other,Max Bell,https://www.linkedin.com/in/max,2026-12-03,a message from a namesake that is not mine",
+    ].join("\n");
+    const r = readLinkedInExportReport({ messagesCsv: csv }, ME_NAME);
+    expect(r.identity.url).toBe("linkedin.com/in/me");
+    expect(r.samples.map((s) => s.id)).toEqual(["linkedin-m2"]);
+  });
+
+  it("breaks a tie with the name, and keeps nothing when the name cannot break it", () => {
+    const two = [
+      "CONVERSATION ID,FROM,SENDER PROFILE URL,TO,RECIPIENT PROFILE URLS,DATE,CONTENT",
+      "c1,Jamie Rowe,https://www.linkedin.com/in/me,Daniel Okafor,https://www.linkedin.com/in/daniel,2026-12-01,thanks so much for the advice today",
+      "c1,Daniel Okafor,https://www.linkedin.com/in/daniel,Jamie Rowe,https://www.linkedin.com/in/me,2026-12-02,happy to help any time at all",
+    ].join("\n");
+    const tie = readLinkedInExportReport({ messagesCsv: two }, ME_NAME);
+    expect(tie.identity).toEqual({ url: "linkedin.com/in/me", how: "counted" });
+    expect(tie.samples.map((s) => s.id)).toEqual(["linkedin-m1"]);
+
+    const namesakes = [
+      "CONVERSATION ID,FROM,SENDER PROFILE URL,TO,RECIPIENT PROFILE URLS,DATE,CONTENT",
+      "c1,Jamie Rowe,https://www.linkedin.com/in/a,Jamie Rowe,https://www.linkedin.com/in/b,2026-12-01,hello from one jamie to the other",
+      "c1,Jamie Rowe,https://www.linkedin.com/in/b,Jamie Rowe,https://www.linkedin.com/in/a,2026-12-02,and hello back from the other jamie",
+    ].join("\n");
+    const ambiguous = readLinkedInExportReport({ messagesCsv: namesakes }, ME_NAME);
+    expect(ambiguous.identity).toEqual({ how: "ambiguous" });
+    expect(ambiguous.samples).toEqual([]);
+    expect(ambiguous.dropped.map((d) => d.reason)).toEqual(["not-authored-by-person", "not-authored-by-person"]);
+  });
+
+  it("falls back to the name when the URL columns are there but empty", () => {
+    const csv = "CONVERSATION ID,FROM,SENDER PROFILE URL,RECIPIENT PROFILE URLS,DATE,CONTENT\nc1,Jamie Rowe,,,2026-12-01,thanks so much for the advice today";
+    const r = readLinkedInExportReport({ messagesCsv: csv }, ME_NAME);
+    expect(r.identity).toEqual({ how: "none" });
+    expect(r.samples.map((s) => s.id)).toEqual(["linkedin-m1"]);
+  });
+
+  it("matches the name case-insensitively in an export without profile URLs", () => {
+    const csv = "CONVERSATION ID,FROM,DATE,CONTENT\nc1,Jamie Rowe,2026-12-01,thanks so much for the advice today\nc1,Max Bell,2026-12-02,any time at all, happy to help";
+    expect(readLinkedInExport({ messagesCsv: csv }, "  jamie   ROWE ").map((s) => s.id)).toEqual(["linkedin-m1"]);
+    expect(readLinkedInExport({ messagesCsv: csv }, "")).toEqual([]);
+  });
+
+  it("normalises profile URLs", () => {
+    expect(normaliseProfileUrl(" https://www.LinkedIn.com/in/Jamie-R/?miniProfileUrn=x#top ")).toBe("linkedin.com/in/jamie-r");
+    expect(normaliseProfileUrl("linkedin.com/in/jamie-r")).toBe("linkedin.com/in/jamie-r");
   });
 });
 

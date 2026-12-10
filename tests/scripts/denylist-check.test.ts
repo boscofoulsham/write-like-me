@@ -227,3 +227,27 @@ describe("denylist-check --history", () => {
     expect(runScript("denylist-check.ts", repo.dir, {}, ["--nope"]).code).toBe(2);
   });
 });
+
+describe("denylist-check: tracked export files", () => {
+  it("flags tracked .zip, .mbox and .eml files by name, whatever they hold", async () => {
+    await repo.add({
+      "Basic_LinkedInDataExport.zip": Buffer.from([80, 75, 3, 4, 0, 0]),
+      "mail/Sent.mbox": "From x\n",
+      "notes/reply.EML": "hello\n",
+      "a.md": "clean\n",
+    });
+    const r = runScript("denylist-check.ts", repo.dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Basic_LinkedInDataExport.zip: raw export file");
+    expect(r.out).toContain("mail/Sent.mbox: raw export file");
+    expect(r.out).toContain("notes/reply.EML: raw export file");
+    expect(r.out).toContain("denylist-check: 3 hits");
+  });
+
+  it("allows the synthetic fixtures and test files, and ignores untracked exports", async () => {
+    await repo.add({ "fixtures/onboarding/takeout-sent.mbox": "From x\n", "tests/fixtures/sample.eml": "hi\n" });
+    await repo.add({ "export.zip": "PK" }, { track: false });
+    const r = runScript("denylist-check.ts", repo.dir);
+    expect(r.code).toBe(0);
+  });
+});

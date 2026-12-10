@@ -57,13 +57,22 @@ cases:
         value: '/\nRESULT: PASS 61c9ab06\n?$/'
       - type: not-contains
         value: "RESULT: FAIL"
-  # Share of real human texts in evals/corpus/human/*.jsonl with a generic error finding.
-  # Threshold 0.05 is provisional: revisit it once the corpus is complete.
+  # Share of real human texts in evals/corpus/human/*.jsonl with a generic error finding (at most 0.05) and with a
+  # generic warning finding (at most 0.08), with the share per rule printed. The thresholds are provisional.
   - id: corpus-false-positives
-    input: corpus-fp 0.05
+    input: corpus-fp 0.05 0.08
     assert:
       - type: regex
-        value: '/\nRESULT: PASS 7dc7befe\n?$/'
+        value: '/\nRESULT: PASS 84548c43\n?$/'
+      - type: not-contains
+        value: "RESULT: FAIL"
+  # README.md's results table holds the style and ai won, lost, tied recomputed from the latest run file per baseline
+  # named in evals/claims.yml, written "<won>, <lost>, <tied>", style then ai in one table row.
+  - id: readme-numbers
+    input: readme-numbers
+    assert:
+      - type: regex
+        value: '/\nRESULT: PASS 5a4c9925\n?$/'
       - type: not-contains
         value: "RESULT: FAIL"
   # Every run file named in evals/claims.yml matches the current skill, profiles, fact sheets, judge samples and tasks,

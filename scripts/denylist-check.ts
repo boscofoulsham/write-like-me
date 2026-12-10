@@ -3,6 +3,7 @@
 //    on word boundaries. Hits print file:line and the term masked, never the full term.
 // 2. Built-in patterns that need no denylist: UK mobile numbers, international mobile numbers (+<country code> then
 //    8 to 12 digits) and email addresses outside example domains.
+// 3. Tracked files that are raw exports by their name: .zip, .mbox and .eml (outside the synthetic fixtures).
 // With --history it scans the lines added in every commit (git log -p) instead of the working tree, since a detail
 // removed from the files is still public in the history.
 // In GitHub Actions on a push to main with no denylist, it prints a ::warning:: annotation: the personal terms were
@@ -25,6 +26,15 @@ const UK_MOBILE = /(?<![\w+])(?:\+44[ -]?(?:\(0\))?[ -]?|0)7\d{3}[ -]?\d{3}[ -]?
 /** "+" and a 1 to 3 digit country code, then 8 to 12 digits with optional single spaces or hyphens between them. */
 const INTL_MOBILE = /(?<![\w+])\+[1-9]\d{0,2}(?:[ -]?\d){8,12}(?![\d])/;
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
+
+/** File types that are raw mail or data exports. Flagged by name, whatever they contain (zips are binary). */
+const EXPORT_FILE = /\.(?:zip|mbox|eml)$/i;
+
+/** A tracked file that looks like a raw export by its name (reported with line 0), unless it sits under a fixture or test folder. */
+export function exportFileHit(file: string): Hit | undefined {
+  if (!EXPORT_FILE.test(file) || PATTERN_SKIP_PREFIXES.some((p) => file.startsWith(p))) return undefined;
+  return { file, line: 0, what: "raw export file (.zip, .mbox or .eml) is tracked: remove it with git rm --cached and keep it under private/" };
+}
 
 export interface Hit {
   file: string;
@@ -204,6 +214,8 @@ export function run(
   }
   const hits: Hit[] = [];
   for (const file of files) {
+    const exportHit = exportFileHit(file);
+    if (exportHit) hits.push(exportHit);
     let buf: Buffer;
     try {
       buf = readFileSync(`${cwd}/${file}`);
@@ -213,7 +225,7 @@ export function run(
     if (buf.subarray(0, 8000).includes(0)) continue;
     hits.push(...scanFile(file, buf.toString("utf8"), compiled));
   }
-  for (const h of hits) log(`${h.file}:${h.line}: ${h.what}`);
+  for (const h of hits) log(h.line > 0 ? `${h.file}:${h.line}: ${h.what}` : `${h.file}: ${h.what}`);
   if (hits.length > 0) {
     log(`denylist-check: ${hits.length} hit${hits.length === 1 ? "" : "s"}`);
     return 1;

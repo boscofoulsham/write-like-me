@@ -38,7 +38,7 @@ export interface QuestionStats {
   bootstrap: [number, number] | null;
 }
 
-export const BOOTSTRAP_RESAMPLES = 10000;
+const BOOTSTRAP_RESAMPLES = 10000;
 
 /**
  * Task-clustered bootstrap 95% interval for the tie-excluded win rate. Each resample draws as many tasks as there are,

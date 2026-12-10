@@ -22,15 +22,21 @@ function statsRow(label: string, s: QuestionStats): string[] {
 }
 const STATS_HEADER = ["", "tasks", "verdicts", "won", "lost", "tied", "win rate (ties excluded)", "ties as half", "95% interval (task bootstrap)"];
 
-/** How each task check type is named in the report. */
-export const CHECK_LABELS: Record<string, string> = {
-  "asks-about": "gap tasks where the draft asked or left a gap",
+/**
+ * How each task check type is named in the report. Counts are over drafts (tasks x runs), one per draft and check. A
+ * task has at most one asks-about check (tasks.ts), so its count is the gap-task drafts, of gap tasks x runs.
+ */
+const CHECK_LABELS: Record<string, string> = {
+  "asks-about": "gap-task drafts that asked or left a gap",
+  "max-words": "max-words checks passed (per draft)",
+  mentions: "mentions checks passed (per draft)",
+  "not-mentions": "not-mentions checks passed (per draft)",
 };
 
 function deterministicTable(d: { plain?: ConditionAggregate; profile?: ConditionAggregate; skill: ConditionAggregate }, baseline: Baseline): string {
   const base = baselineOf(d, baseline);
   const row = (name: string, f: (a: ConditionAggregate) => string) => [name, f(base), f(d.skill)];
-  const rate = (a: ConditionAggregate) => (a.checks.rate === null ? "n/a" : `${a.checks.passed}/${a.checks.total} (${fmt(a.checks.rate, 2)})`);
+  const rate = (a: ConditionAggregate) => (a.checks.rate === null ? "n/a" : `${a.checks.passed} of ${a.checks.total} (${fmt(a.checks.rate, 2)})`);
   const rows = [
     row("drafts", (a) => String(a.drafts)),
     row("generic tells per draft: error", (a) => fmt(a.genericMean.error, 2)),
@@ -41,16 +47,16 @@ function deterministicTable(d: { plain?: ConditionAggregate; profile?: Condition
     row("tells with profile per draft: info", (a) => fmt(a.withProfileMean.info, 2)),
     row("drafts with a generic error tell", (a) => String(a.draftsWithGenericError)),
     row("unsupported claims per draft", (a) => fmt(a.unsupportedMean, 2)),
-    row("first-person rate (mean)", (a) => fmt(a.firstPersonRateMean, 2)),
-    row("words (mean)", (a) => fmt(a.wordsMean, 1)),
-    row("over the channel norm", (a) => `${a.overNorm} of ${a.normed}`),
-    row("task checks passed", rate),
+    row("first-person rate (mean per draft)", (a) => fmt(a.firstPersonRateMean, 2)),
+    row("words per draft (mean)", (a) => fmt(a.wordsMean, 1)),
+    row("drafts over the channel norm (of drafts with a norm)", (a) => `${a.overNorm} of ${a.normed}`),
+    row("task checks passed (all checks of all drafts)", rate),
   ];
   const types = [...new Set([...Object.keys(base.checks.byType), ...Object.keys(d.skill.checks.byType)])].sort();
   for (const t of types) {
     const f = (a: ConditionAggregate) => {
       const x = a.checks.byType[t];
-      return x ? `${x.passed}/${x.total}` : "0/0";
+      return x ? `${x.passed} of ${x.total}` : "0 of 0";
     };
     rows.push(row(`  ${CHECK_LABELS[t] ?? t}`, f));
   }
@@ -93,7 +99,7 @@ export function renderReport(run: RunFile, results: Results, label: string, opts
   const aiBy = new Map(j.ai.perTask.map((t) => [t.task, t]));
   out.push(
     "",
-    "Per task (won-lost-tied)",
+    "Per task (won-lost-tied over its runs)",
     "",
     table(
       ["task", "style", "ai"],
@@ -109,7 +115,7 @@ export function renderReport(run: RunFile, results: Results, label: string, opts
   const n = (c: { invented: number; drafts: number }) => `${c.invented} of ${c.drafts}`;
   out.push("", `FAITHFULNESS (skill vs ${baseline}): drafts the judge found stating something the sources do not support (each is a hard fail)`, "");
   const audit = opts.audit ?? null;
-  const a = audit ? auditedFaith(results, baseline, new Map(run.tasks.map((t) => [t.id, t.persona])), audit.audit.entries) : null;
+  const a = audit ? auditedFaith(results, baseline, new Map(run.tasks.map((t) => [t.id, t.persona])), audit.audit) : null;
   const faithRow = (name: string, x: { plain?: { invented: number; drafts: number }; profile?: { invented: number; drafts: number }; skill: { invented: number; drafts: number } }, ax?: { baseline: { invented: number; drafts: number }; skill: { invented: number; drafts: number } }) => [
     name,
     n(baselineOf(x, baseline)),
@@ -124,9 +130,18 @@ export function renderReport(run: RunFile, results: Results, label: string, opts
   if (audit && a) {
     out.push(
       "",
-      `Faith audit ${oneLine(audit.path)} (sha256 ${audit.sha256.slice(0, 12)}): ${a.audited} of ${f.hardFails.length} hard fail(s) audited, ${a.overturned.length} overturned, ${a.upheld.length} upheld. Audited counts remove overturned hard fails; unaudited ones stay counted.`,
+      `Faith audit ${oneLine(audit.path)}`,
+      `Audit file sha256: ${audit.sha256}`,
+      "Every hard fail is upheld or overturned. Missed: drafts the judge did not flag that the auditor found to invent a fact, among the",
+      "unflagged drafts it sampled. Audited count = hard fails by the judge - overturned + missed.",
+      "",
+      table(
+        ["condition", "drafts", "hard fails (judge)", "upheld", "overturned", "unflagged drafts sampled", "missed found", "audited count"],
+        ([[baseline, a.conditions.baseline], ["skill", a.conditions.skill]] as const).map(([name, x]) => [name, String(x.drafts), String(x.judged), String(x.upheld), String(x.overturned), String(x.sampled), String(x.missed), String(x.invented)]),
+      ),
     );
     for (const o of a.overturned) out.push(`  overturned: ${o.task} run ${o.run} ${o.condition}: ${oneLine(o.reason).slice(0, 200)}`);
+    for (const m of a.missed) out.push(`  missed: ${m.task} run ${m.run} ${m.condition}: ${oneLine(m.reason).slice(0, 200)}`);
   }
 
   out.push("", `DETERMINISTIC (skill vs ${baseline}): computed from the stored drafts (tell checker, fact checker, task checks)`, "");

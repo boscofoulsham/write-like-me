@@ -65,6 +65,11 @@ export async function readTextFile(path: string): Promise<string> {
   }
 }
 
+/** Throws when the text holds a NUL byte: a draft or a source is text, and a NUL means a binary file. */
+export function refuseBinary(label: string, text: string): void {
+  if (text.includes("\u0000")) throw new InputError(`${label} looks like a binary file (it contains NUL bytes), refusing to read it`);
+}
+
 /** "-" reads stdin. Returns the text and the label to show in reports. */
 export async function readInput(path: string, io: CliIo): Promise<{ label: string; text: string }> {
   if (path === "-") {

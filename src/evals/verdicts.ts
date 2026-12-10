@@ -4,14 +4,14 @@ import { z } from "zod";
 import { EvalError, limitList, readJsonObjectLines, zodProblems } from "./util.ts";
 import type { JudgeType } from "./work.ts";
 
-export const Choice = z.enum(["A", "B", "tie"]);
-export type Choice = z.infer<typeof Choice>;
+const Choice = z.enum(["A", "B", "tie"]);
+type Choice = z.infer<typeof Choice>;
 
 const reason = z.string().trim().min(1).max(600);
 const packetId = z.string().regex(/^j-[0-9a-f]{12}$/);
 
 /** Voice packet answer: which draft this person wrote (style), and which reads more like AI (ai). */
-export const VoiceVerdict = z
+const VoiceVerdict = z
   .object({
     packet: packetId,
     style: Choice,
@@ -25,7 +25,7 @@ export type VoiceVerdict = z.infer<typeof VoiceVerdict>;
 const quotes = z.array(z.string().trim().min(1).max(600)).max(50);
 
 /** Faith packet answer: every unsupported statement per draft (quoted), then invented per draft. */
-export const FaithVerdict = z
+const FaithVerdict = z
   .object({
     packet: packetId,
     unsupported_a: quotes,

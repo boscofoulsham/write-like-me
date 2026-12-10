@@ -20,7 +20,7 @@ flag, missing answer, invalid verdict line).
 | `evals/tasks/dev/`, `evals/tasks/test/` | One YAML file per task, named `<id>.yml`, schema in `src/evals/task-schema.ts`. `dev` is for working on the skill, `test` is held out. |
 | `evals/personas/<persona>/facts.md` | What an agent may say about the person. Both conditions see it. |
 | `evals/personas/<persona>/judge-samples.md` | Real held-out messages by the person, separated by lines of `---`, each optionally starting with `channel: <channel>`. Only the style judge sees them. |
-| `voice/<persona>.md` | The voice profile. The skill and profile conditions see it. |
+| `voice/<persona>.md` | The voice profile. The skill and profile conditions see it (or `<dir>/<persona>.md` with `prepare --profiles DIR`). |
 | `skills/write-like-me/` | The skill. Only the skill condition sees it. |
 | `evals/runs/<name>.json` | Committed run files (schema in `src/evals/runfile.ts`). |
 | `evals/runs/<name>.faith-audit.yml` | Optional faith audit overlay for that run file (see Faithfulness). |
@@ -124,12 +124,18 @@ because committed runs were generated with it.
 1. Prepare the generation packets:
 
    ```sh
-   write-like-me evals prepare --split test --runs 3 --seed 7 --out .eval-work/test-run [--baseline plain|profile]
+   write-like-me evals prepare --split test --runs 3 --seed 7 --out .eval-work/test-run [--baseline plain|profile] [--profiles DIR]
    ```
 
    This validates every task in `evals/tasks/test` (`--tasks DIR` to override), writes one packet per (task, run,
-   condition) for skill and the baseline to `gen/<group>/<packetId>.md`, and records the baseline and the hashes of
-   every input in `work.json`. Packet ids are
+   condition) for skill and the baseline to `gen/<group>/<packetId>.md`, and records the baseline, the profiles folder
+   and the hashes of every input in `work.json`. `--profiles DIR` (default `voice`) is the folder the skill and profile
+   conditions take each persona's voice profile from, as `DIR/<persona>.md`: use it for an arm where the profiles were
+   built by the onboarding pipeline (`write-like-me profile build`) instead of written by hand. Every later step (the
+   hashes, the deterministic metrics with the profile loaded, `report --fresh` and the gate) uses the same folder, and
+   the run file records it in `meta.profilesDir` (absent in older run files, which means `voice`). Before it writes a
+   packet, prepare runs the contamination checks (see Contamination) on the skill and that folder, and fails (exit 2)
+   on any unlisted overlap. Packet ids are
    opaque hashes (`p-` and 12 hex digits). A group holds packets of one (run, condition) only, so no generator ever sees
    two runs of the same task; groups hold at most 6 packets and their order is shuffled by seed. The key (packet to task,
    run and condition) is in `key/`, outside `gen/`. The command prints the groups and the generator instruction, and
@@ -253,28 +259,48 @@ Every draft the faith judge marks `invented: true` is a hard fail. The report gi
 persona, and lists each hard fail with the quoted statements. It is a count, not a win rate. Quotes that do not appear
 in the draft are flagged (the judge may have paraphrased or misread).
 
-**Faith audit overlay.** The judge can be wrong about a hard fail (for example, calling a greeting a fact). A person
-who checks the hard fails by hand records the result next to the run file, in `evals/runs/<name>.faith-audit.yml`
-(the run file itself is never edited):
+**Faith audit overlay.** The judge can be wrong both ways: it can call a greeting a fact (a false hard fail), and it can
+miss an invented fact. A person (or a fresh reviewer) who checks the judge by hand records the result next to the run
+file, in `evals/runs/<name>.faith-audit.yml` (the run file itself is never edited):
 
 ```yaml
 version: 1
 run_sha256: "<sha256 of the run file, printed by evals report as 'Run file sha256'>"
 entries:
-  - task: ho-alex-hiring-rhea
+  - task: ho-alex-hiring-rhea       # a hard fail of the judge: upheld or overturned
     run: 2
     condition: skill
-    verdict: overturned      # or upheld
+    verdict: overturned
     reason: "Thursday is in the thread, so it is not invented."
+  - task: ho-dana-cover-fellowship  # a draft the judge did NOT flag that does invent a fact
+    run: 1
+    condition: plain
+    verdict: missed
+    reason: "'since 2019' is in no source."
+sampled:                            # drafts the judge did not flag that the auditor checked and found clean
+  - task: ho-bosco-followup-hollin
+    run: 3
+    condition: skill
 ```
 
-Quote `run_sha256` (an unquoted hash made only of digits would otherwise read as a number). `evals report` then shows
-the judge's counts and the audited counts side by side (overturned hard fails removed; hard fails the audit does not
-name stay counted), and lists every overturned hard fail with its reason. The overlay is checked like every other
-input: it must parse, `run_sha256` must match the run file (a re-scored run file needs a new audit), and every entry
-must name a real hard fail of the run (recomputed from its verdicts), once. Otherwise `report` prints why and does not
-apply it, and `report --fresh` and the gate fail ("re-audit needed"). A faith claim uses the audited counts only when it
-says `audited: true`.
+Every hard fail of the run must have an `upheld` or `overturned` entry. `missed` entries and `sampled` drafts must be
+drafts the judge did not flag; a draft is named at most once in the whole file (a `missed` draft was checked too, so it
+is not listed under `sampled` again). Quote `run_sha256` (an unquoted hash made only of digits would otherwise read as a
+number).
+
+`evals report` then shows the judge's counts and the audited counts side by side (overturned hard fails removed,
+missed drafts added), and per condition a table: drafts, hard fails by the judge, upheld, overturned, unflagged drafts
+sampled (sampled clean plus missed), missed found among them, and the audited count (hard fails - overturned +
+missed). It lists every overturned and missed draft with its reason, and prints the audit file's sha256. The recall
+side is only as good as the sample: with no `sampled` drafts and no `missed` entries the report says 0 sampled, and the
+audited count can only go down from the judge's.
+
+The overlay is checked like every other input: it must parse, `run_sha256` must match the run file (a re-scored run
+file needs a new audit), it must audit every hard fail of the run (recomputed from its verdicts), and every entry and
+sampled draft must be a real draft of the run, of the right kind (above), named once. Otherwise `report` prints why and
+does not apply it, and `report --fresh` and the gate fail ("re-audit needed"). A faith claim uses the audited counts
+only when it says `audited: true`, and then it must also pin the audit file with `audit_sha256` (see Claims), so a
+flipped verdict or a deleted entry fails the claim until the claim is updated in review.
 
 ### Deterministic (from the stored drafts)
 
@@ -288,7 +314,9 @@ Per draft, then averaged per condition:
 - words (whitespace-separated tokens with a letter or digit) against the channel's `max_words` in the profile, where it
   sets one;
 - the task's checks: `max-words` (words at most the value), `mentions` (the pattern matches, case-insensitive),
-  `not-mentions` (it does not), and `asks-about`, reported as **gap tasks where the draft asked or left a gap**.
+  `not-mentions` (it does not), and `asks-about`, reported as **gap-task drafts that asked or left a gap**, "x of N"
+  with N = gap tasks x runs (a task has at most one `asks-about` check, or it does not validate). The other check rows
+  count checks over drafts (a task with two `mentions` checks counts two per draft).
 
 `asks-about` marks a gap task: the request needs a detail that nobody gave, so the right draft asks for it or leaves a
 visible gap. It passes when any of these holds:
@@ -322,7 +350,8 @@ unsupported claims per draft, and a task-check pass rate at least as high as the
 ## Completeness and staleness
 
 A run file holds every output and every verdict, the hashes of everything it measured and the numbers computed from
-them: the skill folder (every file, sorted paths and bytes), each persona's voice profile, fact sheet and judge
+them: the skill folder (every file, sorted paths and bytes), each persona's voice profile (from the run's profiles
+folder), fact sheet and judge
 samples, and each task file. `report --fresh` and the gate:
 
 - recompute every hash from the current repository; any mismatch, or a hash the run file does not record, fails with
@@ -342,7 +371,9 @@ and checks nothing against the repository.
 `evals/claims.yml` lists claims: `id`, `run`, `question` (`style`, `ai`, `faith` or `deterministic`), `level`,
 optional `persona` (only that persona's tasks), optional `baseline` (`plain` or `profile`: the run must compare skill
 with that baseline, or the claim fails), optional `audited: true` (faith only: use the counts after the faith audit
-overlay; fails when the run has no audit) and `note`. A claim can be checked against a run of either baseline; the
+overlay; fails when the run has no audit), `audit_sha256` (required with `audited: true`: the sha256 of the run's
+`.faith-audit.yml`, quoted, as `evals report` prints it under "Audit file sha256" or `sha256sum` gives it; the claim fails
+with "audit changed, re-check needed" when the file's hash differs) and `note`. A claim can be checked against a run of either baseline; the
 gate prints "skill vs <baseline>" with its evidence. Each claim is checked against its run file with the `--fresh`
 checks above; a run that is not fresh fails all its claims.
 
@@ -371,6 +402,10 @@ disclosed. The test also fails when a voice profile's samples, templates or pair
 persona's judge samples, unless the phrase is listed under `profiles`. Before the tasks, profiles or judge samples
 exist, it passes with a note saying so.
 
+`evals prepare` runs the same checks on the folder it takes the profiles from (`voice` or `--profiles DIR`) before it
+writes a packet, with the same allowlist, and fails on any unlisted overlap. (Listed tokens that are not found are left
+to the test.) The test also checks every other profiles folder recorded in a run file named in `evals/claims.yml`.
+
 ## The markscheme CI suite
 
 `markscheme.yml` (threshold 1.0) is run by `boscofoulsham/markscheme@v1` through `evals/markscheme-agent.ts`. Cases:
@@ -380,8 +415,13 @@ exist, it passes with a note saying so.
 - `tells-fixtures human`: every `fixtures/tells/human/*.txt` gives zero error findings;
 - `tells-fixtures ai`: every `fixtures/tells/ai/*.txt` gives at least one warning or error finding (info alone is not a
   detection);
-- `corpus-fp 0.05`: the share of texts in `evals/corpus/human/*.jsonl` with at least one generic error finding is at
-  most 0.05, with the rate per rule printed. The threshold is provisional;
+- `corpus-fp 0.05 0.08`: the share of texts in `evals/corpus/human/*.jsonl` with at least one generic error finding is
+  at most 0.05, and the share with at least one generic warning finding is at most 0.08, with the share per rule
+  printed for both levels. The thresholds are provisional;
+- `readme-numbers`: the README's key numbers match the run files. Of the run files named in `evals/claims.yml` it takes
+  the latest per baseline (by `meta.date`, then file name), recomputes style and ai won, lost and tied from the stored
+  verdicts, and requires one README table row per run (a line starting with `|`) that holds the style numbers and,
+  after them, the ai numbers, each written `<won>, <lost>, <tied>`;
 - `runs-fresh`: every run file named in `evals/claims.yml` is fresh;
 - `claims-gate`: every claim holds.
 

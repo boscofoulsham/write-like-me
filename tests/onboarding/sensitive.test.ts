@@ -156,7 +156,88 @@ describe("classify: review regressions", () => {
   });
 });
 
+// Second review: each of these was kept by the old classifier. The texts are fictional (from the reviewer's PoC).
+describe("classify: second review regressions", () => {
+  it.each([
+    "Sorry I missed the call, I was at my mum's dementia assessment all afternoon and my phone was off.",
+    "Can we push to next week? I'm having my abortion on Thursday and need a couple of days off after it.",
+    "I've been sober for eight months now so I'll skip the drinks, but I'd love to come for dinner after.",
+    "Dad's in a hospice now so I'm going to be slow on email for a while, thanks for understanding.",
+    "My Crohn's has flared up again so I'm working from home this week, ping me on Slack if urgent.",
+    "I've got my knee op on Monday, so I'll be on crutches for the offsite unfortunately.",
+    "I had a seizure on the tube on Friday and they've taken my licence off me for six months.",
+    "Going to my first AA meeting tonight, wish me luck, I'll message you after it's done.",
+    "She's 12 weeks along now and we had the scan yesterday, but please keep it quiet for now.",
+    "I'm seeing a shrink every Tuesday now and honestly it's helping a lot with the dark thoughts.",
+    "Mum had a stroke last week so I'm driving up to see her, back on Monday.",
+    "My dad's Parkinson's is getting worse and my aunt has Alzheimer's, it's a lot right now.",
+    "The termination of pregnancy was on Friday and I'm taking a few days, thanks for covering.",
+    "My IBS is playing up again so I'll dial in rather than come to the office.",
+    "Her arthritis is bad in the cold and his multiple sclerosis means he's tired a lot.",
+    "They found leukaemia in the bloods, and it might be lymphoma too, we'll know next week.",
+    "Mum is on palliative care now, so I'm with her most days this month.",
+    "He relapsed last month after two years, so please be gentle with him at the party.",
+    "My colitis flared up on the trip so I spent most of it in the hotel.",
+    "We had the baby scan on Tuesday and everything looks fine, so happy!",
+    "My gender dysphoria has been rough lately, so I'm keeping my camera off.",
+  ])("drops health: %s", (text) => {
+    expect(classify(normaliseText(text))).toBe("health");
+  });
+
+  it.each([
+    "We're really skint this month so I'll have to skip the stag do, sorry mate, next time for sure.",
+    "I lost about three grand on the horses last month and I can't tell my wife, please don't say anything.",
+    "They've offered 52k plus equity and I'm going to take it, can't believe it honestly, so happy.",
+    "The bailiffs came round again today about the council tax, I need to sort it out this week.",
+    "My credit file has a CCJ on it so the landlord wants a guarantor, could you be mine please?",
+    "There's a county court judgement against me from the old flat, it's a nightmare.",
+    "My gambling has got out of hand again, I've deleted the betting app twice this month.",
+    "I'm being made redundant at the end of the month, the redundancy package is tiny.",
+    "Pay me back for the flights whenever, it was 412 for both of us, just send it to my usual account.",
+    "Could you send the 2,400 for the deposit by Friday? Same details as last time, thanks so much.",
+  ])("drops finance: %s", (text) => {
+    expect(classify(normaliseText(text))).toBe("finance");
+  });
+
+  it.each([
+    "My court date for the drink driving charge is on the 14th, so I can't make the offsite that week.",
+    "I'm on probation until March so I can't travel abroad for the conference, really sorry about that.",
+    "We're getting divorced and the custody hearing is next month, so I'm all over the place right now.",
+    "Me and my boyfriend are moving in together, but please don't tell anyone at work yet, I'm not out.",
+    "I'll be off for Eid on Monday and fasting all week, so let's do lunch after Ramadan instead.",
+    "I'm on a Skilled Worker sponsorship so I can't switch jobs without a new sponsor, sadly.",
+    "Just a heads up I'm starting my transition this year and will be going by Alex from January.",
+    "My brother was arrested on Saturday and he's been charged with assault, I'm in bits.",
+    "My solicitor says the case will go to court in the spring, so I'm stressed.",
+    "He has a previous conviction so the job offer was pulled, it's so unfair.",
+    "I came out to my parents at the weekend and it went better than I expected.",
+    "I'm gay and my manager keeps making jokes about it, I don't know what to do.",
+    "My asylum claim is still with the Home Office, so I can't travel yet.",
+    "My skilled worker route ends in June and I will need sponsorship to stay.",
+    "As a Muslim I don't drink, so could we do the team social somewhere with food?",
+    "My faith matters a lot to me and I go to church every Sunday with the kids.",
+  ])("drops personal matters: %s", (text) => {
+    expect(classify(normaliseText(text))).toBe("personal");
+  });
+
+  it.each([
+    "Use my Amazon account, email is the usual one and pw is sunshine, order whatever you need",
+    "The lockbox is on the left of the door, combination 4719, keys are inside, enjoy the stay!",
+    "The alarm is 2580 then press the tick, and the back gate combo is 1966, have a lovely weekend",
+    "the shared drive pwd is tulips so log in and grab the deck",
+    "my passwd for the old box is marigold, change it when you can",
+    "Netflix login is jamie.rowe@example.com and it's Tulips!2026, don't change it please lol",
+  ])("drops credentials: %s", (text) => {
+    expect(classify(normaliseText(text))).toBe("credentials");
+  });
+
+  it("drops a driver number as government ID", () => {
+    expect(classify("My driver number is ROWE9 704 152J 99 if you need it for the hire car insurance form.")).toBe("government-id");
+  });
+});
+
 // Ordinary work mail must survive the wider vocabulary: a false drop costs a sample of the person's style.
+// The last twelve are the tricky ones for the second review's words; the decisions are in docs/onboarding.md.
 const ORDINARY_WORK = [
   "Hi Sam, can we move our 1:1 to Thursday at 3pm? Something came up with the board pack.",
   "The key is to start early and keep the scope small, so let's agree the brief by Friday.",
@@ -186,6 +267,22 @@ const ORDINARY_WORK = [
   "We walked 5 miles down the road to the venue, it was lovely in the sun.",
   "Thanks for the intro, it was really kind of you and the call went well.",
   "As an AI startup we get asked about data a lot, so I've written up our policy.",
+  "That was a stroke of genius, the new onboarding flow is so much clearer now.",
+  "In broad strokes, the plan is to hire two engineers and ship the API by March.",
+  "We need to court the investors who passed last round before we raise again.",
+  "We saw a relapse in churn after the price change, so let's revisit the annual plan.",
+  "We need more redundancy in the database layer before the launch next month.",
+  "We're betting on mobile this year, so the web app gets fewer features for now.",
+  "Can you take a sober look at the numbers before the board meeting on Thursday?",
+  "Retail shrink is down this quarter thanks to the new tags, great work everyone.",
+  "The new hire is charged with leading the rebrand, so loop her in on the brief.",
+  "The feature is coming out next week, so can you check the release notes today?",
+  "The report is not out yet, it should land on Friday afternoon at the latest.",
+  "Looking forward to hearing from you, and thanks again for your time today.",
+  "Sponsorship for the conference is confirmed, so our logo goes on the lanyards.",
+  "Happy Diwali to everyone celebrating, and Merry Christmas to the rest of you!",
+  "The custody solution for client assets is the main question from the bank.",
+  "I passed my probation at the new job last week, so I can finally book a holiday.",
 ];
 
 describe("classify: precision on ordinary work mail", () => {
@@ -194,7 +291,7 @@ describe("classify: precision on ordinary work mail", () => {
     expect(instructsAi(normaliseText(text))).toBe(false);
   });
   it("has a real precision set", () => {
-    expect(ORDINARY_WORK.length).toBeGreaterThanOrEqual(20);
+    expect(ORDINARY_WORK.length).toBeGreaterThanOrEqual(40);
   });
 });
 

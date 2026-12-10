@@ -118,6 +118,15 @@ describe("name", () => {
       expect(issuesOf(withName(bad)), JSON.stringify(bad)).toEqual(["name: must be one line with no control characters"]);
     }
   });
+
+  it("rejects bidi controls and marks, which can make a name display as other text", () => {
+    const withName = (name: string) => valid.replace(/^name: .*$/m, `name: ${JSON.stringify(name)}`);
+    const bidi = ["\u202A", "\u202B", "\u202C", "\u202D", "\u202E", "\u2066", "\u2067", "\u2068", "\u2069", "\u200E", "\u200F", "\u061C"];
+    for (const c of bidi) {
+      expect(issuesOf(withName(`Jam${c}ie`)), JSON.stringify(c)).toEqual(["name: must be one line with no control characters"]);
+    }
+    expect(parseProfile(withName("\u062C\u064A\u0645\u064A")).profile.name).toBe("\u062C\u064A\u0645\u064A");
+  });
 });
 
 describe("invalid fixtures", () => {

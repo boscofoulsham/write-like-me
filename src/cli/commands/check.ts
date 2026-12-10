@@ -1,5 +1,5 @@
 import { parse, oneOf } from "../args.ts";
-import { readInput, UsageError } from "../io.ts";
+import { readInput, refuseBinary, UsageError } from "../io.ts";
 import type { Ctx } from "../io.ts";
 import { CHECK_USAGE } from "../usage.ts";
 import { CHANNELS } from "../../profile/schema.ts";
@@ -45,6 +45,7 @@ export async function runCheck(argv: string[], ctx: Ctx): Promise<number> {
       stdinUsed = true;
     }
     const { label, text } = await readInput(path, ctx.io);
+    refuseBinary(label, text);
     results.push({ file: label, result: checkText(text, ctxRule) });
   }
 

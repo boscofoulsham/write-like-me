@@ -58,7 +58,7 @@ function count(findings: readonly Finding[]): SeverityCounts {
  */
 const GAP = /\[([^[\]\n]+)\](?!\()|\{([^{}\n]+)\}/g;
 
-export function hasPlaceholderGap(text: string): boolean {
+function hasPlaceholderGap(text: string): boolean {
   for (const m of text.matchAll(GAP)) {
     const n = countWords(m[1] ?? m[2] ?? "");
     if (n >= 1 && n <= 8) return true;
@@ -104,7 +104,7 @@ const QUESTIONS_HEADING = /\b(?:questions?|to (?:confirm|check)|confirm|check|ne
  * questions, things to confirm or check, or what is missing, followed to the end of the draft only by list items.
  * Returns the items, or [] when the draft does not end that way.
  */
-export function trailingQuestionList(text: string): string[] {
+function trailingQuestionList(text: string): string[] {
   const lines = text.split("\n");
   const items: string[] = [];
   let i = lines.length - 1;

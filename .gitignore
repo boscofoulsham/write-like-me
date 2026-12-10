@@ -8,10 +8,17 @@ coverage/
 
 # Raw exports and personal builds: a `git add .` must never publish someone's mail, messages or profile.
 *.mbox
+*.eml
+*DataExport*.zip
+takeout-*.zip
 sent*.json
 gmail*.json
-messages.csv
+*mail*.json
+inbox*.json
+export*.json
+[Mm]essages.csv
 Shares.csv
+Connections.csv
 skills/write-like-me/profile.md
 *.skill
 private/

@@ -335,3 +335,23 @@ describe("greeting detection after anonymisation", () => {
     expect(detectGreeting("Dear {name}")).toBe("Dear {first_name}");
   });
 });
+
+// Second review: the email pattern in phrase finding had no lookbehind, so a long run of word characters with no "@"
+// was scanned once per character (quadratic). A 1 MB sample took minutes.
+describe("styleStats: run time", () => {
+  it.each([
+    ["one long word", "a".repeat(1_000_000)],
+    ["dots", "a.".repeat(500_000)],
+    ["plus signs", "+a".repeat(500_000)],
+  ])("measures a 1 MB sample (%s) in under a second", (_label, text) => {
+    const start = performance.now();
+    styleStats([s(text)]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("still leaves email addresses out of own phrases", () => {
+    const text = "Drop me a line at sam.smith+x@example.com any time you like.";
+    const stats = styleStats([s(text), s(text), s(text)]);
+    expect(stats.own_phrases.join(" ")).not.toMatch(/example|smith/);
+  });
+});

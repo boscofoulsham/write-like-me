@@ -165,10 +165,88 @@ function linkedInText(content: string): string {
   return looksLikeHtml(content) ? htmlToText(content) : decodeEntities(content);
 }
 
-export function readLinkedInExportReport(files: { messagesCsv?: string; sharesCsv?: string }, meName: string): ReadReport {
-  const report = emptyReport();
+/** A LinkedIn profile URL in a comparable form: no scheme, no "www.", no query, no trailing slash, lower case. */
+export function normaliseProfileUrl(url: string): string {
+  return url
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z][a-z0-9+.-]{0,20}:\/\//, "")
+    .replace(/^www\./, "")
+    .replace(/[?#].*$/s, "")
+    .replace(/\/+$/, "");
+}
+
+/** The URLs in a profile URL cell: LinkedIn puts several in RECIPIENT PROFILE URLS, separated by commas or spaces. */
+function profileUrls(cell: string | undefined): string[] {
+  return (cell ?? "")
+    .slice(0, 20_000)
+    .split(/[\s,;]+/)
+    .map(normaliseProfileUrl)
+    .filter((u) => u !== "");
+}
+
+/** Which profile URL the reader took to be the person's own, and how. */
+export interface LinkedInIdentity {
+  /** The normalised URL, or undefined when the export has no profile URLs or no single URL could be chosen. */
+  url?: string;
+  /** given: --me-profile-url. counted: the URL in the most conversations. ambiguous: a tie that the name did not break. */
+  how: "given" | "counted" | "ambiguous" | "none";
+}
+
+/**
+ * The person's own profile URL: the one in the most distinct conversations, across the sender and recipient URL
+ * columns (the person is in every conversation of their own export). A tie goes to the URL that sends under
+ * `meName`; if that still leaves more than one, the result is ambiguous and no message counts as the person's.
+ */
+export function findOwnProfileUrl(rows: Record<string, string>[], meName: string): LinkedInIdentity {
+  const conversations = new Map<string, Set<string>>();
+  const sendsAsMe = new Set<string>();
+  rows.forEach((r, row) => {
+    const conv = "conversation id" in r ? (r["conversation id"] ?? "") : `row-${row}`;
+    const sender = profileUrls(r["sender profile url"])[0];
+    const urls = [...(sender ? [sender] : []), ...profileUrls(r["recipient profile urls"])];
+    for (const u of urls) {
+      const set = conversations.get(u) ?? new Set<string>();
+      set.add(conv);
+      conversations.set(u, set);
+    }
+    if (sender && sameName(r["from"] ?? "", meName)) sendsAsMe.add(sender);
+  });
+  if (conversations.size === 0) return { how: "none" };
+  let best = 0;
+  for (const s of conversations.values()) best = Math.max(best, s.size);
+  let top = [...conversations.entries()].filter(([, s]) => s.size === best).map(([u]) => u);
+  if (top.length > 1) top = top.filter((u) => sendsAsMe.has(u));
+  if (top.length === 1 && top[0] !== undefined) return { url: top[0], how: "counted" };
+  return { how: "ambiguous" };
+}
+
+export interface LinkedInOptions {
+  /** The person's own profile URL (--me-profile-url). Overrides the one worked out from the export. */
+  meProfileUrl?: string;
+}
+
+/** Samples, what was skipped, and which profile URL was taken as the person's own. */
+export interface LinkedInReport extends ReadReport {
+  identity: LinkedInIdentity;
+}
+
+export function readLinkedInExportReport(
+  files: { messagesCsv?: string; sharesCsv?: string },
+  meName: string,
+  options: LinkedInOptions = {},
+): LinkedInReport {
+  const report: LinkedInReport = { ...emptyReport(), identity: { how: "none" } };
   if (typeof files.messagesCsv === "string" && files.messagesCsv !== "") {
     const rows = csvRecords(files.messagesCsv);
+    // Someone else with the same display name can message the person: when the export has profile URL columns, a
+    // row counts only when its sender URL is the person's own.
+    const hasUrls = rows.some((r) => "sender profile url" in r || "recipient profile urls" in r);
+    const given = options.meProfileUrl === undefined ? "" : normaliseProfileUrl(options.meProfileUrl);
+    if (given !== "") report.identity = { url: given, how: "given" };
+    else if (hasUrls) report.identity = findOwnProfileUrl(rows, meName);
+    const checkUrl = given !== "" || (hasUrls && report.identity.how !== "none");
+    const ownUrl = report.identity.url;
     const hasConversation = rows.some((r) => "conversation id" in r);
     const hasTo = rows.some((r) => "to" in r);
     // First message of each conversation: earliest by date when every date parses, else first in file order.
@@ -191,7 +269,9 @@ export function readLinkedInExportReport(files: { messagesCsv?: string; sharesCs
     rows.forEach((r, row) => {
       const id = `linkedin-m${row + 1}`;
       const content = r["content"] ?? "";
-      if (!sameName(r["from"] ?? "", meName)) {
+      const senderUrl = profileUrls(r["sender profile url"])[0];
+      const notMine = checkUrl ? ownUrl === undefined || senderUrl !== ownUrl : !sameName(r["from"] ?? "", meName);
+      if (notMine) {
         report.dropped.push({ id, reason: "not-authored-by-person" });
         return;
       }
@@ -211,9 +291,13 @@ export function readLinkedInExportReport(files: { messagesCsv?: string; sharesCs
   return report;
 }
 
-/** LinkedIn data export folder files: messages.csv (FROM == meName) and Shares.csv (posts). Pass file contents, not paths. */
-export function readLinkedInExport(files: { messagesCsv?: string; sharesCsv?: string }, meName: string): RawSample[] {
-  return readLinkedInExportReport(files, meName).samples;
+/**
+ * LinkedIn data export folder files: messages.csv and Shares.csv (posts). Pass file contents, not paths. A message
+ * counts as the person's when its sender profile URL is theirs (worked out from the export, or options.meProfileUrl),
+ * or, in an export without profile URLs, when FROM matches meName.
+ */
+export function readLinkedInExport(files: { messagesCsv?: string; sharesCsv?: string }, meName: string, options: LinkedInOptions = {}): RawSample[] {
+  return readLinkedInExportReport(files, meName, options).samples;
 }
 
 // -------------------------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 // The packet-mode work folder: what prepare writes, what generators and judges read and write, and the keys
 // that unblind it. Everything the subagents see is under gen/ and judge/; the keys live in key/.
 //
-//   work.json             split, runs, seed, baseline, tasks folder and the hashes of every input, taken at prepare and
+//   work.json             split, runs, seed, baseline, tasks and profiles folders and the hashes of every input, taken at prepare and
 //                         judge-prepare
 //   manifest.json         generator groups (opaque names, packet ids only)
 //   gen/<group>/<id>.md   one generation packet per (task, run, condition)
@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { BASELINES, type Baseline, CONDITIONS } from "./prompts.ts";
+import { DEFAULT_PROFILES_DIR } from "./personas.ts";
 import { Persona } from "./task-schema.ts";
 import { EvalError, sha256, zodProblems } from "./util.ts";
 
@@ -45,6 +46,8 @@ export const WorkMeta = z
     baseline: BaselineSchema.optional(),
     /** Relative to the repo root, with forward slashes. */
     tasksDir: z.string().min(1),
+    /** Folder of the voice profiles (<dir>/<persona>.md), relative to the repo root. Absent (older work folders) means voice. */
+    profilesDir: z.string().min(1).optional(),
     created: z.string(),
     personas: z.array(Persona),
     firstNames: z.record(z.string(), z.string()),
@@ -61,6 +64,9 @@ export const WorkMeta = z
 export type WorkMeta = z.infer<typeof WorkMeta>;
 
 export const workBaseline = (meta: { baseline?: Baseline | undefined }): Baseline => meta.baseline ?? "plain";
+
+/** The folder the voice profiles were read from, in a work or run file's meta. Absent (older files) means voice. */
+export const metaProfilesDir = (meta: { profilesDir?: string | undefined }): string => meta.profilesDir ?? DEFAULT_PROFILES_DIR;
 
 export const GenManifest = z
   .object({ groups: z.array(z.object({ id: z.string().regex(/^g\d+$/), packets: z.array(z.string()) }).strict()) })

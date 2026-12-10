@@ -49,8 +49,10 @@ vi.mock("../../src/facts/check.ts", () => ({
       if (s) supported.push({ claim, source: s.name });
       else unsupported.push(claim);
     }
-    return { claims, supported, unsupported };
+    return { claims, supported, unsupported, threadOnly: [] };
   },
+  riskyThreadOnly: (r: { threadOnly: unknown[] }) => r.threadOnly,
+  threadOnlyMessage: (c: { kind: string; text: string }) => `${c.kind} "${c.text}" comes only from the message being replied to: confirm with the person before agreeing to it.`,
 }));
 
 vi.mock("../../src/facts/profile-source.ts", () => ({
@@ -94,7 +96,11 @@ vi.mock("../../src/onboarding/sources/index.ts", () => {
   return {
     readGmailJson: (json: string, me: string[]) => (calls.readers.push(["gmail", json, me]), [sample("gmail")]),
     readMbox: (text: string, me: string[]) => (calls.readers.push(["mbox", text, me]), [sample("gmail")]),
-    readLinkedInExport: (files: unknown, meName: string) => (calls.readers.push(["linkedin", files, meName]), [sample("linkedin")]),
+    readLinkedInExportReport: (files: unknown, meName: string, options: { meProfileUrl?: string }) => {
+      calls.readers.push(["linkedin", files, meName, options]);
+      const identity = options.meProfileUrl ? { url: options.meProfileUrl, how: "given" } : meName === "Ambiguous Name" ? { how: "ambiguous" } : { url: "linkedin.com/in/sam-example", how: "counted" };
+      return { samples: [sample("linkedin")], dropped: [], identity };
+    },
     readMemory: (text: string, name: string) => (calls.readers.push(["memory", text, name]), [sample("memory")]),
     readPaste: (text: string) => (calls.readers.push(["paste", text]), [sample("paste")]),
   };
@@ -124,7 +130,7 @@ describe("top level", () => {
   it("prints usage listing every command with --help", async () => {
     const r = await run(["--help"]);
     expect(r.code).toBe(0);
-    for (const c of ["check", "facts", "profile validate", "profile build", "tells", "stats", "evals", "package"]) expect(r.out).toContain(c);
+    for (const c of ["check", "facts", "profile validate", "profile build", "profile approve", "tells", "stats", "evals", "package"]) expect(r.out).toContain(c);
   });
 
   it("prints the package.json version", async () => {
@@ -408,7 +414,7 @@ describe("profile build", () => {
     expect(calls.readers).toEqual([
       ["gmail", "[]", ["a@example.com", "b@example.com"]],
       ["mbox", "mbox", ["a@example.com", "b@example.com"]],
-      ["linkedin", { messagesCsv: "msgs", sharesCsv: "shares" }, "Sam Example"],
+      ["linkedin", { messagesCsv: "msgs", sharesCsv: "shares" }, "Sam Example", {}],
       ["memory", "memory", "mem.md"],
       ["paste", "paste"],
     ]);
@@ -453,6 +459,32 @@ describe("profile build", () => {
     const r = await run(["profile", "build", "--help"]);
     expect(r.out).toContain("--keep-topic <topic>");
     expect(r.out).toContain("--keep-ai-drafted");
+    expect(r.out).toContain("--me-profile-url <url>");
+    expect(r.out).toContain("private/");
+    expect(r.out).toContain("write-like-me profile approve <file>");
+  });
+
+  it("passes --me-profile-url to the LinkedIn reader and says which profile it took as the person's", async () => {
+    const lm = await tmp.file("messages.csv", "msgs");
+    const given = await run(["profile", "build", "--name", "Sam", "--linkedin-messages", lm, "--me-name", "Sam Example", "--me-profile-url", "https://www.linkedin.com/in/sam-example/"]);
+    expect(given.code).toBe(0);
+    expect(calls.readers[0]).toEqual(["linkedin", { messagesCsv: "msgs" }, "Sam Example", { meProfileUrl: "https://www.linkedin.com/in/sam-example/" }]);
+    const counted = await run(["profile", "build", "--name", "Sam", "--linkedin-messages", lm, "--me-name", "Sam Example"]);
+    expect(counted.out).toContain("LinkedIn: took linkedin.com/in/sam-example as your profile (it is in the most conversations).");
+    expect(counted.out).toContain("Pass --me-profile-url if that is wrong.");
+    const ambiguous = await run(["profile", "build", "--name", "Sam", "--linkedin-messages", lm, "--me-name", "Ambiguous Name"]);
+    expect(ambiguous.out).toContain("could not tell which profile URL in messages.csv is yours");
+  });
+
+  it("refuses --me-profile-url without --linkedin-messages, or one that is not a LinkedIn URL", async () => {
+    const lm = await tmp.file("messages.csv", "msgs");
+    const ls = await tmp.file("Shares.csv", "shares");
+    const without = await run(["profile", "build", "--name", "Sam", "--linkedin-shares", ls, "--me-name", "Sam Example", "--me-profile-url", "https://www.linkedin.com/in/sam"]);
+    expect(without.code).toBe(2);
+    expect(without.err).toContain("--me-profile-url only makes sense with --linkedin-messages");
+    const bad = await run(["profile", "build", "--name", "Sam", "--linkedin-messages", lm, "--me-name", "Sam Example", "--me-profile-url", "https://evil.example.com/x"]);
+    expect(bad.code).toBe(2);
+    expect(bad.err).toContain("must be a LinkedIn profile URL");
   });
 
   it("--write saves to --out, refuses to overwrite without --force, and overwrites with it", async () => {
@@ -481,6 +513,30 @@ describe("profile build", () => {
     const r = await run(["profile", "build", "--name", "Sam", "--paste", f]);
     expect(r.code).toBe(2);
     expect(r.err).toContain("50 MB");
+  });
+});
+
+describe("binary input", () => {
+  it("check refuses a file or stdin with NUL bytes, with exit 2", async () => {
+    const f = await tmp.file("draft.bin", "Hey Sam\u0000\u0000ERR");
+    const r = await run(["check", f]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("looks like a binary file");
+    expect(r.out).toBe("");
+    const s = await run(["check", "-"], { stdin: "a\u0000b" });
+    expect(s.code).toBe(2);
+    expect(s.err).toContain("<stdin> looks like a binary file");
+  });
+
+  it("facts refuses a draft or a source with NUL bytes, with exit 2", async () => {
+    const good = await tmp.file("draft.txt", "We sold 1,500 units.");
+    const bin = await tmp.file("blob.bin", "1,500\u0000");
+    const draft = await run(["facts", bin, "--source", `facts=${good}`]);
+    expect(draft.code).toBe(2);
+    expect(draft.err).toContain("looks like a binary file");
+    const source = await run(["facts", good, "--source", `facts=${bin}`]);
+    expect(source.code).toBe(2);
+    expect(source.err).toContain("looks like a binary file");
   });
 });
 

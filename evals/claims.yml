@@ -43,7 +43,8 @@ claims:
     question: faith
     level: no-harm
     audited: true
-    note: Audited counts are skill 1 and plain 23 of 54. Not zero, so only no-harm is claimed.
+    audit_sha256: "b66a2ab9faaeac9cbc6a1abb5e92717356225cff8c57205fde0a4b0a71faebc3"
+    note: Audited counts (judge fails, minus overturned, plus misses found by checking every unflagged draft) are skill 3 and plain 28 of 54. Not zero, so only no-harm is claimed.
   - id: deterministic-no-harm-vs-plain
     run: evals/runs/test-plain-2026-12-10.json
     baseline: plain
@@ -75,7 +76,8 @@ claims:
     question: faith
     level: no-harm
     audited: true
-    note: Audited counts are skill 2 and profile 18 of 54.
+    audit_sha256: "bb366e864c150b4e39a26b4e05ffd289756735174aa1a835b6df942bfe2b6eab"
+    note: Audited counts are skill 7 and profile 24 of 54.
   - id: style-uplift-vs-profile-bosco
     run: evals/runs/test-profile-2026-12-10.json
     baseline: profile

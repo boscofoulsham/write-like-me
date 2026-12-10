@@ -1,8 +1,8 @@
 import { parse, oneOf } from "../args.ts";
-import { countOf, readInput, readTextFile, UsageError } from "../io.ts";
+import { countOf, readInput, readTextFile, refuseBinary, UsageError } from "../io.ts";
 import type { Ctx } from "../io.ts";
 import { FACTS_USAGE } from "../usage.ts";
-import { checkFacts } from "../../facts/check.ts";
+import { checkFacts, riskyThreadOnly, threadOnlyMessage } from "../../facts/check.ts";
 import { profileFactSource } from "../../facts/profile-source.ts";
 import { loadProfile } from "../../profile/load.ts";
 import type { FactSource } from "../../types.ts";
@@ -33,24 +33,31 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
     const eq = spec.indexOf("=");
     if (eq <= 0 || eq === spec.length - 1) throw new UsageError(`--source must look like name=file (got "${spec}")`, HINT);
     const name = spec.slice(0, eq);
-    sources.push({ name, text: await readTextFile(spec.slice(eq + 1)) });
+    const file = spec.slice(eq + 1);
+    const text = await readTextFile(file);
+    refuseBinary(file, text);
+    sources.push({ name, text });
   }
   // Only the profile's name, templates, greetings, sign-offs and own phrases: never its samples, notes or dates.
   if (values.profile !== undefined) sources.push(profileFactSource((await loadProfile(values.profile)).profile));
 
   const draftPath = positionals[0] as string;
   const draft = await readInput(draftPath, ctx.io);
+  refuseBinary(draft.label, draft.text);
   const result = checkFacts(draft.text, sources);
+  // Claims backed only by the message being replied to: what the sender said, never the person's own word.
+  const risky = riskyThreadOnly(result, draft.text);
 
   if (format === "json") {
-    ctx.io.out(`${JSON.stringify({ file: draft.label, ...result }, null, 2)}\n`);
+    ctx.io.out(`${JSON.stringify({ file: draft.label, ...result, riskyThreadOnly: risky }, null, 2)}\n`);
   } else {
     const lines: string[] = [];
     lines.push(`${draft.label}: ${countOf(result.claims.length, "claim")}, ${result.supported.length} supported, ${result.unsupported.length} unsupported`);
     for (const c of result.unsupported) {
       lines.push(`${draft.label}:${c.line}: ${c.kind} "${c.text}" is not in any source. Ask the person, or cut it.`);
     }
+    for (const s of risky) lines.push(`${draft.label}:${s.claim.line}: ${threadOnlyMessage(s.claim)}`);
     ctx.io.out(`${lines.join("\n")}\n`);
   }
-  return result.unsupported.length > 0 ? 1 : 0;
+  return result.unsupported.length > 0 || risky.length > 0 ? 1 : 0;
 }

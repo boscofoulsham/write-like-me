@@ -84,6 +84,14 @@ const DISCLAIMER_STARTS = [
 
 const OUTLOOK_HEADERS = ["sent:", "date:", "to:", "subject:", "cc:"];
 
+/** "<priya@example.com>" anywhere in a line. Bounded, so linear. */
+const BRACKETED_ADDRESS = /<[^<>\s@]{1,64}@[^<>\s@]{1,255}>/;
+
+/**
+ * A line that introduces a quoted reply, in English, French, German, Spanish, Italian, Portuguese, Dutch or Polish,
+ * or any line of at most 400 characters that holds an address in angle brackets and ends with ":" (the shape every
+ * mail client uses: "2026\u5E7412\u67081\u65E5(\u6708) 9:00 Priya <priya@example.com>:").
+ */
 function isQuoteIntro(lower: string): boolean {
   if (lower.length > 400) return false;
   return (
@@ -92,7 +100,15 @@ function isQuoteIntro(lower: string): boolean {
     lower.endsWith("a \u00E9crit:") ||
     lower.endsWith("schrieb:") ||
     lower.endsWith("escribi\u00F3:") ||
-    (lower.startsWith("am ") && lower.includes(" schrieb ") && lower.endsWith(":"))
+    lower.endsWith("ha scritto:") ||
+    lower.endsWith("escreveu:") ||
+    lower.endsWith("schreef:") ||
+    lower.endsWith("napisa\u0142(a):") ||
+    lower.endsWith("napisa\u0142:") ||
+    lower.endsWith("napisa\u0142a:") ||
+    (lower.startsWith("am ") && lower.includes(" schrieb ") && lower.endsWith(":")) ||
+    (lower.startsWith("op ") && lower.includes(" schreef ") && lower.endsWith(":")) ||
+    (lower.endsWith(":") && BRACKETED_ADDRESS.test(lower))
   );
 }
 

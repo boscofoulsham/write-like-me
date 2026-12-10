@@ -28,11 +28,19 @@
 // relative date ("last week", "yesterday", "next Tuesday", or a bare weekday such as "on Tuesday"): those say
 // something about this sender and this reader, and only the request, the thread or the user's facts can show it.
 // Such a claim is backed by another source or reported as unsupported.
+//
+// The thread is a limited source too. A source named "thread" (the message being replied to, see isThreadSource)
+// is written by someone else, and a scam thread says exactly what it wants the reply to agree to ("As agreed, pay
+// £4,850 to our new account, sort code 20-45-77"). A claim only the thread backs is still supported (a reply may
+// quote the sender's meeting date), but it is also listed in `threadOnly`, and riskyThreadOnly picks out the ones
+// to confirm with the person before sending. Commitment phrases ("as agreed", "I'll pay", "sort code"; see
+// commitment.ts) are only ever backed by the request, so a thread can never back one.
 
-import type { Claim, FactCheckResult, FactSource, SupportedClaim } from "../types.ts";
+import type { Claim, ClaimKind, FactCheckResult, FactSource, SupportedClaim } from "../types.ts";
+import { commitmentKeys, type CommitmentKey } from "./commitment.ts";
 import { claimsWithNorms, extractDetailed, type Norm } from "./extract.ts";
 import { NAME_CONNECTORS } from "./lexicon.ts";
-import { WORD_RE, normaliseNameToken, numberKey, singular, vagueRange, weekdayOf } from "./normalise.ts";
+import { WORD_RE, normaliseNameToken, numberKey, originalSlice, singular, vagueRange, weekdayOf } from "./normalise.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 import { relationshipEvidence, type RelType } from "./relationship.ts";
 
@@ -64,6 +72,28 @@ interface SourceIndex {
   tokens: string[];
   positions: Map<string, number[]>;
   relEvidence: Set<RelType>;
+  /** Sort codes, as digits. */
+  idents: Set<string>;
+  /** Commitment phrases in this source. Filled for the request only: no other source backs one. */
+  commitments: Set<CommitmentKey>;
+}
+
+/** The name of the source that holds the user's own request: the only source that backs a commitment phrase. */
+export const REQUEST_SOURCE_NAME = "request";
+/** The name of the source that holds the message being replied to. */
+export const THREAD_SOURCE_NAME = "thread";
+
+function isRequestSource(name: string): boolean {
+  return name.trim().toLowerCase() === REQUEST_SOURCE_NAME;
+}
+
+/**
+ * True for a source holding the message being replied to: "thread", in any case, alone or followed by a separator
+ * or a number ("thread-2", "thread_1", "thread.prev", "thread2") so that a thread split over several sources is
+ * still the thread.
+ */
+export function isThreadSource(name: string): boolean {
+  return /^thread(?:$|[-_.:]|\d)/i.test(name.trim());
 }
 
 function addValue(idx: SourceIndex, value: number): void {
@@ -95,6 +125,8 @@ function buildIndex(source: FactSource): SourceIndex {
     tokens: [],
     positions: new Map(),
     relEvidence: relationshipEvidence(ex.prepared.text),
+    idents: new Set(),
+    commitments: isRequestSource(source.name) ? commitmentKeys(ex.prepared.text) : new Set(),
   };
 
   for (const { norm: n } of ex.items) {
@@ -164,8 +196,12 @@ function buildIndex(source: FactSource): SourceIndex {
       case "email":
         idx.emails.add(n.value);
         break;
+      case "ident":
+        idx.idents.add(n.value);
+        break;
       case "name":
       case "relationship":
+      case "commitment":
         break;
     }
   }
@@ -305,6 +341,11 @@ function supports(idx: SourceIndex, n: Norm): boolean {
       return nameSupported(idx, n.tokens);
     case "relationship":
       return idx.relEvidence.has(n.type);
+    case "ident":
+      return idx.idents.has(n.value);
+    case "commitment":
+      // Filled for the request only (see buildIndex).
+      return idx.commitments.has(n.key);
   }
 }
 
@@ -323,21 +364,136 @@ function aboutThisMessage(n: Norm): boolean {
  *
  * A source named "profile" never backs a relationship claim or a relative date (see the header comment): such a
  * claim lands in `supported` only when another source backs it, and otherwise in `unsupported`, whatever the
- * profile text says.
+ * profile text says. A commitment phrase is backed by the request alone.
+ *
+ * A supported claim that no source other than the thread backs (whichever source was first) is also listed in
+ * `threadOnly`, with source "thread"'s name. Use riskyThreadOnly to pick the ones to confirm before sending.
  */
 export function checkFacts(draft: string, sources: FactSource[]): FactCheckResult {
   const extracted = claimsWithNorms(extractDetailed(draft, "draft"));
   const indexes = sources.map(buildIndex);
+  const otherIdx = indexes.filter((idx) => !isThreadSource(idx.name));
   const claims: Claim[] = [];
   const supported: SupportedClaim[] = [];
   const unsupported: Claim[] = [];
+  const threadOnly: SupportedClaim[] = [];
+  const backs = (idx: SourceIndex, norm: Norm): boolean =>
+    !(idx.name === PROFILE_SOURCE_NAME && aboutThisMessage(norm)) && supports(idx, norm);
   for (const { claim, norm } of extracted) {
     claims.push(claim);
-    const backer = indexes.find(
-      (idx) => !(idx.name === PROFILE_SOURCE_NAME && aboutThisMessage(norm)) && supports(idx, norm),
-    );
-    if (backer) supported.push({ claim, source: backer.name });
-    else unsupported.push(claim);
+    const backer = indexes.find((idx) => backs(idx, norm));
+    if (!backer) {
+      unsupported.push(claim);
+      continue;
+    }
+    supported.push({ claim, source: backer.name });
+    if (!isThreadSource(backer.name)) continue;
+    if (otherIdx.some((idx) => backs(idx, norm))) continue;
+    threadOnly.push({ claim, source: backer.name });
   }
-  return { claims, supported, unsupported };
+  return { claims, supported, unsupported, threadOnly };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Thread-only claims
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Kinds that are risky whenever only the thread backs them. */
+const RISKY_KINDS: ReadonlySet<ClaimKind> = new Set<ClaimKind>(["relationship", "money", "number", "date", "url", "email"]);
+
+const LIST_ITEM = /^\s*(?:[-*\u2022\u2013]|\d+[.)])\s+\S/;
+const SENTENCE_END = /[.!?]+["'\u201d\u2019)\]]*(?=\s|$)/g;
+
+/**
+ * Sentence spans [start, end) in the text. A sentence ends at . ! or ? (with any closing quote or bracket) followed by
+ * a space or the end of the text. A line break also ends one unless the next line starts with a lowercase letter and
+ * is not a list item (a wrapped line); a blank line always does.
+ */
+export function sentenceSpans(text: string): [number, number][] {
+  const out: [number, number][] = [];
+  // Blocks of lines that belong together, as [start, end) offsets.
+  const blocks: [number, number][] = [];
+  let pos = 0;
+  let prevBlank = true;
+  for (const line of text.split("\n")) {
+    const start = pos;
+    const end = pos + line.length;
+    pos = end + 1;
+    if (line.trim() === "") {
+      prevBlank = true;
+      continue;
+    }
+    const last = blocks[blocks.length - 1];
+    if (last && !prevBlank && /^\s*\p{Ll}/u.test(line) && !LIST_ITEM.test(line)) last[1] = end;
+    else blocks.push([start, end]);
+    prevBlank = false;
+  }
+  for (const [bs, be] of blocks) {
+    const block = text.slice(bs, be);
+    let start = 0;
+    SENTENCE_END.lastIndex = 0;
+    for (const m of block.matchAll(SENTENCE_END)) {
+      const end = m.index + m[0].length;
+      out.push([bs + start, bs + end]);
+      start = end;
+    }
+    if (start < block.length) out.push([bs + start, be]);
+  }
+  return out;
+}
+
+/** An account-like number: 6 or more digits written without thousands separators or decimals ("41558812"). */
+function accountLike(text: string): boolean {
+  return /^[\d \t-]+$/.test(text) && (text.match(/\d/g)?.length ?? 0) >= 6;
+}
+
+/**
+ * The thread-only claims to confirm with the person before the draft is sent, in draft order.
+ *
+ * Rule: a thread-only claim of kind relationship, money, number, date, url or email is always risky; these are what
+ * a reply agrees to (who, how much, which account, by when, where). A thread-only percent is not. A thread-only
+ * proper noun is usually just the sender's own name or company ("Hi Lena", "Northwind") and is risky only when its
+ * sentence in the draft also holds an amount of money, an account-like number (a sort code, or 6 or more digits
+ * written without separators), a link or email address, a commitment phrase (commitment.ts) or an "as agreed" /
+ * "as discussed" style phrase ("as we agreed"): "pay Northwind Payments Ltd at the new account 41558812".
+ *
+ * `draft` must be the text checkFacts was given: claim offsets point into it.
+ */
+export function riskyThreadOnly(result: FactCheckResult, draft: string): SupportedClaim[] {
+  const spans = sentenceSpans(draft);
+  const sentenceOf = (offset: number): number => {
+    let lo = 0;
+    let hi = spans.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((spans[mid] as [number, number])[0] <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  // Sentences holding money, an account-like number, a link, a commitment or an "as agreed" style phrase.
+  const marks = new Set<number>();
+  if (result.threadOnly.some((s) => s.claim.kind === "proper-noun")) {
+    const ex = extractDetailed(draft, "draft");
+    for (const d of ex.items) {
+      const n = d.norm;
+      const context =
+        d.kind === "money" ||
+        d.kind === "url" ||
+        d.kind === "email" ||
+        n.t === "ident" ||
+        n.t === "commitment" ||
+        (n.t === "relationship" && /^as\b/.test(n.phrase)) ||
+        (n.t === "num" && accountLike(originalSlice(ex.prepared, d.start, d.end)));
+      if (context) marks.add(sentenceOf(ex.prepared.map[d.start] ?? 0));
+    }
+  }
+  return result.threadOnly.filter((s) =>
+    s.claim.kind === "proper-noun" ? marks.has(sentenceOf(s.claim.index)) : RISKY_KINDS.has(s.claim.kind),
+  );
+}
+
+/** The line to show for a risky thread-only claim, without the file and line prefix. */
+export function threadOnlyMessage(claim: Claim): string {
+  return `${claim.kind} "${claim.text}" comes only from the message being replied to: confirm with the person before agreeing to it.`;
 }

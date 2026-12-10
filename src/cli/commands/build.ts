@@ -6,7 +6,8 @@ import type { Ctx } from "../io.ts";
 import { BUILD_USAGE } from "../usage.ts";
 import { sanitiseOneLine } from "../sanitise.ts";
 import { buildProfileDraft, type KeepTopic } from "../../onboarding/build.ts";
-import { readGmailJson, readLinkedInExport, readMbox, readMemory, readPaste } from "../../onboarding/sources/index.ts";
+import { readGmailJson, readLinkedInExportReport, readMbox, readMemory, readPaste } from "../../onboarding/sources/index.ts";
+import { UNIGNORED_WARNING, inGitAndNotIgnored } from "../git.ts";
 import { renderProfile } from "../../profile/render.ts";
 import { MAX_NAME_LENGTH, NAME_RE } from "../../profile/schema.ts";
 import type { RawSample } from "../../types.ts";
@@ -26,6 +27,7 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
       "linkedin-messages": { type: "string" },
       "linkedin-shares": { type: "string" },
       "me-name": { type: "string" },
+      "me-profile-url": { type: "string" },
       memory: { type: "string", multiple: true },
       paste: { type: "string", multiple: true },
       "known-name": { type: "string", multiple: true },
@@ -58,6 +60,7 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   const liMessages = values["linkedin-messages"];
   const liShares = values["linkedin-shares"];
   const meName = values["me-name"];
+  const meProfileUrl = values["me-profile-url"];
   const hasLinkedIn = liMessages !== undefined || liShares !== undefined;
 
   if (gmail.length + mbox.length + memory.length + paste.length === 0 && !hasLinkedIn) {
@@ -67,6 +70,10 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   if (me.length > 0 && gmail.length + mbox.length === 0) throw new UsageError("--me only makes sense with --gmail-json or --mbox", HINT);
   if (hasLinkedIn && !meName) throw new UsageError("--linkedin-messages and --linkedin-shares need --me-name <name as on LinkedIn>", HINT);
   if (meName !== undefined && !hasLinkedIn) throw new UsageError("--me-name only makes sense with --linkedin-messages or --linkedin-shares", HINT);
+  if (meProfileUrl !== undefined && liMessages === undefined) throw new UsageError("--me-profile-url only makes sense with --linkedin-messages", HINT);
+  if (meProfileUrl !== undefined && !/^(?:https?:\/\/)?(?:[a-z0-9-]+\.)*linkedin\.com\/\S{1,500}$/i.test(meProfileUrl.trim())) {
+    throw new UsageError(`--me-profile-url must be a LinkedIn profile URL such as https://www.linkedin.com/in/your-name (got "${sanitiseOneLine(meProfileUrl)}")`, HINT);
+  }
   if (values.write && !values.out) throw new UsageError("--write needs --out <file>", HINT);
   const keepTopics: KeepTopic[] = [];
   for (const topic of values["keep-topic"] ?? []) {
@@ -88,13 +95,21 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   }
 
   const samples: RawSample[] = [];
+  const notes: string[] = [];
   for (const f of gmail) samples.push(...readGmailJson(await readTextFile(f), me));
   for (const f of mbox) samples.push(...readMbox(await readTextFile(f), me));
   if (hasLinkedIn) {
     const files: { messagesCsv?: string; sharesCsv?: string } = {};
     if (liMessages !== undefined) files.messagesCsv = await readTextFile(liMessages);
     if (liShares !== undefined) files.sharesCsv = await readTextFile(liShares);
-    samples.push(...readLinkedInExport(files, meName as string));
+    const report = readLinkedInExportReport(files, meName as string, meProfileUrl !== undefined ? { meProfileUrl } : {});
+    samples.push(...report.samples);
+    const { identity } = report;
+    if (identity.how === "counted" && identity.url) {
+      notes.push(`LinkedIn: took ${identity.url} as your profile (it is in the most conversations). Only messages sent from it count as yours. Pass --me-profile-url if that is wrong.`);
+    } else if (identity.how === "ambiguous") {
+      notes.push("LinkedIn: could not tell which profile URL in messages.csv is yours, so no messages were used. Pass --me-profile-url <your LinkedIn profile URL>.");
+    }
   }
   for (const f of memory) samples.push(...readMemory(await readTextFile(f), basename(f)));
   for (const f of paste) samples.push(...readPaste(await readTextFile(f)));
@@ -115,6 +130,7 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
 
   const leftOut = result.aiDrafted > 0 ? ` Left out ${result.aiDrafted} as AI-drafted.` : "";
   println(ctx.io, `Kept ${countOf(result.kept, "sample")}, dropped ${result.dropped.length}.${leftOut}`);
+  for (const note of notes) println(ctx.io, note);
   if (result.redactions.length > 0) {
     println(ctx.io, `Anonymised: ${result.redactions.map((r) => `${countOf(r.count, r.kind)} (${r.placeholder})`).join(", ")}.`);
   }
@@ -128,6 +144,10 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   ctx.io.out(rendered.endsWith("\n") ? rendered : `${rendered}\n`);
   println(ctx.io, "----- end of profile -----");
   println(ctx.io);
+
+  // A profile holds samples of the person's writing: warn when a `git add .` would commit it.
+  const gitWarning = values.out !== undefined && inGitAndNotIgnored(values.out);
+  if (gitWarning) ctx.io.err(`Warning: ${UNIGNORED_WARNING}\n`);
 
   if (!values.write) {
     println(ctx.io, "Nothing saved. Read the profile above, edit anything that is wrong, then run again with --write --out <file>.");

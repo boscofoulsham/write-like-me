@@ -11,14 +11,17 @@
 //   tasks dev | tasks test            every task file in evals/tasks/<split> validates (no files is a fail)
 //   profiles                          every voice/*.md validates, and every persona has one
 //   tells-fixtures human | ai         fixtures/tells/human/*.txt give no error finding; fixtures/tells/ai/*.txt give a finding
-//   corpus-fp <threshold>             share of evals/corpus/human texts with a generic error finding is at most the threshold
+//   corpus-fp <error> <warning>       shares of evals/corpus/human texts with a generic error finding and with a generic
+//                                     warning finding are at most the two thresholds
+//   readme-numbers                    README.md's results table holds the style and ai won, lost, tied of the latest run
+//                                     file per baseline named in evals/claims.yml
 //   runs-fresh                        every run file named in evals/claims.yml is fresh (with its faith audit, if any)
 //   claims-gate                       every claim in evals/claims.yml holds
 // With no claims, runs-fresh and claims-gate pass ("no claims yet") only while evals/.no-claims-yet exists.
 import { readFileSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { judgeClaims, judgeCorpusFalsePositives, judgeProfiles, judgeRunsFresh, judgeTasks, judgeTellFixtures, renderVerdict, sanitiseLine } from "../src/evals/suite.ts";
+import { judgeClaims, judgeCorpusFalsePositives, judgeProfiles, judgeReadmeNumbers, judgeRunsFresh, judgeTasks, judgeTellFixtures, renderVerdict, sanitiseLine } from "../src/evals/suite.ts";
 
 const root = process.env.WLM_ROOT ?? fileURLToPath(new URL("..", import.meta.url));
 
@@ -30,12 +33,14 @@ function input(): string {
 
 function main(): string[] {
   const text = input();
-  const [cmd, a, extra] = text.split(/\s+/);
-  if (extra !== undefined) throw new Error(`unrecognised input "${text}"`);
+  const [cmd, a, b, extra] = text.split(/\s+/);
+  if (extra !== undefined || (b !== undefined && cmd !== "corpus-fp")) throw new Error(`unrecognised input "${text}"`);
+  const share = (x: string | undefined) => x !== undefined && /^(0(\.\d+)?|1(\.0+)?)$/.test(x);
   if (cmd === "tasks" && (a === "dev" || a === "test")) return judgeTasks(root, a);
   if (cmd === "profiles" && a === undefined) return judgeProfiles(root);
   if (cmd === "tells-fixtures" && (a === "human" || a === "ai")) return judgeTellFixtures(root, a);
-  if (cmd === "corpus-fp" && a !== undefined && /^(0(\.\d+)?|1(\.0+)?)$/.test(a)) return judgeCorpusFalsePositives(root, Number(a));
+  if (cmd === "corpus-fp" && share(a) && share(b)) return judgeCorpusFalsePositives(root, Number(a), Number(b));
+  if (cmd === "readme-numbers" && a === undefined) return judgeReadmeNumbers(root);
   if (cmd === "runs-fresh" && a === undefined) return judgeRunsFresh(root);
   if (cmd === "claims-gate" && a === undefined) return judgeClaims(root);
   throw new Error(`unrecognised input "${text}"`);

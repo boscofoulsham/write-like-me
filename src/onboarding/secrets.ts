@@ -1,4 +1,4 @@
-// Finds passwords, keys, tokens and codes written inline: "pw is Hunter22", "the wifi is Netgear55", an AWS secret,
+// Finds passwords, keys, tokens and codes written inline: "pw is sunshine", "the wifi is Netgear55", an AWS secret,
 // a long random-looking token, a link that carries a token. The classifier drops any sample with one of these
 // (credentials); the anonymiser replaces any that is left with {handle} as a second line of defence.
 // Every pattern is a literal alternation or has bounded quantifiers, so matching is linear in the input.
@@ -49,10 +49,14 @@ function trimValue(raw: string): { value: string; lead: number } {
   return { value, lead };
 }
 
+/** Keywords that only ever name a password: any value of four or more characters after them is one ("pw is sunshine"). */
+const PASSWORD_KEYS = new Set(["pw", "pwd", "passwd", "password", "passcode"]);
+
 /** True when a value after a keyword reads as a secret rather than an ordinary word. */
 function secretValue(keyword: string, value: string): boolean {
   if (value.length < 4 || /^\{[a-z_]+\}$/.test(value)) return false;
   const key = keyword.toLowerCase().replace(/[\s-]/g, "");
+  if (PASSWORD_KEYS.has(key)) return true;
   if (STRONG_KEYS.has(key)) {
     // "pw is Hunter22", "secret is wJalr...", "pin is 4719"; not "the token is expired".
     return hasDigit(value) || (hasUpper(value.slice(1)) && hasLower(value)) || value.length >= 16;

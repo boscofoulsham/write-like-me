@@ -132,7 +132,9 @@ function phraseCandidates(text: string): Set<string> {
   const cleaned = text
     .toLowerCase()
     .replace(/https?:\/\/\S+|www\.\S+/g, " ")
-    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, " ")
+    // The lookbehind starts a match only at the start of an address, so a long run of word characters with no "@"
+    // is scanned once, not once per character (which was quadratic).
+    .replace(/(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, " ")
     .replace(/\{[a-z_]+\}/g, " ");
   const out = new Set<string>();
   for (const segment of cleaned.split(/[^\p{L}\p{N}'\u2019\s-]+|\n+|-{2,}/u)) {

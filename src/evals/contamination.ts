@@ -7,11 +7,11 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { parseJudgeSamples } from "./personas.ts";
+import { DEFAULT_PROFILES_DIR, factsPath, judgeSamplesPath, parseJudgeSamples, profilePath, profilesDirPath } from "./personas.ts";
 import type { Task } from "./task-schema.ts";
 import { EvalError } from "./util.ts";
 
-export const MIN_PHRASE_WORDS = 5;
+const MIN_PHRASE_WORDS = 5;
 
 /** Numbers without thousands commas, so 19,100 and 19100 are one token. */
 const stripCommas = (s: string) => s.replace(/(?<=\d),(?=\d{3}(?!\d))/g, "");
@@ -83,7 +83,7 @@ export function containsToken(text: string, token: string): boolean {
 }
 
 /** Every text file under dir as [path relative to base, text]. Skips binary-looking files. */
-export function textFiles(dir: string, base: string): Array<[string, string]> {
+function textFiles(dir: string, base: string): Array<[string, string]> {
   const out: Array<[string, string]> = [];
   if (!existsSync(dir)) return out;
   const walk = (d: string) => {
@@ -101,20 +101,24 @@ export function textFiles(dir: string, base: string): Array<[string, string]> {
   return out;
 }
 
-/** The files the skill condition sees: everything in skills/write-like-me/ and every voice/*.md. */
-export function exposedFiles(root: string): Array<[string, string]> {
-  const voice = join(root, "voice");
-  const profiles = existsSync(voice)
-    ? readdirSync(voice)
+/**
+ * The files the skill condition sees: everything in skills/write-like-me/ and every *.md in the profiles folder
+ * (relative to root, default voice), labelled by their path relative to root.
+ */
+export function exposedFiles(root: string, profilesDir: string = DEFAULT_PROFILES_DIR): Array<[string, string]> {
+  const dir = profilesDirPath(root, profilesDir);
+  const label = relative(root, dir).split("\\").join("/");
+  const profiles = existsSync(dir)
+    ? readdirSync(dir)
         .filter((n) => n.endsWith(".md"))
         .sort()
-        .map((n): [string, string] => [`voice/${n}`, readFileSync(join(voice, n), "utf8")])
+        .map((n): [string, string] => [`${label}/${n}`, readFileSync(join(dir, n), "utf8")])
     : [];
   return [...textFiles(join(root, "skills", "write-like-me"), root), ...profiles];
 }
 
 /** The task text a generator sees: the request, the facts and the thread. */
-export const taskText = (t: Task) => [t.request, ...t.facts, t.thread ?? ""].join("\n");
+const taskText = (t: Task) => [t.request, ...t.facts, t.thread ?? ""].join("\n");
 
 export interface Overlap {
   kind: "number" | "phrase";
@@ -204,4 +208,36 @@ export function compareWithAllowlist(found: readonly string[], listed: readonly 
   const l = new Set(listed.map(norm));
   const f = new Set(found.map(norm));
   return { unlisted: found.filter((t) => !l.has(norm(t))), stale: listed.filter((t) => !f.has(norm(t))) };
+}
+
+/**
+ * The contamination checks for one set of tasks and one profiles folder, as evals prepare runs them before it writes a
+ * packet: every distinctive token of a task found in the skill or a profile must be a shared fact (also in the persona's
+ * facts.md) or be listed for that task in evals/contamination.yml, and every five-word phrase a persona's profile shares
+ * with its judge samples must be listed for that persona. Listed entries that are no longer found are not a problem here
+ * (the contamination test checks the list itself against voice/). Empty means clean.
+ */
+export function contaminationProblems(root: string, tasks: readonly Task[], profilesDir: string = DEFAULT_PROFILES_DIR): string[] {
+  const allow = readAllowlist(join(root, "evals", "contamination.yml"));
+  const exposed = exposedFiles(root, profilesDir);
+  const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null);
+  const problems: string[] = [];
+  for (const t of tasks) {
+    const found = findTaskOverlaps(t, exposed, read(factsPath(root, t.persona)) ?? "").filter((o) => !o.sharedFact);
+    const { unlisted } = compareWithAllowlist(found.map((o) => o.token), (allow.tasks[t.id] ?? []).map((e) => e.token));
+    for (const tok of unlisted) {
+      const o = found.find((x) => x.token === tok);
+      problems.push(`task ${t.id}: ${o?.kind ?? "token"} "${tok}" is in ${o?.files.join(", ") ?? "?"}: remove it, or list it with a note in evals/contamination.yml`);
+    }
+  }
+  for (const persona of [...new Set(tasks.map((t) => t.persona))].sort()) {
+    const profile = read(profilePath(root, persona, profilesDir));
+    const judge = read(judgeSamplesPath(root, persona));
+    if (profile === null || judge === null) continue;
+    const label = relative(root, profilePath(root, persona, profilesDir)).split("\\").join("/");
+    const found = profileJudgeOverlaps(profile, judge, label);
+    const { unlisted } = compareWithAllowlist(found, (allow.profiles[persona] ?? []).map((e) => e.phrase));
+    for (const p of unlisted) problems.push(`${label} shares "${p}" with the judge samples of ${persona}: rewrite the profile, or list the phrase with a note in evals/contamination.yml`);
+  }
+  return problems;
 }

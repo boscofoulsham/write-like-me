@@ -6,9 +6,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readClaims, runPath } from "../../src/evals/claims.ts";
 import {
   compareWithAllowlist,
   containsToken,
+  contaminationProblems,
   distinctiveNumbers,
   exposedFiles,
   findTaskOverlaps,
@@ -18,7 +20,8 @@ import {
   sharedPhrases,
   words,
 } from "../../src/evals/contamination.ts";
-import { factsPath, judgeSamplesPath, profilePath } from "../../src/evals/personas.ts";
+import { DEFAULT_PROFILES_DIR, factsPath, judgeSamplesPath, profilePath } from "../../src/evals/personas.ts";
+import { readRunFile } from "../../src/evals/runfile.ts";
 import { PERSONAS, Task } from "../../src/evals/task-schema.ts";
 import { type LoadedTask, validateTasksDir } from "../../src/evals/tasks.ts";
 import { tmp } from "./helpers.ts";
@@ -90,6 +93,24 @@ describe("contamination: voice profile samples against the judge samples", () =>
   it("the allowlist names only known personas", () => {
     for (const p of Object.keys(allow.profiles)) expect((PERSONAS as readonly string[]).includes(p), `${p} is not a persona`).toBe(true);
   });
+});
+
+// A run file can record another profiles folder (evals prepare --profiles DIR, for profiles built by the onboarding
+// pipeline). The packets of such a run showed that folder, so it gets the same checks as voice/ (prepare ran them too).
+const claimsPath = join(repo, "evals", "claims.yml");
+const otherProfileDirs = existsSync(claimsPath)
+  ? [...new Set(readClaims(claimsPath).map((c) => runPath(repo, c.run)))]
+      .filter((p) => existsSync(p))
+      .map((p) => readRunFile(p).meta.profilesDir ?? DEFAULT_PROFILES_DIR)
+      .filter((d, i, all) => d !== DEFAULT_PROFILES_DIR && all.indexOf(d) === i)
+  : [];
+describe("contamination: other profile folders recorded by claimed run files", () => {
+  if (otherProfileDirs.length === 0) it("has none (every claimed run used voice/)", () => expect(otherProfileDirs).toEqual([]));
+  for (const dir of otherProfileDirs) {
+    it(`${dir}: no unlisted overlap with the tasks or the judge samples`, () => {
+      expect(contaminationProblems(repo, tasks.map((t) => t.task), dir)).toEqual([]);
+    });
+  }
 });
 
 describe("the contamination finder", () => {

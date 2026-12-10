@@ -85,7 +85,7 @@ export interface FullRun {
 }
 
 /** prepare, answers, judge-prepare, verdicts and score in a fresh repo copy. Throws if any step fails. */
-export async function fullRun(o: { root?: string; runs?: number; seed?: number; answer?: AnswerFn; judges?: JudgeFns; baseline?: Baseline } = {}): Promise<FullRun> {
+export async function fullRun(o: { root?: string; runs?: number; seed?: number; answer?: AnswerFn; judges?: JudgeFns; baseline?: Baseline; profiles?: string } = {}): Promise<FullRun> {
   const root = o.root ?? copyRepo();
   const work = join(root, ".eval-work", "w");
   const runFile = join(root, "evals", "runs", "dev-test.json");
@@ -94,7 +94,7 @@ export async function fullRun(o: { root?: string; runs?: number; seed?: number; 
     if (r.code !== 0) throw new Error(`${argv[0]} exited ${r.code}: ${r.err}`);
     return r;
   };
-  await step(["prepare", "--split", "dev", "--runs", String(o.runs ?? 3), "--seed", String(o.seed ?? 7), "--out", work, "--root", root, ...(o.baseline ? ["--baseline", o.baseline] : [])]);
+  await step(["prepare", "--split", "dev", "--runs", String(o.runs ?? 3), "--seed", String(o.seed ?? 7), "--out", work, "--root", root, ...(o.baseline ? ["--baseline", o.baseline] : []), ...(o.profiles ? ["--profiles", o.profiles] : [])]);
   writeAnswers(work, o.answer);
   await step(["judge-prepare", "--work", work, "--root", root]);
   writeVerdicts(work, o.judges);

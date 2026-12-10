@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { z } from "zod";
 import { parseProfile } from "../profile/load.ts";
 import { checkText } from "../tells/check.ts";
+import { computeResults } from "./analyse.ts";
 import { RunCache, evaluateClaim, readClaims, runPath } from "./claims.ts";
+import { type RunFile, readRunFile, runBaseline } from "./runfile.ts";
 import { PERSONAS } from "./task-schema.ts";
 import { validateTasksDir } from "./tasks.ts";
 import { fmt, oneLine } from "./util.ts";
@@ -70,15 +72,21 @@ export function judgeTellFixtures(root: string, kind: "human" | "ai"): string[] 
 
 const CorpusLine = z.object({ id: z.string().min(1), source: z.string().min(1), text: z.string().min(1) });
 
-/** Share of real human texts (evals/corpus/human/*.jsonl) with at least one generic error finding, against a threshold. */
-export function judgeCorpusFalsePositives(root: string, threshold: number): string[] {
+/**
+ * Share of real human texts (evals/corpus/human/*.jsonl) flagged by the generic tell rules, at two levels: texts with at
+ * least one error finding (at most errorThreshold) and texts with at least one warning finding (at most
+ * warningThreshold). Prints the share per rule for both levels.
+ */
+export function judgeCorpusFalsePositives(root: string, errorThreshold: number, warningThreshold: number): string[] {
   const dir = join(root, "evals", "corpus", "human");
   const files = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith(".jsonl")).sort() : [];
   const lines: string[] = [];
   let n = 0;
-  let flagged = 0;
   let bad = 0;
-  const perRule = new Map<string, number>();
+  const levels = [
+    { severity: "error" as const, threshold: errorThreshold, flagged: 0, perRule: new Map<string, number>() },
+    { severity: "warning" as const, threshold: warningThreshold, flagged: 0, perRule: new Map<string, number>() },
+  ];
   const ids = new Set<string>();
   for (const f of files) {
     readFileSync(join(dir, f), "utf8")
@@ -106,17 +114,68 @@ export function judgeCorpusFalsePositives(root: string, threshold: number): stri
         }
         ids.add(r.data.id);
         n++;
-        const errors = checkText(r.data.text, {}).findings.filter((x) => x.severity === "error" && x.source === "generic");
-        if (errors.length > 0) flagged++;
-        for (const rule of new Set(errors.map((x) => x.ruleId))) perRule.set(rule, (perRule.get(rule) ?? 0) + 1);
+        const generic = checkText(r.data.text, {}).findings.filter((x) => x.source === "generic");
+        for (const level of levels) {
+          const hits = generic.filter((x) => x.severity === level.severity);
+          if (hits.length > 0) level.flagged++;
+          for (const rule of new Set(hits.map((x) => x.ruleId))) level.perRule.set(rule, (level.perRule.get(rule) ?? 0) + 1);
+        }
       });
   }
   if (n === 0) return [...lines, result(false, "no corpus texts in evals/corpus/human/*.jsonl yet")];
-  const rate = flagged / n;
-  lines.push(`${n} human text(s), ${flagged} with at least one generic error finding: rate ${fmt(rate)} (threshold ${threshold})`);
-  for (const [rule, c] of [...perRule].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) lines.push(`  ${oneLine(rule)}: ${c} (${fmt(c / n)})`);
-  const pass = bad === 0 && rate <= threshold;
-  return [...lines, result(pass, bad > 0 ? `${bad} invalid corpus line(s)` : `false-positive rate ${fmt(rate)} ${rate <= threshold ? "<=" : ">"} ${threshold}`)];
+  const verdicts: string[] = [];
+  let pass = bad === 0;
+  for (const level of levels) {
+    const rate = level.flagged / n;
+    const ok = rate <= level.threshold;
+    if (!ok) pass = false;
+    lines.push(`${n} human text(s), ${level.flagged} with at least one generic ${level.severity} finding: rate ${fmt(rate)} (threshold ${level.threshold})`);
+    for (const [rule, c] of [...level.perRule].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) lines.push(`  ${level.severity} ${oneLine(rule)}: ${c} (${fmt(c / n)})`);
+    verdicts.push(`${level.severity} rate ${fmt(rate)} ${ok ? "<=" : ">"} ${level.threshold}`);
+  }
+  return [...lines, result(pass, bad > 0 ? `${bad} invalid corpus line(s)` : `false-positive ${verdicts.join(", ")}`)];
+}
+
+/**
+ * The README's key numbers match the run files. From the run files named in evals/claims.yml, takes the most recent
+ * per baseline (latest meta.date, then the later file name), recomputes style and ai won, lost and tied from the stored
+ * verdicts, and requires one README.md table row (a line starting with "|") per run that holds the style triple and,
+ * after it, the ai triple, each written "<won>, <lost>, <tied>".
+ */
+export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals", "claims.yml")): string[] {
+  const readmePath = join(root, "README.md");
+  if (!existsSync(readmePath)) return [result(false, "README.md not found")];
+  const rows = readFileSync(readmePath, "utf8")
+    .split(/\r?\n/)
+    .filter((l) => l.trimStart().startsWith("|"));
+  const latest = new Map<string, { path: string; run: RunFile }>();
+  const lines: string[] = [];
+  for (const path of [...new Set(readClaims(claimsPath).map((c) => c.run))].sort()) {
+    let run: RunFile;
+    try {
+      run = readRunFile(runPath(root, path));
+    } catch (e) {
+      return [...lines, result(false, `${oneLine(path)}: ${oneLine((e as Error).message)}`)];
+    }
+    const b = runBaseline(run);
+    const prev = latest.get(b);
+    if (!prev || run.meta.date >= prev.run.meta.date) latest.set(b, { path, run });
+  }
+  if (latest.size === 0) return [result(false, "evals/claims.yml names no run files")];
+  let bad = 0;
+  for (const [baseline, { path, run }] of [...latest].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const j = computeResults(run).judged;
+    const triple = (q: "style" | "ai") => `${j[q].overall.wins}, ${j[q].overall.losses}, ${j[q].overall.ties}`;
+    const style = triple("style");
+    const ai = triple("ai");
+    const row = rows.find((r) => {
+      const i = r.indexOf(style);
+      return i >= 0 && r.indexOf(ai, i + style.length) >= 0;
+    });
+    if (!row) bad++;
+    lines.push(`${oneLine(path)} (skill vs ${baseline}): style "${style}", ai "${ai}": ${row ? "in a README table row" : "NOT in any README table row (style, then ai, in one row)"}`);
+  }
+  return [...lines, result(bad === 0, bad === 0 ? `README matches ${latest.size} run file(s)` : `${bad} run file(s) do not match the README`)];
 }
 
 /** With no claims, the case passes only while the flag file exists (the lead deletes it once real claims are added). */

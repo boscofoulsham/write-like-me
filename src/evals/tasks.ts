@@ -41,6 +41,8 @@ export function validateTasksDir(dir: string, split?: "dev" | "test"): { tasks: 
     const stem = basename(name).replace(/\.ya?ml$/, "");
     if (stem !== t.id) problems.push(`${name}: the file name must be the task id (${t.id}.yml)`);
     if (split && t.split !== split) problems.push(`${name}: split is ${t.split} but the file is in the ${split} folder`);
+    // The report counts asks-about results as gap-task drafts, which holds only with one asks-about check per task.
+    if (t.checks.filter((c) => c.type === "asks-about").length > 1) problems.push(`${name}: at most one asks-about check per task (put the alternatives in one pattern)`);
     const prev = seen.get(t.id);
     if (prev) problems.push(`${name}: duplicate task id ${t.id} (also in ${prev})`);
     seen.set(t.id, name);

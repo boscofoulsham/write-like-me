@@ -10,5 +10,5 @@ export function checkFacts(draft: string, sources: FactSource[]): FactCheckResul
     if (src) supported.push({ claim: c, source: src.name });
     else unsupported.push(c);
   }
-  return { claims, supported, unsupported };
+  return { claims, supported, unsupported, threadOnly: supported.filter((s) => s.source === "thread") };
 }

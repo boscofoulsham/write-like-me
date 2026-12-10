@@ -3,6 +3,7 @@ import { readTextFile, UsageError, println } from "../io.ts";
 import type { Ctx } from "../io.ts";
 import { PROFILE_USAGE, VALIDATE_USAGE } from "../usage.ts";
 import { parseProfile } from "../../profile/load.ts";
+import { runApprove } from "./approve.ts";
 import { runBuild } from "./build.ts";
 
 const HINT = 'Run "write-like-me profile --help" for usage.';
@@ -10,13 +11,14 @@ const VALIDATE_HINT = 'Run "write-like-me profile validate --help" for usage.';
 
 export async function runProfile(argv: string[], ctx: Ctx): Promise<number> {
   const [sub, ...rest] = argv;
-  if (sub === undefined) throw new UsageError("profile needs a command: validate or build", HINT);
+  if (sub === undefined) throw new UsageError("profile needs a command: validate, build or approve", HINT);
   if (sub === "--help" || sub === "-h") {
     ctx.io.out(PROFILE_USAGE);
     return 0;
   }
   if (sub === "validate") return runValidate(rest, ctx);
   if (sub === "build") return runBuild(rest, ctx);
+  if (sub === "approve") return runApprove(rest, ctx);
   throw new UsageError(`unknown profile command "${sub}"`, HINT);
 }
 

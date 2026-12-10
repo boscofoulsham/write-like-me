@@ -43,6 +43,7 @@ import {
   weekdayIndex,
   type Prepared,
 } from "./normalise.ts";
+import { findCommitments, type CommitmentKey } from "./commitment.ts";
 import { findRelationships, type RelType } from "./relationship.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -66,7 +67,11 @@ export type Norm =
   | { t: "url"; value: string }
   | { t: "email"; value: string }
   | { t: "name"; tokens: string[] }
-  | { t: "relationship"; type: RelType; phrase: string };
+  | { t: "relationship"; type: RelType; phrase: string }
+  // A bank sort code ("20-45-77"), kept whole so it is one claim; value is its digits.
+  | { t: "ident"; value: string }
+  // A commitment phrase ("as agreed", "I'll pay"): see commitment.ts.
+  | { t: "commitment"; key: CommitmentKey };
 
 /** A claim with its span in the prepared text and its normalised value. */
 export interface Detailed {
@@ -119,6 +124,10 @@ export function normKey(n: Norm): string {
       return `name:${n.tokens.join(" ")}`;
     case "relationship":
       return `relationship:${n.type}:${n.phrase}`;
+    case "ident":
+      return `ident:${n.value}`;
+    case "commitment":
+      return `commitment:${n.key}`;
   }
 }
 
@@ -219,6 +228,8 @@ const RE = {
   multVerb: /\b(?:doubled|doubling|tripled|tripling|trebled|quadrupled|quadrupling)\b/gi,
   multTimes: new RegExp(String.raw`(?<![\p{L}\p{N}_.,])(?<n>\d+(?:\.\d+)?|${W})[ \t]+times(?![\p{L}])`, "giu"),
   vague: /\b(?:dozens|hundreds|thousands|millions|billions)\b/gi,
+  // A UK sort code: three pairs of digits joined by hyphens. A valid dd-mm-yy date was already taken as a date.
+  sortCode: /(?<![\p{L}\p{N}_.,/:-])\d{2}-\d{2}-\d{2}(?![\p{L}\p{N}]|-\d)/gu,
   numWords: new RegExp(String.raw`(?<![\p{L}\p{N}])${PHRASE}`, "giu"),
   numDigits: new RegExp(
     String.raw`(?<![\p{L}\p{N}_.,#\u00A3$\u20AC\u00A5/:@'])(?<!\p{L}-)(?<num>${NUM})(?<suf>\p{L}{1,6})?(?<plus>\+)?(?![\p{L}\p{N}])`,
@@ -536,6 +547,11 @@ function extractNumbers(st: State): void {
     });
   }
 
+  // Sort codes, before the digits would split them into three numbers.
+  each(RE.sortCode, text, (m) => {
+    add(st, "number", m.index, m.index + m[0].length, { t: "ident", value: m[0].replace(/\D/g, "") });
+  });
+
   // Vague quantities ("hundreds of founders").
   each(RE.vague, text, (m) => {
     add(st, "number", m.index, m.index + m[0].length, { t: "vague", word: m[0].toLowerCase() });
@@ -811,8 +827,19 @@ export function extractDetailed(raw: string, mode: Mode): Extraction {
   extractDates(st);
   extractNumbers(st);
   if (mode === "draft") {
+    // Commitment phrases before proper nouns, so "IBAN" is not also a name.
+    const commitments: [number, number][] = [];
+    for (const c of findCommitments(st.text)) {
+      if (add(st, "relationship", c.start, c.end, { t: "commitment", key: c.key })) commitments.push([c.start, c.end]);
+    }
     extractProperNouns(st);
+    // Both lists are sorted and the commitments do not overlap, so one pointer walks them in linear time.
+    let ci = 0;
     for (const r of findRelationships(st.text)) {
+      while (ci < commitments.length && (commitments[ci] as [number, number])[1] <= r.start) ci++;
+      const c = commitments[ci];
+      // "As agreed" is a commitment claim already: the stricter check stands in for the relationship one.
+      if (c && c[0] < r.end) continue;
       const phrase = st.text.slice(r.start, r.end).toLowerCase().replace(/\s+/g, " ");
       st.items.push({ kind: "relationship", start: r.start, end: r.end, norm: { t: "relationship", type: r.type, phrase } });
     }

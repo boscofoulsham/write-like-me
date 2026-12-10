@@ -39,6 +39,20 @@ const PRIVATE = [
   "dist/write-like-me.skill",
   "private/anything.txt",
   "private/nested/mail.eml",
+  // Second review: other export names that a `git add .` used to pick up.
+  "Basic_LinkedInDataExport_12-09-2026.zip",
+  "downloads/Complete_LinkedInDataExport_12-09-2026.zip",
+  "takeout-20261209T101500Z-001.zip",
+  "reply.eml",
+  "exports/Re- Thursday.eml",
+  "Messages.csv",
+  "linkedin/Connections.csv",
+  "outlook-mail.json",
+  "my-email-export.json",
+  "inbox.json",
+  "inbox-2026.json",
+  "export.json",
+  "export-12-09.json",
 ];
 
 const PUBLIC = [
@@ -50,6 +64,10 @@ const PUBLIC = [
   "fixtures/onboarding/takeout-sent.mbox",
   "fixtures/onboarding/linkedin/messages.csv",
   "fixtures/onboarding/linkedin/Shares.csv",
+  "fixtures/onboarding/linkedin-namesake/messages.csv",
+  "package.json",
+  "tsconfig.json",
+  "evals/runs/test-profile-2026-12-10.json",
 ];
 
 describe(".gitignore", () => {
@@ -71,5 +89,17 @@ describe(".gitignore", () => {
       .filter((l) => l !== "");
     for (const p of PRIVATE) expect(staged, p).not.toContain(p);
     for (const p of PUBLIC) expect(staged, p).toContain(p);
+  });
+});
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const IN_GIT = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: ROOT, encoding: "utf8" }).stdout.trim() === "true";
+
+describe(".gitignore in this repo", () => {
+  it.skipIf(!IN_GIT)("still tracks every synthetic fixture and ignores no tracked file", () => {
+    const root = ROOT;
+    const r = spawnSync("git", ["ls-files", "-ci", "--exclude-standard"], { cwd: root, encoding: "utf8" });
+    expect(r.status).toBe(0);
+    expect(r.stdout.split("\n").filter((l) => l !== "")).toEqual([]);
   });
 });

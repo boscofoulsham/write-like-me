@@ -374,9 +374,13 @@ function scanFigure(text: string, i: number): Figure | null {
  * ("E1234567"), VAT and licence numbers. Matched whole, before figures, so no part of the code is left.
  */
 const CAPS_CODE = /(?<![\p{L}\p{N}_{])[A-Z0-9]{6,40}(?![\p{L}\p{N}_}])/gu;
+/** UK number plates in the current format, with a space or a hyphen or without: "LB07 SEO", "lb07-seo", "LB07SEO". */
+const NUMBER_PLATE = /(?<![\p{L}\p{N}_{@./-])[A-Za-z]{2}\d{2}[ -]?[A-Za-z]{3}(?![\p{L}\p{N}_}])/gu;
 
 function redactCodes(text: string): string {
-  return text.replace(CAPS_CODE, (m) => (/[A-Z]/.test(m) && /\d/.test(m) && !ACRONYMS.has(m) ? PLACEHOLDERS.number : m));
+  return text
+    .replace(NUMBER_PLATE, PLACEHOLDERS.number)
+    .replace(CAPS_CODE, (m) => (/[A-Z]/.test(m) && /\d/.test(m) && !ACRONYMS.has(m) ? PLACEHOLDERS.number : m));
 }
 
 /** Every Unicode decimal digit (Arabic-Indic, Devanagari, full-width...) as an ASCII digit, so figures are caught. */
@@ -656,11 +660,33 @@ function isAllCaps(word: string): boolean {
   return word.length >= 2 && word === word.toUpperCase() && /\p{Lu}/u.test(word);
 }
 
+/** "P.S.", "P.P.S.", "PS" and "PPS" (any case, with or without the dots): a postscript, never a name. */
+const POSTSCRIPT = /(?<![\p{L}\p{N}.])P\.?(?:P\.?)?S(?![\p{L}\p{N}])\.?/giu;
+
+/** Start offsets of the letters inside every postscript marker in the text. */
+function postscriptLetters(text: string): Set<number> {
+  const out = new Set<number>();
+  for (const m of text.matchAll(POSTSCRIPT)) for (let i = 0; i < m[0].length; i++) out.add(m.index + i);
+  return out;
+}
+
+/** True when the word at `idx` comes right after a postscript marker ("PS Bring the cake"): it starts a sentence. */
+function afterPostscript(text: string, idx: number, postscript: Set<number>): boolean {
+  let j = idx - 1;
+  let steps = 0;
+  while (j >= 0 && steps < 4 && " :,-".includes(text[j] ?? "")) {
+    j--;
+    steps++;
+  }
+  return steps > 0 && postscript.has(j);
+}
+
 /** Decide, for each token, whether it is a name or a company. */
 function markTokens(text: string, tokens: Token[], self: Set<string>, proper: Set<string>): Mark[] {
   const marks: Mark[] = tokens.map(() => null);
+  const postscript = postscriptLetters(text);
   const candidate = (t: Token | undefined): boolean => {
-    if (!t || !isUpper(t.word[0])) return false;
+    if (!t || !isUpper(t.word[0]) || postscript.has(t.start)) return false;
     const lower = lookupKey(t.word);
     if (self.has(lower)) return false;
     if (isAllCaps(t.word)) return !ACRONYMS.has(t.word) && !COMMON_WORDS.has(lower);
@@ -673,8 +699,11 @@ function markTokens(text: string, tokens: Token[], self: Set<string>, proper: Se
     const kind: Mark = isAllCaps(t.word) || COMPANY_TRIGGERS.has(prevWord) ? "company" : "name";
     // After a colon ("Brand: Northwind") an unfamiliar capitalised word is treated as mid-sentence.
     const start = isSentenceStart(text, t.start) && !isAfterColon(text, t.start);
-    // An ordinary English word at the start of a sentence or after a colon ("Packaging: ...") is not a name.
-    if (isSentenceStart(text, t.start) && !isAllCaps(t.word) && SENTENCE_START_WORDS.has(lookupKey(t.word))) continue;
+    // An ordinary English word at the start of a sentence, after a colon ("Packaging: ...") or after a postscript
+    // marker ("PS Bring the cake") is not a name. Any other word after "PS" is still treated as mid-sentence, so
+    // "PS Priya loved it" loses the name.
+    const sentenceStart = isSentenceStart(text, t.start) || afterPostscript(text, t.start, postscript);
+    if (sentenceStart && !isAllCaps(t.word) && SENTENCE_START_WORDS.has(lookupKey(t.word))) continue;
     if (proper.has(t.word) || !start || NAME_TRIGGERS.has(prevWord)) {
       marks[k] = kind;
       continue;

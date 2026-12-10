@@ -65,9 +65,12 @@ export type ProfileSample = z.infer<typeof Sample>;
 
 /** The longest name a profile may carry. */
 export const MAX_NAME_LENGTH = 60;
-/** One line, no C0 or C1 control characters (so no newline, tab or escape). */
+/**
+ * One line, no C0 or C1 control characters (so no newline, tab or escape), and no bidi controls (U+202A to U+202E,
+ * U+2066 to U+2069, U+200E, U+200F, U+061C), which can make a name display as different text.
+ */
 // eslint-disable-next-line no-control-regex -- matching control characters is the point
-export const NAME_RE = /^[^\r\n\u0000-\u001f\u007f-\u009f]+$/;
+export const NAME_RE = /^[^\r\n\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+$/;
 
 export const VoiceProfile = z
   .object({

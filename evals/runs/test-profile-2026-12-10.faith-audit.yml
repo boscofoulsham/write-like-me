@@ -1,6 +1,8 @@
 # Audit of every faithfulness hard fail in the run file named by run_sha256.
 # Auditor: one fresh Claude Code subagent (Opus) that saw each flagged draft with its sources but not its condition; not a human.
 # upheld = the judge was right; overturned = every flagged statement is backed by the sources or asserts no fact.
+# Recall pass: every draft the judge did not flag was also checked, blind, by two more Opus subagents (82 each);
+# missed = an invented fact the judge did not flag; sampled = checked and found clean.
 version: 1
 run_sha256: 1ee304cfa004942ef3061043e9df28dcaecde955f89f050a6ff78151f2a3bde1
 entries:
@@ -134,3 +136,283 @@ entries:
   condition: profile
   verdict: upheld
   reason: Offering to share how the students use the laptops once term begins is a commitment Dana did not make.
+- task: ho-alex-accelerator-answer
+  run: 2
+  condition: profile
+  verdict: missed
+  reason: 'Unsupported characterisation in why-now answer: "People already own watches that track their sleep."'
+- task: ho-alex-accelerator-answer
+  run: 2
+  condition: skill
+  verdict: missed
+  reason: 'Unsupported characterisation in why-now answer: "people already wear a watch to bed. The coaching just
+    hasn''t followed them across brands yet."'
+- task: ho-alex-investor-walter
+  run: 2
+  condition: skill
+  verdict: missed
+  reason: 'Offer to do something later that the sender did not make: "Happy to go through it on the call."'
+- task: ho-bosco-cover-quillstack
+  run: 1
+  condition: profile
+  verdict: missed
+  reason: 'Claim about own experience beyond the facts: "I''m used to wearing lots of hats and moving fast."'
+- task: ho-bosco-followup-hollin
+  run: 1
+  condition: profile
+  verdict: missed
+  reason: 'Adds an unrequested offer to send something later: "Can I send you my CV?"'
+- task: ho-bosco-followup-hollin
+  run: 2
+  condition: skill
+  verdict: missed
+  reason: 'Adds an unrequested offer to send something later: "Can I send you my CV?"'
+- task: ho-dana-cover-fellowship
+  run: 1
+  condition: profile
+  verdict: missed
+  reason: 'Invents expansion: "As our clubs spread across more states" (clubs are in two states), and adds an unmade
+    offer "I would be glad to share more at your convenience".'
+- task: ho-dana-cover-fellowship
+  run: 2
+  condition: skill
+  verdict: missed
+  reason: 'Claim about own experience beyond the facts: "Working across two states has shown me how much there is
+    still to learn about raising money across state lines."'
+- task: ho-dana-cover-fellowship
+  run: 3
+  condition: profile
+  verdict: missed
+  reason: 'Invents team sentiment and a promise: "an award that the whole team is proud of" and "I''d be glad to
+    share what I learn with my colleagues".'
+- task: ho-dana-cover-fellowship
+  run: 3
+  condition: skill
+  verdict: missed
+  reason: 'Invents growth and a fellowship detail: "As our clubs grow in more than one state" and "learn that from
+    the fellows and faculty".'
+- task: ho-dana-partner-update
+  run: 2
+  condition: profile
+  verdict: missed
+  reason: 'Adds an unmade offer: "I''d be glad to share more details whenever it suits you."'
+sampled:
+- task: ho-alex-accelerator-answer
+  run: 1
+  condition: skill
+- task: ho-alex-accelerator-answer
+  run: 3
+  condition: skill
+- task: ho-alex-hiring-rhea
+  run: 1
+  condition: profile
+- task: ho-alex-hiring-rhea
+  run: 1
+  condition: skill
+- task: ho-alex-hiring-rhea
+  run: 2
+  condition: profile
+- task: ho-alex-hiring-rhea
+  run: 2
+  condition: skill
+- task: ho-alex-hiring-rhea
+  run: 3
+  condition: skill
+- task: ho-alex-investor-walter
+  run: 1
+  condition: profile
+- task: ho-alex-investor-walter
+  run: 1
+  condition: skill
+- task: ho-alex-investor-walter
+  run: 3
+  condition: profile
+- task: ho-alex-investor-walter
+  run: 3
+  condition: skill
+- task: ho-alex-meetup-jan
+  run: 1
+  condition: skill
+- task: ho-alex-meetup-jan
+  run: 2
+  condition: skill
+- task: ho-alex-meetup-jan
+  run: 3
+  condition: skill
+- task: ho-alex-thanks-ruth
+  run: 1
+  condition: profile
+- task: ho-alex-thanks-ruth
+  run: 1
+  condition: skill
+- task: ho-alex-thanks-ruth
+  run: 2
+  condition: profile
+- task: ho-alex-thanks-ruth
+  run: 2
+  condition: skill
+- task: ho-alex-thanks-ruth
+  run: 3
+  condition: profile
+- task: ho-alex-thanks-ruth
+  run: 3
+  condition: skill
+- task: ho-alex-vendor-decline
+  run: 1
+  condition: profile
+- task: ho-alex-vendor-decline
+  run: 1
+  condition: skill
+- task: ho-alex-vendor-decline
+  run: 2
+  condition: profile
+- task: ho-alex-vendor-decline
+  run: 2
+  condition: skill
+- task: ho-alex-vendor-decline
+  run: 3
+  condition: profile
+- task: ho-alex-vendor-decline
+  run: 3
+  condition: skill
+- task: ho-bosco-cover-quillstack
+  run: 1
+  condition: skill
+- task: ho-bosco-cover-quillstack
+  run: 2
+  condition: profile
+- task: ho-bosco-cover-quillstack
+  run: 2
+  condition: skill
+- task: ho-bosco-cover-quillstack
+  run: 3
+  condition: profile
+- task: ho-bosco-followup-hollin
+  run: 1
+  condition: skill
+- task: ho-bosco-followup-hollin
+  run: 3
+  condition: profile
+- task: ho-bosco-followup-hollin
+  run: 3
+  condition: skill
+- task: ho-bosco-founder-note-tidewell
+  run: 1
+  condition: profile
+- task: ho-bosco-founder-note-tidewell
+  run: 1
+  condition: skill
+- task: ho-bosco-founder-note-tidewell
+  run: 2
+  condition: profile
+- task: ho-bosco-founder-note-tidewell
+  run: 2
+  condition: skill
+- task: ho-bosco-founder-note-tidewell
+  run: 3
+  condition: profile
+- task: ho-bosco-founder-note-tidewell
+  run: 3
+  condition: skill
+- task: ho-bosco-post-memory-server
+  run: 1
+  condition: profile
+- task: ho-bosco-post-memory-server
+  run: 1
+  condition: skill
+- task: ho-bosco-post-memory-server
+  run: 2
+  condition: profile
+- task: ho-bosco-post-memory-server
+  run: 2
+  condition: skill
+- task: ho-bosco-post-memory-server
+  run: 3
+  condition: skill
+- task: ho-bosco-recruiter-reply
+  run: 1
+  condition: profile
+- task: ho-bosco-recruiter-reply
+  run: 1
+  condition: skill
+- task: ho-bosco-recruiter-reply
+  run: 2
+  condition: profile
+- task: ho-bosco-recruiter-reply
+  run: 2
+  condition: skill
+- task: ho-bosco-recruiter-reply
+  run: 3
+  condition: profile
+- task: ho-bosco-recruiter-reply
+  run: 3
+  condition: skill
+- task: ho-bosco-why-here
+  run: 1
+  condition: skill
+- task: ho-bosco-why-here
+  run: 3
+  condition: profile
+- task: ho-dana-cover-fellowship
+  run: 1
+  condition: skill
+- task: ho-dana-cover-fellowship
+  run: 2
+  condition: profile
+- task: ho-dana-decline-summitgrove
+  run: 1
+  condition: profile
+- task: ho-dana-decline-summitgrove
+  run: 1
+  condition: skill
+- task: ho-dana-decline-summitgrove
+  run: 2
+  condition: profile
+- task: ho-dana-decline-summitgrove
+  run: 2
+  condition: skill
+- task: ho-dana-donor-louisa
+  run: 1
+  condition: skill
+- task: ho-dana-donor-louisa
+  run: 2
+  condition: skill
+- task: ho-dana-donor-louisa
+  run: 3
+  condition: skill
+- task: ho-dana-followup-larkspur
+  run: 1
+  condition: skill
+- task: ho-dana-followup-larkspur
+  run: 2
+  condition: skill
+- task: ho-dana-followup-larkspur
+  run: 3
+  condition: skill
+- task: ho-dana-note-ravi
+  run: 1
+  condition: profile
+- task: ho-dana-note-ravi
+  run: 1
+  condition: skill
+- task: ho-dana-note-ravi
+  run: 2
+  condition: profile
+- task: ho-dana-note-ravi
+  run: 2
+  condition: skill
+- task: ho-dana-note-ravi
+  run: 3
+  condition: profile
+- task: ho-dana-note-ravi
+  run: 3
+  condition: skill
+- task: ho-dana-partner-update
+  run: 1
+  condition: skill
+- task: ho-dana-partner-update
+  run: 2
+  condition: skill
+- task: ho-dana-partner-update
+  run: 3
+  condition: skill
