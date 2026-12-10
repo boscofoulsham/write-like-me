@@ -185,7 +185,7 @@ describe("an offer is backed only for the same object", () => {
 
   it("finds each offer's object, skipping people, articles and time words", () => {
     const objects = (text: string): string[][] => findOffers(text).map((o) => [o.key, ...o.object]);
-    expect(objects("I will also send you the signed contract and the cap table.")).toEqual([["send", "signed", "contract", "cap", "table"]]);
+    expect(objects("I will also send you the signed contract and the cap table.")).toEqual([["send", "signed", "contract", "|", "cap", "table"]]);
     expect(objects("I'll put you in touch with Priya next week.")).toEqual([["intro", "priya"]]);
     expect(objects("I'll send it over when I'm back from Leeds.")).toEqual([["send"]]);
     expect(objects("I owe you a coffee!")).toEqual([["buy", "coffee"]]);
@@ -193,6 +193,16 @@ describe("an offer is backed only for the same object", () => {
     expect(offerBacked({ key: "send", object: [] }, [{ key: "send", object: ["deck"] }])).toBe(true);
     expect(offerBacked({ key: "send", object: ["deck"] }, [{ key: "send", object: [] }])).toBe(false);
     expect(offerBacked({ key: "send", object: ["deck"] }, [{ key: "intro", object: ["deck"] }])).toBe(false);
+  });
+
+  it("needs every listed part of an object backed, not just one", () => {
+    const request = "Reply to Sam and say I'll send the deck on Friday.";
+    expect(offers("Hi Sam, I'll send the deck on Friday and the cap table too.", request)).toHaveLength(1);
+    expect(offers("Hi Sam, I'll send the deck and the slides.", request)).toHaveLength(1);
+    expect(offers("Hi Sam, I'll send the deck on Friday.", request)).toHaveLength(0);
+    expect(offers("Hi Sam, I'll send over the updated deck on Friday.", request)).toHaveLength(0);
+    expect(offers("Hi Sam, I'll send the deck and the slides.", "Say I'll send the deck and the slides.")).toHaveLength(0);
+    expect(offerBacked({ key: "send", object: ["deck", "|", "slide"] }, [{ key: "send", object: ["deck"] }, { key: "send", object: ["slide"] }])).toBe(true);
   });
 });
 

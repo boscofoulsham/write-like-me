@@ -3,6 +3,7 @@
 //
 // Nothing in here evaluates its input. Every function is a plain string or number transform.
 
+import { foldLookalikes } from "./confusables.ts";
 import { MAGNITUDE_WORDS, NUMBER_WORDS, WEEKDAYS } from "./lexicon.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -11,14 +12,18 @@ import { MAGNITUDE_WORDS, NUMBER_WORDS, WEEKDAYS } from "./lexicon.ts";
 
 /**
  * A copy of the text with typographic variants folded to ASCII (curly quotes, non-breaking and thin spaces, en
- * dashes, minus signs) and zero-width characters removed. `map[i]` is the offset in the original text of prepared
- * character i, and `map[text.length]` is the original length, so spans found in the prepared text can be reported
- * against the original.
+ * dashes, minus signs), invisible characters removed (zero-width and bidi controls), compatibility forms folded by
+ * NFKC (full-width "\uFF14\uFF18\uFF15\uFF10" is "4850", styled and ligature letters are plain ones), and lookalike
+ * Cyrillic and Greek letters folded to Latin in the words that qualify (see confusables.ts). `map[i]` is the offset
+ * in the original text of prepared character i, and `map[text.length]` is the original length, so spans found in the
+ * prepared text can be reported against the original. `lookalikes` holds the [start, end) spans, in the prepared
+ * text, of the words whose lookalike letters were folded.
  */
 export interface Prepared {
   original: string;
   text: string;
   map: Int32Array;
+  lookalikes: [number, number][];
 }
 
 const FOLD: ReadonlyMap<string, string> = new Map([
@@ -30,7 +35,26 @@ const FOLD: ReadonlyMap<string, string> = new Map([
   ["\uFF04", "$"], ["\uFFE1", "\u00A3"], ["\u2028", "\n"], ["\u2029", "\n"], ["\r", "\n"],
 ]);
 
-const DROP: ReadonlySet<string> = new Set(["\u200B", "\u200C", "\u200D", "\u2060", "\uFEFF", "\u00AD"]);
+const DROP: ReadonlySet<string> = new Set([
+  "\u200B", "\u200C", "\u200D", "\u2060", "\uFEFF", "\u00AD", "\u034F", "\u180E", "\u2061", "\u2062", "\u2063",
+  "\u2064", "\u202A", "\u202B", "\u202C", "\u202D", "\u202E", "\u2066", "\u2067", "\u2068", "\u2069",
+]);
+
+// Kept as written rather than folded by NFKC: an ellipsis would become three full stops (a sentence end), and a
+// fraction, superscript or subscript ("\u00BD", "m\u00B2") would become digits that read as numbers.
+const NO_NFKC = /[\u2026\u00B2\u00B3\u00B9\u00BC-\u00BE\u2070-\u209F\u2150-\u218F\u2460-\u24FF]/;
+
+/** NFKC of one character (a code point), cached; the character itself when NFKC leaves it alone or it is kept. */
+const nfkcCache = new Map<string, string>();
+function nfkc(ch: string): string {
+  if (ch.charCodeAt(0) < 0xa0) return ch;
+  let out = nfkcCache.get(ch);
+  if (out === undefined) {
+    out = NO_NFKC.test(ch) ? ch : ch.normalize("NFKC");
+    if (nfkcCache.size < 4096) nfkcCache.set(ch, out);
+  }
+  return out;
+}
 
 export function prepare(original: string): Prepared {
   const out: string[] = [];
@@ -45,18 +69,41 @@ export function prepare(original: string): Prepared {
       i++;
       continue;
     }
-    out.push(FOLD.get(ch) ?? ch);
-    map.push(i);
+    const folded = FOLD.get(ch);
+    if (folded !== undefined) {
+      out.push(folded);
+      map.push(i);
+      continue;
+    }
+    // One code point (a surrogate pair is read whole), folded by NFKC; every character it becomes maps to its start.
+    const code = original.codePointAt(i) as number;
+    const point = code > 0xffff ? original.slice(i, i + 2) : ch;
+    const norm = nfkc(point);
+    if (norm === point) {
+      for (let k = 0; k < point.length; k++) {
+        out.push(point[k] as string);
+        map.push(i + k);
+      }
+    } else {
+      for (let k = 0; k < norm.length; k++) {
+        out.push(FOLD.get(norm[k] as string) ?? (norm[k] as string));
+        map.push(i);
+      }
+    }
+    i += point.length - 1;
   }
   map.push(original.length);
-  return { original, text: out.join(""), map: Int32Array.from(map) };
+  const { text, words } = foldLookalikes(out.join(""));
+  return { original, text, map: Int32Array.from(map), lookalikes: words };
 }
 
 /** The original substring for a span [start, end) of the prepared text. */
 export function originalSlice(p: Prepared, start: number, end: number): string {
   const s = p.map[start] ?? p.original.length;
-  const e = end > start ? (p.map[end - 1] ?? p.original.length - 1) + 1 : s;
-  // A surrogate pair is copied as two prepared characters, so e already covers both halves.
+  let e = end > start ? (p.map[end - 1] ?? p.original.length - 1) + 1 : s;
+  // A character NFKC folded from a surrogate pair maps to the pair's first half: take the second half too.
+  const last = p.original.charCodeAt(e - 1);
+  if (last >= 0xd800 && last <= 0xdbff && e < p.original.length) e++;
   return p.original.slice(s, e);
 }
 

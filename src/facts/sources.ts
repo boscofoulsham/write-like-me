@@ -10,9 +10,16 @@
 //
 // The request is trusted, but people paste the message they want answered into it. A pasted part is untrusted:
 // lines quoted with ">", and everything from an "On <date> ... wrote:" line, a "From:" / "Sent:" / "Subject:" header
-// block, a "-----Original Message-----" line or a "reply to this:" style line onwards.
+// block, a "Name <address> date" header line, a "-----Original Message-----" line, a "reply to this:" style line, or
+// a greeting line ("Hi Bosco,", "Dear Ms Marsh,") after the person's own first line onwards.
+//
+// The split is a heuristic: a message pasted with none of these marks stays in the request. So a request whose own
+// words mention a payment or an approval gets a warning (pastedMessageWarning), and the money, account numbers, sort
+// codes, IBANs, links and email addresses only the request backs are always confirmed with the person
+// (request-only.ts).
 
 import type { FactSource } from "../types.ts";
+import { prepare } from "./normalise.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 
 /** The source names (alone or numbered, "facts-2") the checker trusts, besides the profile. */
@@ -45,7 +52,6 @@ export function isLookalikeSourceName(name: string): boolean {
 // Pasted messages
 // ---------------------------------------------------------------------------------------------------------------
 
-const QUOTED = /^[ \t]*>/;
 const ORIGINAL = /^[ \t]*(?:-{2,}[ \t]*(?:original|forwarded)[ \t]+message[ \t]*-{2,}|begin[ \t]+forwarded[ \t]+message[ \t]*:)/i;
 // "On Mon, 8 Dec 2026 at 10:02, Lena <lena@example.com> wrote:", or "Lena wrote:" on its own line.
 const WROTE = /^[ \t]*(?:on\b[^\n]{0,300}?)?\bwrote[ \t]*:[ \t]*$/i;
@@ -69,6 +75,14 @@ const INTRO_LINE = new RegExp(
 // "Her email:", "Message from Lena:" at the start of a line.
 const INTRO_START = /^[ \t]*(?:(?:his|her|their|the)[ \t]+)?(?:message|email|e-mail|dm|text|note|reply|thread)(?:[ \t]+from[ \t]+[\p{L} .'-]{1,40})?[ \t]*:/iu;
 
+// A greeting that opens a pasted message: "Hi Bosco,", "Dear Ms Marsh,", "Hey Lena!" (a capitalised name, then a
+// comma, "!" or the end of the line).
+const GREETING_LINE =
+  /^[ \t]*(?:[Hh]i|[Hh]ello|[Dd]ear|[Hh]ey|[Hh]iya|HI|HELLO|DEAR|HEY)[ \t,]+\p{Lu}[\p{L}\p{M}'.-]{0,30}(?:[ \t]+\p{Lu}[\p{L}\p{M}'.-]{0,30}){0,2}[ \t]*(?:[,!:]|$)/u;
+// A mail client's header line: "Lena Marsh <lena@example.com> 8 Dec 2026, 10:02", or the name and address alone.
+const NAME_ADDRESS_LINE =
+  /^[ \t]*\p{Lu}[\p{L}\p{M}'.-]{0,30}(?:[ \t]+\p{Lu}[\p{L}\p{M}'.-]{0,30}){0,3}[ \t]*<[^<>\s@]{1,64}@[^<>\s@]{1,255}>[ \t]*(?:$|[ \t,(]*[^\n]{0,80}\d[^\n]{0,80}$)/u;
+
 export interface SplitText {
   /** The person's own words. Pasted lines are left as empty lines. */
   own: string;
@@ -88,23 +102,32 @@ export function splitPasted(text: string): SplitText {
       pasted.push(...lines.slice(fromLine));
       return { own: own.join("\n"), pasted: pasted.join("\n") };
     };
-    if (QUOTED.test(line)) {
-      pasted.push(line.replace(/^[ \t]*>+[ \t]?/, ""));
+    // Marks are matched on the line as the checker reads it (full-width and lookalike letters folded, invisible
+    // characters dropped: "\u0397i Bosco," with a Greek "\u0397" is a greeting), but the lines kept are as written.
+    const p = prepare(line);
+    const read = p.text;
+    const quote = /^[ \t]*>+[ \t]?/.exec(read);
+    if (quote) {
+      pasted.push(line.slice(p.map[quote[0].length] ?? line.length));
       own.push("");
       continue;
     }
-    if (ORIGINAL.test(line) || WROTE.test(line)) return rest(i);
+    if (ORIGINAL.test(read) || WROTE.test(read)) return rest(i);
+    if (NAME_ADDRESS_LINE.test(read)) return rest(i);
+    // "Hi Bosco, quick one ..." after the person's own first line (or after a blank line): the pasted message starts.
+    const hasOwn = own.some((l) => l.trim() !== "");
+    if (hasOwn && GREETING_LINE.test(read)) return rest(i);
     // An "On ... at 10:02, Lena <lena@example.com>" line wrapped before "wrote:".
-    if (ON_LINE.test(line) && /^[ \t]*wrote[ \t]*:/i.test(lines[i + 1] ?? "")) return rest(i);
-    if (HEADER.test(line)) {
-      const near = lines.slice(i, i + 4).filter((l) => HEADER.test(l)).length;
-      if (near >= 2 || FROM_WITH_ADDRESS.test(line)) return rest(i);
+    if (ON_LINE.test(read) && /^[ \t]*wrote[ \t]*:/i.test(prepare(lines[i + 1] ?? "").text)) return rest(i);
+    if (HEADER.test(read)) {
+      const near = lines.slice(i, i + 4).filter((l) => HEADER.test(prepare(l).text)).length;
+      if (near >= 2 || FROM_WITH_ADDRESS.test(read)) return rest(i);
     }
     // "Lena's email" on its own line, then the message.
-    if (INTRO_LINE.test(line) && lines.slice(i + 1).some((l) => l.trim() !== "")) return rest(i + 1, line);
-    const m = INTRO.exec(line) ?? INTRO_START.exec(line);
+    if (INTRO_LINE.test(read) && lines.slice(i + 1).some((l) => l.trim() !== "")) return rest(i + 1, line);
+    const m = INTRO.exec(read) ?? INTRO_START.exec(read);
     if (m) {
-      const cut = m.index + m[0].length;
+      const cut = p.map[m.index + m[0].length] ?? line.length;
       const tail = line.slice(cut);
       pasted.push(tail);
       return rest(i + 1, line.slice(0, cut));
@@ -119,16 +142,28 @@ export function splitPasted(text: string): SplitText {
 // ---------------------------------------------------------------------------------------------------------------
 
 // Not inside a link, an address or a file name ("pay.example.net", "pay@example.com").
-const PAYMENT_WORDING =
-  /(?<![\p{L}\p{N}_.@/-])(?:as[ \t]+(?:previously[ \t]+|already[ \t]+)?agreed|transfer(?:s|red|ring)?|wir(?:e|es|ed|ing)|sort[ \t-]?codes?|account[ \t]+(?:number|no\b)|iban|(?:bank(?:ing)?|account|payment)[ \t]+details|new[ \t]+(?:payee|(?:bank[ \t]+)?account)|invoices?|pay|paid|paying|payments?|payable)(?![\p{L}\p{N}_@/-]|\.[\p{L}\p{N}])/iu;
+const PAYMENT_WORDING = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_.@/-])(?:as[ \t]+(?:previously[ \t]+|already[ \t]+)?agreed|transfer(?:s|red|ring)?|wir(?:e|es|ed|ing)|sort[ \t-]?codes?|account[ \t]+(?:number|no\b)|iban|acct|a\/c|(?:bank(?:ing)?|account|payment)[ \t]+(?:details|info|information|account|change[sd]?)|new[ \t]+(?:payee|(?:bank[ \t]+)?account)|invoices?|pay|paid|paying|payments?|payable|settle[sd]?|settlement|settling|remit(?:s|ted|ting|tance)?|balance|funds|beneficiar(?:y|ies)|payees?|deposit(?:s|ed)?|refund(?:s|ed|ing)?|I[ \t]+(?:approve|agree[ \t]+to|confirm|accept)|signed|go[ \t]+ahead|approved)(?![\p{L}\p{N}_@/-]|\.[\p{L}\p{N}])`,
+  "iu",
+);
+
+// Any amount of money: "£4,850", "$20", "4850 GBP", "500 euros".
+const CURRENCY_AMOUNT =
+  /(?:[\u00A3$\u20AC\u00A5][ \t]?\d|(?<![\p{L}\p{N}])\d[\d,.]{0,15}[ \t]?(?:k[ \t]?)?(?:gbp|usd|eur|aud|cad|jpy|nzd|pounds?|quid|dollars?|euros?|sterling)(?![\p{L}]))/iu;
 
 /**
  * True when a request's own words (outside any pasted part splitPasted recognised) mention a payment or an
- * agreement: "as agreed", "pay", "paid", "transfer", "wire", "invoice", "sort code", "account number", "IBAN", "new
- * payee", "new account", "bank details".
+ * agreement: "as agreed", "pay", "paid", "settle", "remit", "transfer", "wire", "invoice", "balance", "funds", "sort
+ * code", "account number", "acct", "IBAN", "bank details" (also bank info, account or change), "beneficiary",
+ * "payee", "deposit", "refund", any amount of money, and approvals ("I approve", "I agree to", "I confirm", "I
+ * accept", "signed", "go ahead", "approved").
  */
 export function requestMentionsPayment(sources: readonly FactSource[]): boolean {
-  return sources.some((s) => isRequestSource(s.name) && PAYMENT_WORDING.test(splitPasted(s.text).own));
+  return sources.some((s) => {
+    if (!isRequestSource(s.name)) return false;
+    const own = prepare(splitPasted(s.text).own).text;
+    return PAYMENT_WORDING.test(own) || CURRENCY_AMOUNT.test(own);
+  });
 }
 
 /**
@@ -139,9 +174,10 @@ export function requestMentionsPayment(sources: readonly FactSource[]): boolean 
 export function pastedMessageWarning(sources: readonly FactSource[]): string | null {
   if (!requestMentionsPayment(sources)) return null;
   return (
-    "the request mentions a payment or an agreement (as agreed, pay, transfer, wire, invoice, sort code, account " +
-    "number, IBAN, new payee, new account, bank details). If it holds a pasted message, put that message in its own " +
-    "source (--source thread=<file>) so it counts as the sender's words, not the person's. Amounts, account numbers, " +
-    "sort codes, links and email addresses that only the request backs are listed to confirm with the person."
+    "the request mentions a payment or an approval (an amount, pay, settle, transfer, invoice, balance, bank or " +
+    "account details, sort code, IBAN, payee, refund, I approve, I agree to, I confirm, signed, go ahead ...). If it " +
+    "holds a pasted message, put that message in its own source (--source thread=<file>) so it counts as the " +
+    "sender's words, not the person's. Amounts, account numbers, sort codes, IBANs, links and email addresses that " +
+    "only the request backs are listed to confirm with the person."
   );
 }

@@ -116,13 +116,13 @@ export function isPushToMain(env: NodeJS.ProcessEnv): boolean {
 
 /**
  * The lines each commit added, from git log -p, grouped by commit and file, with their line numbers in that commit,
- * plus each commit's message (as the file "(commit message)"). Every ref (--all) and merge commits (-m) are included.
+ * plus each commit's author, committer and message (as the file "(commit message)"). Every ref (--all) and merge commits (-m) are included.
  * Binary files have no added lines in the patch, so they are skipped.
  */
 export function addedLines(cwd: string): { commit: string; file: string; lines: { text: string; line: number }[] }[] {
   const r = spawnSync(
     "git",
-    ["-c", "core.quotePath=false", "log", "--all", "-m", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--format=%x00commit %H%n%B%x01"],
+    ["-c", "core.quotePath=false", "log", "--all", "-m", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--format=%x00commit %H%nAuthor: %an <%ae>%nCommitter: %cn <%ce>%n%B%x01"],
     { cwd, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 },
   );
   if (r.status !== 0 || r.error) throw new Error("git log failed");

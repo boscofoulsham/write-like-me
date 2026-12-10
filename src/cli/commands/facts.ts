@@ -59,11 +59,11 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
   const draft = await readInput(draftPath, ctx.io);
   refuseBinary(draft.label, draft.text);
   const result = checkFacts(draft.text, sources);
-  // Payment details that only a request mentioning a payment backs: they may come from a pasted message.
+  // Payment details, links and addresses that only the request backs: they may come from a pasted message.
   const requestOnly = requestOnlyClaims(draft.text, sources);
   // Claims backed only by the message being replied to: what the sender said, never the person's own word.
   const risky = riskyThreadOnly(result, draft.text);
-  // A request with payment wording may hold a pasted message the checker cannot see.
+  // A request with payment or approval wording may hold a pasted message the checker cannot see.
   const warning = pastedMessageWarning(sources);
   const strict = values.strict === true;
   if (warning !== null) ctx.io.err(`${strict ? "Error (--strict)" : "Warning"}: ${warning}\n`);
@@ -75,7 +75,11 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
     const lines: string[] = [];
     lines.push(`${draft.label}: ${countOf(result.claims.length, "claim")}, ${result.supported.length} supported, ${result.unsupported.length} unsupported`);
     for (const c of result.unsupported) {
-      lines.push(`${draft.label}:${c.line}: ${c.kind} "${c.text}" is not in any source. Ask the person, or cut it.`);
+      lines.push(
+        c.kind === "lookalike"
+          ? `${draft.label}:${c.line}: lookalike "${c.text}" mixes in letters from another alphabet that look like Latin ones. Retype it in plain letters and check it again.`
+          : `${draft.label}:${c.line}: ${c.kind} "${c.text}" is not in any source. Ask the person, or cut it.`,
+      );
     }
     for (const s of risky) lines.push(`${draft.label}:${s.claim.line}: ${threadOnlyMessage(s.claim)}`);
     for (const s of requestOnly) lines.push(`${draft.label}:${s.claim.line}: ${requestOnlyMessage(s.claim)}`);

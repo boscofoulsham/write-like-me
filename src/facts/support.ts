@@ -172,6 +172,7 @@ export function buildIndex({ source, trusted, request }: SourceSpec): SourceInde
       case "relationship":
       case "commitment":
       case "offer":
+      case "lookalike":
         break;
     }
   }
@@ -320,6 +321,9 @@ export function supports(idx: SourceIndex, n: Norm): boolean {
     case "offer":
       // Filled for the request, facts and memory only (see buildIndex).
       return offerBacked(n, idx.offers);
+    case "lookalike":
+      // Nobody types a word with letters from another alphabet in it: retype it, whatever the sources say.
+      return false;
   }
 }
 
@@ -384,7 +388,11 @@ export function backs(idx: SourceIndex, norm: Norm, claimText: string): boolean 
   return !(idx.profile && profileMayNotBack(norm, claimText)) && supports(idx, norm);
 }
 
-/** An account-like number: 6 or more digits written without thousands separators or decimals ("41558812"). */
+/**
+ * An account-like number: 6 or more digits written without thousands separators or decimals ("41558812"; full-width
+ * digits count).
+ */
 export function accountLike(text: string): boolean {
-  return /^[\d \t-]+$/.test(text) && (text.match(/\d/g)?.length ?? 0) >= 6;
+  const t = text.normalize("NFKC");
+  return /^[\d \t-]+$/.test(t) && (t.match(/\d/g)?.length ?? 0) >= 6;
 }

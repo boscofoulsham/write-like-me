@@ -28,7 +28,8 @@ jobs:
           config: markscheme.yml
 
   eval-main:
-    if: github.event_name != 'pull_request'
+    # Only main publishes the badge (a manual run from another branch must not, since this job can write).
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

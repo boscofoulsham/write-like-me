@@ -48,11 +48,17 @@
 // riskyThreadOnly picks out the ones to confirm with the person before sending. Commitments (see above) are never
 // backed by an untrusted source.
 //
-// The split of a pasted message is a heuristic, so when the request's own words mention a payment ("pay", "invoice",
-// "as agreed", "sort code", "new account"; see requestMentionsPayment in sources.ts), an amount of money, an
-// account-like number (8 or more digits), a sort code, a link or an email address in the draft that the request
-// backs and no other trusted source does is also listed by requestOnlyClaims (request-only.ts): it may have been
-// copied from a pasted message, so it is confirmed with the person.
+// The split of a pasted message is a heuristic (a later greeting line such as "Hi Bosco," and a "Name <address> date"
+// line count as marks too; see sources.ts), so an amount of money, an account-like number (8 or more digits, or one
+// written after "acct"), a sort code, an IBAN, a link or an email address in the draft that the request backs and no
+// other trusted source does is always listed by requestOnlyClaims (request-only.ts): people rarely type these into a
+// request, and it may have been copied from a pasted message, so it is confirmed with the person. A request whose own
+// words mention a payment or an approval also gets a warning (pastedMessageWarning in sources.ts).
+//
+// Text is prepared before anything is matched (normalise.ts): compatibility forms are folded (full-width digits,
+// styled letters), and Cyrillic and Greek lookalike letters inside Latin words are folded to Latin, so "As аgreed"
+// with a Cyrillic "а" is still the commitment "As agreed". Each word in the draft written with lookalike letters is
+// also a claim of kind "lookalike" that no source backs: nobody types one, so it is always reported.
 
 import type { Claim, ClaimKind, FactCheckResult, FactSource, SupportedClaim } from "../types.ts";
 import { claimsWithNorms, extractDetailed } from "./extract.ts";
@@ -88,7 +94,7 @@ export function isThreadSource(name: string): boolean {
  *
  * A supported claim that no trusted source backs (whichever source was first) is also listed in `threadOnly`, with
  * the name of the untrusted source that backs it. Use riskyThreadOnly to pick the ones to confirm before sending,
- * and requestOnlyClaims for the details only a request that mentions a payment backs.
+ * and requestOnlyClaims for the payment details, links and addresses only the request backs.
  */
 export function checkFacts(draft: string, sources: FactSource[]): FactCheckResult {
   const extracted = claimsWithNorms(extractDetailed(draft, "draft"));

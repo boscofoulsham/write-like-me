@@ -223,7 +223,7 @@ describe("denylist-check --history", () => {
     expect(r.out).toMatch(/:a\.md:2: denylist term/);
   });
 
-  it("scans commit messages, and commits on other branches", async () => {
+  it("scans commit messages, authors, and commits on other branches", async () => {
     await repo.add({ "a.md": "x\n" });
     commit(repo.dir, "first, as discussed with Zebediah\n\nCo-Authored-By: Claude <noreply@anthropic.com>");
     execFileSync("git", ["checkout", "-q", "-b", "side"], { cwd: repo.dir });
@@ -232,9 +232,19 @@ describe("denylist-check --history", () => {
     execFileSync("git", ["checkout", "-q", "-"], { cwd: repo.dir });
     const r = runScript("denylist-check.ts", repo.dir, { WLM_DENYLIST: "Zebediah\nQuillon" }, ["--history"]);
     expect(r.code).toBe(1);
-    expect(r.out).toMatch(/^[0-9a-f]{12}:\(commit message\):1: denylist term Z\*\*\*\*$/m);
+    // Lines 1 and 2 are the author and committer, then the message.
+    expect(r.out).toMatch(/^[0-9a-f]{12}:\(commit message\):3: denylist term Z\*\*\*\*$/m);
     expect(r.out).toMatch(/^[0-9a-f]{12}:b\.md:1: denylist term Q\*\*\*\*$/m);
     expect(r.out).not.toContain("email address");
+  });
+
+  it("flags a personal author email in the history", async () => {
+    await repo.add({ "a.md": "x\n" });
+    execFileSync("git", ["-c", "user.name=Someone", "-c", "user.email=someone@mail.test", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "work"], { cwd: repo.dir });
+    const r = runScript("denylist-check.ts", repo.dir, {}, ["--history"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/:\(commit message\):1: email address outside the allowed example domains/);
+    expect(r.out).not.toContain("someone@");
   });
 
   it("rejects unknown arguments with exit 2", async () => {

@@ -54,7 +54,10 @@ worse than sounding like AI, because the person is the one who sends it.
 These were written first and the modules were built against them in parallel, so each module depends on the
 contracts rather than on each other.
 
-## Evals (written before the features)
+## Evals
+
+The schemas and the blind held-out tasks were written before the checkers, the onboarding and the eval harness;
+the first version of the skill itself was committed a few minutes before the tasks (git log, c022b51 then a166634).
 
 The evals test whether an agent with this skill and a profile writes drafts that sound more like the person, read
 less like AI and stay faithful, compared with the same agent asked plainly to write as the person, and compared

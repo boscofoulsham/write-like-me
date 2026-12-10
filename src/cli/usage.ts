@@ -51,23 +51,34 @@ word. A name that starts like one but is not (request-from-lena, facts.email, me
 refused. Any other name (thread, email, message, reply, ...) is
 treated as the message being replied to, written by someone else. So is a message
 pasted into the request: lines quoted with ">", and everything from an "On ... wrote:" line,
-a From:/Sent:/Subject: header block, "-----Original Message-----", a "reply to this:" line or
-a line such as "Lena's email" on. A figure, date or link (or a name next to a payment) that
-only such a source backs is what the sender said, not the person's word: it is reported as
-"comes only from the message being replied to" and also makes the exit code 1. Put the message
-being replied to in its own source (--source thread=<file>).
+a From:/Sent:/Subject: header block, a "Name <address> date" line, "-----Original
+Message-----", a "reply to this:" line, a line such as "Lena's email", or a greeting line
+("Hi Bosco,", "Dear Ms Marsh,") after the person's first line on. A figure, date or link (or
+a name next to a payment) that only such a source backs is what the sender said, not the
+person's word: it is reported as "comes only from the message being replied to" and also
+makes the exit code 1. Put the message being replied to in its own source (--source
+thread=<file>).
 
-A request whose own words mention a payment (pay, invoice, transfer, wire, as agreed, sort
-code, account number, IBAN, new payee, new account, bank details) always prints a warning, as
-it may hold a pasted message. An amount, account number, sort code, link or email address in
-the draft that only that request backs is reported as "confirm with the person" (exit 1).
+An amount, account number (8 or more digits, or one after "acct"), sort code, IBAN, link or
+email address in the draft that only the request backs is always reported as "confirm with
+the person" (exit 1): people rarely type these into a request, so it may have been copied
+from a pasted message. The same detail in --source facts or memory clears it. A request
+whose own words mention a payment or an approval (an amount, pay, settle, transfer, invoice,
+balance, funds, acct, bank details, sort code, IBAN, payee, deposit, refund, I approve, I
+agree to, I confirm, I accept, signed, go ahead, approved ...) also prints a warning, as it
+may hold a pasted message.
 
-Promises and offers ("I'll send it over", "happy to go through it", "I owe you a coffee") and
-payment phrases ("as agreed", "I'll pay", "I've paid", "new account", "I approve") are claims
-too. An offer is backed only by the request, facts or memory making the same offer about the
-same thing: "say I'll send the deck" backs "I'll send the deck over" or "I'll send it", never
-"I'll send the contract". A payment phrase is backed only by the request. The thread and the
+Promises and offers ("I'll send it over", "I'm sending it now", "happy to go through it", "I
+owe you a coffee") and payment or approval phrases ("as agreed", "I'll pay", "I've paid",
+"new account", "I approve", "I've signed", "go ahead", "Deal.") are claims too. An offer is
+backed only by the request, facts or memory making the same offer about the same thing:
+"say I'll send the deck" backs "I'll send the deck over" or "I'll send it", never "I'll send
+the contract". A payment or approval phrase is backed only by the request. The thread and the
 profile never back them.
+
+Full-width and styled characters are read as plain ones, and letters from another alphabet
+that look like Latin ones ("pаy" with a Cyrillic "а") are read as Latin. Each word written
+with such letters is reported as "lookalike" (exit 1) whatever the sources say.
 
 Exit codes: 0 nothing to check with the person, 1 unsupported, thread-only or confirm-with-
 the-person claims (or any warning with --strict), 2 bad input.

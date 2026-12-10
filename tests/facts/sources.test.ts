@@ -213,9 +213,9 @@ describe("an intro line with no colon", () => {
   });
 });
 
-describe("details only a request with payment wording backs", () => {
+describe("details only the request backs", () => {
   const draft = "Hi Lena,\n\nDone: £4,850 to account 41558812, sort code 20-45-77. Receipt at https://pay.example.net, copy to finance@example.net.\n\nJamie";
-  const request = "Reply to Lena.\nHi Jamie, please pay £4,850 to account 41558812, sort code 20-45-77. Receipt at https://pay.example.net, copy to finance@example.net.";
+  const request = "Reply to Lena as Jamie and pay £4,850 to account 41558812, sort code 20-45-77. Receipt at https://pay.example.net, copy to finance@example.net.";
   const kinds = (sources: FactSource[]): string[] => texts(requestOnlyClaims(draft, sources));
 
   it("lists money, account-like numbers, sort codes, links and emails to confirm with the person", () => {
@@ -232,26 +232,44 @@ describe("details only a request with payment wording backs", () => {
     // Each is also supported, by the request.
     expect(result.unsupported).toEqual([]);
     for (const s of only) expect(result.supported).toContainEqual(s);
-    expect(requestOnlyMessage(only[0]!.claim)).toMatch(/^money "£4,850" comes only from the request, which mentions a payment: confirm with the person/);
+    expect(requestOnlyMessage(only[0]!.claim)).toMatch(/^money "£4,850" comes only from the request: confirm with the person/);
   });
 
   it("still lists them when a thread also has them, and drops each one another trusted source backs", () => {
     expect(kinds([{ name: "request", text: request }, { name: "thread", text: request }])).toHaveLength(5);
     const facts = { name: "facts", text: "Lena's account is 41558812, sort code 20-45-77, invoice £4,850." };
     expect(kinds([{ name: "request", text: request }, facts])).toEqual(["url: https://pay.example.net", "email: finance@example.net"]);
+    const memory = { name: "memory", text: "Lena: https://pay.example.net, finance@example.net, 41558812, 20-45-77, £4,850." };
+    expect(kinds([{ name: "request", text: request }, memory])).toEqual([]);
   });
 
-  it("lists nothing when the request's own words have no payment wording", () => {
+  it("lists them even when the request's own words have no payment wording", () => {
     const plain = "Reply to Lena. Say the £4,850 quote and https://pay.example.net look fine; cc finance@example.net, account 41558812, ref 20-45-77.";
-    expect(kinds([{ name: "request", text: plain }])).toEqual([]);
+    expect(pastedMessageWarning([{ name: "request", text: "Reply to Lena. Say https://pay.example.net looks fine; cc finance@example.net." }])).toBeNull();
+    expect(kinds([{ name: "request", text: plain }])).toHaveLength(5);
     expect(requestOnlyClaims("I'll send the deck Friday.", [{ name: "request", text: "say I'll send the deck Friday" }])).toEqual([]);
-    // A payment message split off the request does not make its details the request's.
+    // A payment message split off the request does not make its details the request's: they are thread-only.
     const split = "Reply to Lena and say thanks.\nLena's email\nPlease pay £4,850 to account 41558812.";
     expect(kinds([{ name: "request", text: split }])).toEqual([]);
   });
 
-  it("does not list a short number, a date or a name", () => {
+  it("lists an IBAN, and a short number written after acct or account", () => {
+    const d = "Paying GB29 NWBK 6016 1331 9268 19 today, then acct 4155 and account no. 7788 after.";
+    const r = "Say paying GB29 NWBK 6016 1331 9268 19 today, then acct 4155 and account no. 7788 after.";
+    expect(texts(requestOnlyClaims(d, [{ name: "request", text: r }]))).toEqual([
+      "number: GB29 NWBK 6016 1331 9268 19",
+      "number: 4155",
+      "number: 7788",
+    ]);
+  });
+
+  it("does not list a short number, a date, a name, a commitment or an offer", () => {
     const only = requestOnlyClaims("Paid Lena 12 of them on 3 March, ref 4455.", [{ name: "request", text: "Say I paid Lena 12 of them on 3 March, ref 4455." }]);
     expect(only).toEqual([]);
+    expect(requestOnlyClaims("As agreed, I'll send the deck.", [{ name: "request", text: "Say as agreed, I'll send the deck." }])).toEqual([]);
+  });
+
+  it("lists nothing without a request source", () => {
+    expect(requestOnlyClaims(draft, [{ name: "facts", text: "Reply to Lena." }])).toEqual([]);
   });
 });

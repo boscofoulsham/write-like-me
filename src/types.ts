@@ -92,7 +92,8 @@ export type ClaimKind =
   | "email"
   | "proper-noun" // capitalised names of people, companies, places, products not at sentence start
   | "relationship" // "we met at", "as we discussed", "mutual friend", "you mentioned", "following our call"
-  | "commitment"; // "as agreed", "I'll pay", "sort code", and offers: "I'll send it over", "happy to go through it"
+  | "commitment" // "as agreed", "I'll pay", "sort code", and offers: "I'll send it over", "happy to go through it"
+  | "lookalike"; // a word with lookalike letters from another alphabet: "pаy" with a Cyrillic "а" (never backed)
 
 export interface Claim {
   kind: ClaimKind;

@@ -13,12 +13,18 @@
 //   is an ordinary relationship claim and, when only the thread backs it, a risky thread-only claim instead),
 //   "I confirm" (not "can I confirm"), "I'll pay" / "I will pay", any form of "transfer", "sort code", "account
 //   number", "IBAN" and "new bank details" (also "new details", "updated"/"changed" and "banking"/"payment"/
-//   "account" details). Past payments and approvals too: "I've paid", "I have wired", "I've transferred", "I've
-//   sent the payment" (sent needs a payment word or an amount after it: "I've sent the deck" is not one), "wired" /
-//   "wire it", "new payee", "new account", "I approve", "I agree to", "payment is on its way" (also sent, done,
-//   made) and "release the funds" (also goods, payment).
-// - Known limits: other ways of agreeing to pay ("happy to settle up") are not payment phrases ("I'll send the
-//   money" is an offer, see offer.ts). The amounts, account numbers and dates in such a sentence are still claims,
+//   "account" details). "I'll pay" also covers "I'll settle" and "I'll remit", and "will pay / settle / remit"
+//   with no subject at the start of a clause ("Yes, will settle the balance"). Past payments and approvals too:
+//   "I've paid", "I have wired", "I've transferred", "I've sent the payment" (sent needs a payment word or an amount
+//   after it: "I've sent the deck" is not one), "wired" / "wire it", "new payee", "new account", "I approve", "I
+//   agree to", "I accept", "I've signed" / "I signed" (not "signed up", "signed off"), "I've accepted", "I've
+//   approved", "consider it approved" (also agreed, signed, confirmed), "consider it done" (also sorted, handled,
+//   paid), "go ahead" (not "go ahead and ...", which is an offer, nor "we'll go ahead" or "if they go ahead"),
+//   "Deal." as a sentence and "it's a deal", "payment is on its way" (also sent, done, made) and "release the funds"
+//   (also goods, payment).
+// - Known limits: other ways of agreeing ("happy to settle up", "sounds good, let's do it", "yes to all of the
+//   above", "works for me", "approved." alone, "signed and returned") are not payment phrases ("I'll send the money"
+//   is an offer, see offer.ts). The amounts, account numbers and dates in such a sentence are still claims,
 //   and when only the thread backs them they are risky thread-only claims (see riskyThreadOnly in check.ts).
 
 /** Canonical keys: two phrases with the same key are "the same phrase" for the request check. */
@@ -42,18 +48,36 @@ export type CommitmentKey =
   | "i approve"
   | "i agree to"
   | "payment sent"
-  | "release the funds";
+  | "release the funds"
+  | "i have signed"
+  | "i have accepted"
+  | "i have approved"
+  | "i accept"
+  | "consider it approved"
+  | "consider it done"
+  | "go ahead"
+  | "deal";
 
 interface CommitmentPattern {
   key: CommitmentKey;
   re: RegExp;
   /** Rejects a match from the text just before it ("can I confirm" is a question, not a confirmation). */
   rejectBefore?: RegExp;
+  /** Keeps a match only when the text just before it matches ("will settle" with no subject starts a clause). */
+  requireBefore?: RegExp;
 }
 
 // "can I confirm", "do I approve", "if I agree to": a question or a condition, not the writer's word.
 const QUESTION_BEFORE = /\b(?:can|could|may|shall|should|would|do|did|how|where|when|what|why|if|whether)[ \t]{1,3}$/i;
 const HAVE = String.raw`\bI(?:'ve|[ \t]+have)[ \t]+(?:now[ \t]+|just[ \t]+|already[ \t]+|also[ \t]+)?`;
+// "I've signed", "I have now approved", and the simple past "I signed", "I accepted".
+const DID = String.raw`\bI(?:'ve|[ \t]+have)?[ \t]+(?:now[ \t]+|just[ \t]+|already[ \t]+|also[ \t]+|formally[ \t]+)?`;
+// A clause with no subject of its own: "Yes, will settle it today", "and will pay on Friday".
+const CLAUSE_START = /(?:^|[.!?;:,\n][ \t"')\]]*|\b(?:and|then|so|yes|ok|okay|sure)[ \t,]+)$/i;
+// "We'll go ahead", "if they go ahead", "decided to go ahead": someone else's plan or a condition, not a yes. "Happy
+// for you to go ahead" is still one.
+const NOT_GO_AHEAD_BEFORE =
+  /(?:\b(?:I|we|they|he|she|it|I'll|we'll|they'll|will|would|could|should|might|did|didn't|don't|doesn't|not|never|if|whether|before|until|unless|can't|cannot|won't|wouldn't|shall)|(?<!\byou[ \t]{1,3})\bto)[ \t]{1,3}$/i;
 
 // Every pattern starts on a fixed word and uses bounded quantifiers only, so each runs in linear time.
 const PATTERNS: readonly CommitmentPattern[] = [
@@ -64,7 +88,16 @@ const PATTERNS: readonly CommitmentPattern[] = [
     re: /\bI[ \t]+(?:can[ \t]+)?confirm\b/gi,
     rejectBefore: QUESTION_BEFORE,
   },
-  { key: "i will pay", re: /\bI(?:'ll|[ \t]+will|[ \t]+shall)[ \t]+(?:now[ \t]+|then[ \t]+|also[ \t]+)?pay\b/gi },
+  // "I'll pay", "I will settle the balance", "I'll remit": not "I'll settle in" or "settle for less".
+  {
+    key: "i will pay",
+    re: /\bI(?:'ll|[ \t]+will|[ \t]+shall)[ \t]+(?:now[ \t]+|then[ \t]+|also[ \t]+|just[ \t]+)?(?:pay|remit|settle(?![ \t]+(?:in|into|down|for|on|back)\b))\b/gi,
+  },
+  {
+    key: "i will pay",
+    re: /\bwill[ \t]+(?:now[ \t]+|then[ \t]+|also[ \t]+|just[ \t]+)?(?:pay|remit|settle(?![ \t]+(?:in|into|down|for|on|back)\b))\b/gi,
+    requireBefore: CLAUSE_START,
+  },
   { key: "transfer", re: /\btransfer(?:s|red|ring)?\b/gi },
   { key: "sort code", re: /\bsort[ \t-]?codes?\b/gi },
   { key: "account number", re: /\baccount[ \t]+(?:number|no\.?|#)(?![\p{L}])/giu },
@@ -94,6 +127,24 @@ const PATTERNS: readonly CommitmentPattern[] = [
     re: /\bpayment(?:'s|[ \t]+is|[ \t]+has[ \t]+been|[ \t]+was)?[ \t]+(?:on[ \t]+its[ \t]+way|sent|done|made)\b/gi,
   },
   { key: "release the funds", re: /\brelease[ \t]+(?:the[ \t]+)?(?:funds|goods|payment)\b/gi },
+  // Past approvals and agreements: "I've signed the contract", "I accepted the offer", "I have approved it". Not "I
+  // signed up for", "signed off" or "signed in".
+  {
+    key: "i have signed",
+    re: new RegExp(String.raw`${DID}signed\b(?![ \t]+(?:up|off|in|out|on|for)\b)`, "gi"),
+    rejectBefore: QUESTION_BEFORE,
+  },
+  { key: "i have accepted", re: new RegExp(String.raw`${DID}accepted\b`, "gi"), rejectBefore: QUESTION_BEFORE },
+  { key: "i have approved", re: new RegExp(String.raw`${DID}approved\b`, "gi"), rejectBefore: QUESTION_BEFORE },
+  { key: "i accept", re: /\bI[ \t]+(?:fully[ \t]+|hereby[ \t]+|happily[ \t]+|gladly[ \t]+)?accept\b/gi, rejectBefore: QUESTION_BEFORE },
+  { key: "consider it approved", re: /\bconsider[ \t]+(?:it|this|that)[ \t]+(?:approved|agreed|accepted|signed|confirmed)\b/gi },
+  { key: "consider it done", re: /\bconsider[ \t]+(?:it|this|that)[ \t]+(?:done|sorted|handled|paid|settled)\b/gi },
+  // "Yes, go ahead", "please go ahead with the order", "happy for you to go ahead": not "I'll go ahead and send it"
+  // (an offer, offer.ts) or "if we go ahead".
+  { key: "go ahead", re: /\bgo[ \t]+ahead\b(?![ \t]+and\b)/gi, rejectBefore: NOT_GO_AHEAD_BEFORE },
+  // "Deal." or "Deal!" as a sentence of its own, and "it's a deal".
+  { key: "deal", re: /(?<=^|[.!?,][ \t]{1,3}|\n[ \t]{0,3})deal(?=[ \t]*[.!]|[ \t]*$)/gim },
+  { key: "deal", re: /\b(?:it's|that's|it[ \t]+is|that[ \t]+is)[ \t]+a[ \t]+deal\b/gi },
 ];
 
 export interface CommitmentMatch {
@@ -108,7 +159,9 @@ export function findCommitments(text: string): CommitmentMatch[] {
   for (const p of PATTERNS) {
     p.re.lastIndex = 0;
     for (const m of text.matchAll(p.re)) {
-      if (p.rejectBefore && p.rejectBefore.test(text.slice(Math.max(0, m.index - 20), m.index))) continue;
+      const back = text.slice(Math.max(0, m.index - 24), m.index);
+      if (p.rejectBefore && p.rejectBefore.test(back)) continue;
+      if (p.requireBefore && !p.requireBefore.test(back)) continue;
       all.push({ key: p.key, start: m.index, end: m.index + m[0].length });
     }
   }

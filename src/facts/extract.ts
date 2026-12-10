@@ -5,6 +5,8 @@
 // claims, so a later extractor never re-reads them: placeholders and idioms, greeting names, emails and links,
 // money, percentages, phone numbers, dates, numbers, commitment phrases and offers, proper nouns. Relationship
 // phrases run last and may overlap the others ("Max suggested I reach out" is both a name and a relationship claim).
+// In a draft, every word prepare folded from lookalike letters ("pаy" with a Cyrillic "а") is also a claim of kind
+// "lookalike" that no source backs: a person does not type one, so it is reported.
 //
 // Every regex here is anchored on a fixed character class or word, uses bounded or unambiguous quantifiers and
 // only fixed-width look-behinds, so extraction is linear in the length of the text. Look-behinds that would need
@@ -69,7 +71,8 @@ export type Norm =
   | { t: "email"; value: string }
   | { t: "name"; tokens: string[] }
   | { t: "relationship"; type: RelType; phrase: string }
-  // A bank sort code ("20-45-77"), kept whole so it is one claim; value is its digits.
+  // A bank sort code ("20-45-77") or an IBAN, kept whole so it is one claim; value is its digits (a sort code) or
+  // its letters and digits without spaces (an IBAN).
   | { t: "ident"; value: string }
   // A phone number, kept whole so it is one claim; value is its digits, a UK "+44" folded to "0".
   | { t: "phone"; value: string }
@@ -77,7 +80,10 @@ export type Norm =
   | { t: "commitment"; key: CommitmentKey }
   // An offer or promise to do something later ("I'll send it over", "happy to go through it"): see offer.ts. key is
   // the verb group, object the content words after the verb ([] for "it" or nothing).
-  | { t: "offer"; key: string; object: string[] };
+  | { t: "offer"; key: string; object: string[] }
+  // A word written with lookalike letters from another alphabet ("pаy" with a Cyrillic "а"): see confusables.ts.
+  // word is the word as folded to Latin. No source ever backs one.
+  | { t: "lookalike"; word: string };
 
 /** A claim with its span in the prepared text and its normalised value. */
 export interface Detailed {
@@ -138,6 +144,8 @@ export function normKey(n: Norm): string {
       return `commitment:${n.key}`;
     case "offer":
       return `offer:${n.key}:${n.object.join(" ")}`;
+    case "lookalike":
+      return `lookalike:${n.word}`;
   }
 }
 
@@ -247,6 +255,8 @@ const RE = {
   vague: /\b(?:dozens|hundreds|thousands|millions|billions)\b/gi,
   // A UK sort code: three pairs of digits joined by hyphens. A valid dd-mm-yy date was already taken as a date.
   sortCode: /(?<![\p{L}\p{N}_.,/:-])\d{2}-\d{2}-\d{2}(?![\p{L}\p{N}]|-\d)/gu,
+  // An IBAN, written whole or in groups of four: "GB29 NWBK 6016 1331 9268 19". See extractIbans for the checks.
+  iban: /(?<![\p{L}\p{N}_.@/-])[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?(?![\p{L}\p{N}_@])/gu,
   numWords: new RegExp(String.raw`(?<![\p{L}\p{N}])${PHRASE}`, "giu"),
   numDigits: new RegExp(
     String.raw`(?<![\p{L}\p{N}_.,#\u00A3$\u20AC\u00A5/:@'])(?<!\p{L}-)(?<num>${NUM})(?<suf>\p{L}{1,6})?(?<plus>\+)?(?![\p{L}\p{N}])`,
@@ -357,6 +367,19 @@ function extractLinks(st: State): void {
     if (RE.urlScheme.test(body) || RE.urlBare.test(body)) {
       add(st, "url", start, end, { t: "url", value: normaliseUrl(body) });
     }
+  });
+}
+
+/**
+ * IBANs: two capital letters, two check digits, then 11 to 30 letters and digits (15 to 34 in all) with at least 8
+ * digits, so a product code or a shouted word is not one. Kept whole as one claim, like a sort code; value is the
+ * IBAN without spaces.
+ */
+function extractIbans(st: State): void {
+  each(RE.iban, st.text, (m) => {
+    const compact = m[0].replace(/ /g, "");
+    if (compact.length < 15 || compact.length > 34 || (compact.match(/\d/g)?.length ?? 0) < 8) return;
+    add(st, "number", m.index, m.index + m[0].length, { t: "ident", value: compact });
   });
 }
 
@@ -875,6 +898,7 @@ export function extractDetailed(raw: string, mode: Mode): Extraction {
   maskPlaceholders(st);
   if (mode === "draft") extractGreetingNames(st);
   extractLinks(st);
+  extractIbans(st);
   extractMoney(st);
   extractPercent(st);
   extractPhones(st);
@@ -898,6 +922,11 @@ export function extractDetailed(raw: string, mode: Mode): Extraction {
       if (c && c[0] < r.end) continue;
       const phrase = st.text.slice(r.start, r.end).toLowerCase().replace(/\s+/g, " ");
       st.items.push({ kind: "relationship", start: r.start, end: r.end, norm: { t: "relationship", type: r.type, phrase } });
+    }
+    // Words written with lookalike letters, folded by prepare. They take no span: the folded word still counts for
+    // every other claim ("As аgreed" is also the commitment "As agreed").
+    for (const [start, end] of prepared.lookalikes) {
+      st.items.push({ kind: "lookalike", start, end, norm: { t: "lookalike", word: st.text.slice(start, end).toLowerCase() } });
     }
   }
   return { prepared, items: st.items };

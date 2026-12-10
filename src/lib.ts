@@ -1,6 +1,7 @@
 // The library entry point (package.json "exports"): the tell checker, the fact checker and the profile loader, for
 // code that wants them without the CLI. Everything here is plain TypeScript run by Node's type stripping, so import it
-// from a clone (or a dependency) with Node 22.18+ outside node_modules, or with a loader such as tsx or vitest.
+// from inside a clone with Node 22.18+ (Node does not strip types under node_modules, so as an installed dependency it
+// needs a loader such as tsx, or vitest).
 export { activeRules, checkText } from "./tells/check.ts";
 export { formatJson, formatSarif, formatText } from "./tells/report.ts";
 export type { FileResult } from "./tells/report.ts";
