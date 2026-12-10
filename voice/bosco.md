@@ -105,15 +105,6 @@ samples:
     context: The background part of a job application
     text: |-
       I graduated from Oxford with a Double First in E&M and came 1st in my year for Management. Between 16 and 18 I founded and ran Demuth & Co, making {number} in revenue at a {number} operating margin. More recently I built Motily, my fertility app, on my own with AI, and it's now {app_store_ranking}. I've also open sourced AI agent repos on GitHub ({link}). Right now I'm a Founder's Associate at {company}, running a new vertical end to end, and I landed a {number} launch sponsor LOI after just 2 weeks.
-  - channel: application-answer
-    context: The closing part of a job application
-    text: |-
-      I'm on a 1-week notice period, so I'm ready to start as soon as you need me.
-
-      Thanks so much for considering my application.
-
-      Best,
-      Bosco
   - channel: linkedin-note
     context: To a founder after applying
     text: |-
