@@ -68,15 +68,15 @@ describe("adversarial inputs run in linear time", () => {
       checkFacts(REALISTIC, [{ name: "big", text }]);
       checkFacts(text.slice(0, 20_000), [{ name: "small", text: REALISTIC }]);
       const ms = performance.now() - t0;
-      expect(ms).toBeLessThan(1000);
+      expect(ms).toBeLessThan(3000);
     });
   }
 
-  it("a 200 KB realistic draft checked against a 200 KB source finishes in under a second", () => {
+  it("a 200 KB realistic draft checked against a 200 KB source finishes in under three seconds", () => {
     const big = SHAPES.realistic as string;
     const t0 = performance.now();
     const result = checkFacts(big, [{ name: "facts", text: big }]);
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(performance.now() - t0).toBeLessThan(3000);
     expect(result.unsupported).toEqual([]);
   });
 
@@ -88,7 +88,7 @@ describe("adversarial inputs run in linear time", () => {
     const source = fill("aaaa ");
     const t0 = performance.now();
     const result = checkFacts(draft, [{ name: "s", text: source }]);
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(performance.now() - t0).toBeLessThan(3000);
     expect(result.claims.length).toBeGreaterThan(5000);
   });
 
@@ -97,7 +97,7 @@ describe("adversarial inputs run in linear time", () => {
     const dates = Array.from({ length: 6000 }, (_, i) => `${(i % 28) + 1} March ${1900 + (i % 200)}, `).join("");
     const t0 = performance.now();
     checkFacts(amounts + dates, [{ name: "s", text: amounts + dates }]);
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(performance.now() - t0).toBeLessThan(3000);
   });
 });
 

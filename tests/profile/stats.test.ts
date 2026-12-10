@@ -343,10 +343,11 @@ describe("styleStats: run time", () => {
     ["one long word", "a".repeat(1_000_000)],
     ["dots", "a.".repeat(500_000)],
     ["plus signs", "+a".repeat(500_000)],
-  ])("measures a 1 MB sample (%s) in under a second", (_label, text) => {
+  ])("measures a 1 MB sample (%s) in under five seconds", (_label, text) => {
+    // About 0.3 s locally; the quadratic version took minutes. The margin is for slow shared CI runners.
     const start = performance.now();
     styleStats([s(text)]);
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(performance.now() - start).toBeLessThan(5000);
   });
 
   it("still leaves email addresses out of own phrases", () => {

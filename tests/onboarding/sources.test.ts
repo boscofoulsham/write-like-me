@@ -372,14 +372,14 @@ describe("memory helpers", () => {
     const line = '\u201Cone" then \u201Ctwo" then "three"';
     expect(findQuotes(line).map((q) => line.slice(q.start, q.end))).toEqual(["one", "two", "three"]);
   });
-  it("findQuotes is linear on a long line of openers with no closer (1 MB in under 1 s)", () => {
+  it("findQuotes is linear on a long line of openers with no closer (1 MB in under 3 s)", () => {
     // Was quadratic: every curly opener searched the rest of the line for a closer (29.8 s on 256 KB).
     const MB = 1024 * 1024;
     for (const unit of ['\u201Ca" ', "\u201Ca ", '"a ', " 'a", " 'ab"]) {
       const line = unit.repeat(Math.ceil(MB / unit.length));
       const t0 = performance.now();
       findQuotes(line);
-      expect(performance.now() - t0, JSON.stringify(unit)).toBeLessThan(1000);
+      expect(performance.now() - t0, JSON.stringify(unit)).toBeLessThan(3000);
     }
   });
   it("readMemory skips a line over 20,000 characters and reports it as too long", () => {
@@ -387,7 +387,7 @@ describe("memory helpers", () => {
     const md = `${long}\n- [stated] approved post: "one two three four five six seven eight"`;
     const t0 = performance.now();
     const report = readMemoryReport("- [stated] " + '\u201Ca" '.repeat(300_000) + "\n" + md, "m");
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(performance.now() - t0).toBeLessThan(3000);
     expect(report.dropped).toEqual([
       { id: "m-line-1", reason: "too-long" },
       { id: "m-line-2", reason: "too-long" },

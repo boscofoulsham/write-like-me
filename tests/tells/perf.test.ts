@@ -1,4 +1,4 @@
-// Every regex in the checker must be linear time: hostile 200 KB inputs must each finish in under a second.
+// Every regex in the checker must be linear time: hostile 200 KB inputs must each finish in under three seconds (about 0.2 s locally; the budget allows for slow shared CI runners, and a quadratic regex takes minutes).
 import { describe, expect, it } from "vitest";
 import { checkText } from "../../src/tells/check.ts";
 import { formatSarif } from "../../src/tells/report.ts";
@@ -58,12 +58,12 @@ describe("linear time on hostile input", () => {
     "dm",
   );
   for (const [name, text] of Object.entries(INPUTS)) {
-    it(`${name} (200 KB) in under a second`, () => {
+    it(`${name} (200 KB) in under three seconds`, () => {
       for (const c of [{}, ctx]) {
         const t0 = performance.now();
         const r = checkText(text, c);
         formatSarif([{ file: "x.txt", result: r }]);
-        expect(performance.now() - t0).toBeLessThan(1000);
+        expect(performance.now() - t0).toBeLessThan(3000);
       }
     });
   }

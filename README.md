@@ -94,10 +94,12 @@ And build a profile from your own messages (this one is fictional). It prints th
 ```bash
 node src/cli.ts profile build --name Jamie --paste examples/my-messages.txt
 node src/cli.ts profile build --name Jamie --paste examples/my-messages.txt --write --out private/jamie.md
+# Now open private/jamie.md in any editor, read it, and replace the register: line with a few
+# words on your tone, for example  register: "warm, informal, brief"
 node src/cli.ts profile approve private/jamie.md
 ```
 
-Before you approve, open the file and replace the `register:` placeholder with a few words on your tone (approve reminds you if you forget). `--write` refuses to overwrite an existing file unless you add `--force`. `profile approve` marks the profile as read and approved by you; `package` refuses a profile that is not. `private/` is git-ignored, so your profile stays out of any commit.
+`profile approve` reminds you if the register is still the placeholder. `--write` creates `private/` if needed and refuses to overwrite an existing file unless you add `--force`. `profile approve` marks the profile as read and approved by you; `package` refuses a profile that is not. `private/` is git-ignored, so your profile stays out of any commit.
 
 `voice/bosco.md` is the maintainer's own profile, used here as a worked example. Use your own once you have built it.
 
@@ -111,7 +113,7 @@ The skill is [skills/write-like-me/SKILL.md](skills/write-like-me/SKILL.md). It 
   ```bash
   mkdir -p ~/.claude/skills
   cp -R skills/write-like-me ~/.claude/skills/
-  cp private/jamie.md ~/.claude/skills/write-like-me/profile.md   # your own profile
+  cp private/jamie.md ~/.claude/skills/write-like-me/profile.md   # your profile from the quick start
   ```
 - **Claude apps**: `node src/cli.ts package --profile private/jamie.md --out dist/write-like-me.skill`, then upload the `.skill` file as a skill. A package with a profile holds your samples, so keep it private; without `--profile` it is safe to share.
 - More in [docs/install.md](docs/install.md).

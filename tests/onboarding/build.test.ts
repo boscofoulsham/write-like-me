@@ -81,7 +81,7 @@ describe("buildProfileDraft", () => {
     expect(r.review.some((n) => n.includes("British"))).toBe(true);
     expect(r.review.some((n) => n.startsWith("Register is a placeholder"))).toBe(true);
     expect(r.review.some((n) => n.includes("1 name with {name}"))).toBe(true);
-    expect(r.review[r.review.length - 1]).toBe("Nothing has been saved yet. Read the profile, fix anything that is wrong, then save it.");
+    expect(r.review[r.review.length - 1]).toBe("Read the profile and fix anything that is wrong before you approve it with `profile approve`.");
     for (const note of r.review) expect(note).not.toMatch(/\u2014/);
   });
 

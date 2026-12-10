@@ -363,7 +363,7 @@ export function buildProfileDraftWith(input: BuildInput, deps: BuildDeps): Build
     provenance: { sources, anonymised: true, reviewed_by_person: false, built: input.today },
   });
 
-  review.push("Nothing has been saved yet. Read the profile, fix anything that is wrong, then save it.");
+  review.push("Read the profile and fix anything that is wrong before you approve it with `profile approve`.");
 
   const body = [
     "## Notes for the agent",
