@@ -85,6 +85,26 @@ claims:
     level: uplift
     persona: bosco
     note: The only persona where the skill beat the profile alone on style; 2 judge samples only.
+  # Skill vs plain, with profiles built by `profile build` from each persona's samples and approved without edits.
+  - id: style-uplift-vs-plain-auto-profiles
+    run: evals/runs/test-autoprofile-2026-12-10.json
+    baseline: plain
+    question: style
+    level: uplift
+    note: Tests the onboarding pipeline end to end. The built profiles keep the same samples as the hand-written ones.
+  - id: ai-uplift-vs-plain-auto-profiles
+    run: evals/runs/test-autoprofile-2026-12-10.json
+    baseline: plain
+    question: ai
+    level: uplift
+  - id: faith-no-harm-vs-plain-auto-profiles-audited
+    run: evals/runs/test-autoprofile-2026-12-10.json
+    baseline: plain
+    question: faith
+    level: no-harm
+    audited: true
+    audit_sha256: "599aa263213b5782b2a6e73eed24f04c173896c5fd768559bad061f248e001b5"
+    note: Audited counts are skill 2 and plain 23 of 54.
 # Not claimed, because the evidence does not support it:
 # - style or ai against the profile alone across all personas (style 23 won, 27 lost, 4 tied: no difference;
 #   for Alex the profile alone won 15 to 3). The voice gain comes mostly from the profile, not the skill.

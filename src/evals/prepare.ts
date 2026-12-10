@@ -144,7 +144,7 @@ export function withFileList(instruction: string, group: string, files: string[]
 function generatorInstruction(work: string): string {
   return [
     `You are a writer in a blind writing evaluation. Your packets are the .md files in ${work}/gen/{GROUP}/.`,
-    "Each packet is a complete, self-contained request. For each packet <id>.md in that folder:",
+    "Each packet is a complete, self-contained request. Handle them one at a time: read one packet, write its answer, and only then read the next. For each packet <id>.md in that folder:",
     "1. Read it and do what it asks, using only what is in that packet.",
     `2. Write only the finished message text to ${work}/answers/<id>.md (same <id>). No heading, no notes, no quotation marks around it, no explanation.`,
     "Rules: handle each packet on its own, as if it were the only one. Do not read any other file or folder under",

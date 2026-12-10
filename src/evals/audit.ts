@@ -1,5 +1,5 @@
-// The faithfulness audit overlay: evals/runs/<run>.faith-audit.yml, written by a person (or a reviewer) who checked the
-// faith judge's verdicts by hand. The run file itself is never edited: report shows the judge's counts and the audited
+// The faithfulness audit overlay: evals/runs/<run>.faith-audit.yml, written by whoever re-checked the faith
+// judge's verdicts (for the committed runs, fresh blind Claude subagents; each file's header says who). The run file itself is never edited: report shows the judge's counts and the audited
 // counts side by side, and a faith claim uses the audited counts only when it says `audited: true`.
 //
 // Precision: every hard fail of the run (a draft the judge marked invented) must have an entry, upheld or overturned,

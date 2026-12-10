@@ -260,8 +260,10 @@ persona, and lists each hard fail with the quoted statements. It is a count, not
 in the draft are flagged (the judge may have paraphrased or misread).
 
 **Faith audit overlay.** The judge can be wrong both ways: it can call a greeting a fact (a false hard fail), and it can
-miss an invented fact. A person (or a fresh reviewer) who checks the judge by hand records the result next to the run
-file, in `evals/runs/<name>.faith-audit.yml` (the run file itself is never edited):
+miss an invented fact. A second check of the judge records its result next to the run file, in
+`evals/runs/<name>.faith-audit.yml` (the run file itself is never edited). The committed audits were made by fresh Claude
+Code subagents (Opus) that saw each draft with its sources but not its condition, not by a person; each file's header
+says who checked what:
 
 ```yaml
 version: 1
@@ -418,9 +420,8 @@ to the test.) The test also checks every other profiles folder recorded in a run
 - `corpus-fp 0.05 0.08`: the share of texts in `evals/corpus/human/*.jsonl` with at least one generic error finding is
   at most 0.05, and the share with at least one generic warning finding is at most 0.08, with the share per rule
   printed for both levels. The thresholds are provisional;
-- `readme-numbers`: the README's key numbers match the run files. Of the run files named in `evals/claims.yml` it takes
-  the latest per baseline (by `meta.date`, then file name), recomputes style and ai won, lost and tied from the stored
-  verdicts, and requires one README table row per run (a line starting with `|`) that holds the style numbers and,
+- `readme-numbers`: the README's key numbers match the run files. For every run file named in `evals/claims.yml` it
+  recomputes style and ai won, lost and tied from the stored verdicts, and requires one README table row per run (a line starting with `|`) that holds the style numbers and,
   after them, the ai numbers, each written `<won>, <lost>, <tied>`;
 - `runs-fresh`: every run file named in `evals/claims.yml` is fresh;
 - `claims-gate`: every claim holds.

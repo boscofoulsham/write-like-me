@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { parseProfile } from "../profile/load.ts";
 import { completenessProblems, computeFlags, computeResults } from "./analyse.ts";
 import { inputsChangedSincePrepare, loadWork, readAnswers } from "./judge.ts";
-import { type MetricsContext, draftMetrics } from "./metrics.ts";
+import { type MetricsContext, draftMetrics, runCheck } from "./metrics.ts";
 import { DEFAULT_PROFILES_DIR, readJudgeSamples, readPersonaFacts, readProfileText } from "./personas.ts";
 import { conditionsFor } from "./prompts.ts";
 import { RUN_SCHEMA, type RunFile, RunFileSchema } from "./runfile.ts";
@@ -19,6 +19,26 @@ import { JudgeKey, JudgeManifest, type JudgeType, metaProfilesDir, paths, readJs
  * Builds the metric context (task, facts, profile) for each task, with the profiles from the folder the conditions saw
  * (relative to root, default voice). Throws if a profile does not parse.
  */
+/**
+ * Answers that look as if they were written for another task: the draft fails most of its own task's "mentions" checks
+ * while passing every one (at least two) of another task's. This catches a generator that wrote an answer into the
+ * wrong packet file, which would otherwise be judged against the wrong request.
+ */
+export function misplacedAnswers(outputs: ReadonlyArray<{ task: string; run: number; condition: string; text: string }>, tasks: readonly LoadedTask[]): string[] {
+  const mentions = new Map(tasks.map((t) => [t.task.id, t.task.checks.filter((c) => c.type === "mentions")]));
+  const passRate = (text: string, id: string): number => {
+    const cs = mentions.get(id) ?? [];
+    return cs.length === 0 ? 1 : cs.filter((c) => runCheck(text, c).pass).length / cs.length;
+  };
+  const out: string[] = [];
+  for (const o of outputs) {
+    if (o.text.trim() === "" || passRate(o.text, o.task) >= 0.5) continue;
+    const other = tasks.find((t) => t.task.id !== o.task && (mentions.get(t.task.id)?.length ?? 0) >= 2 && passRate(o.text, t.task.id) === 1);
+    if (other) out.push(`${o.task} run ${o.run} ${o.condition}: the answer reads as if written for ${other.task.id}. Regenerate that packet.`);
+  }
+  return out;
+}
+
 export function metricsContexts(root: string, tasks: readonly LoadedTask[], profilesDir: string = DEFAULT_PROFILES_DIR): Map<string, MetricsContext> {
   const personas = [...new Set(tasks.map((t) => t.task.persona))].sort() as Persona[];
   const per = new Map<string, Omit<MetricsContext, "task">>();
@@ -138,6 +158,8 @@ export function scoreWork(o: ScoreOptions): RunFile {
     voice,
     faith,
   };
+  const misplaced = misplacedAnswers(outputs, tasks);
+  if (misplaced.length > 0) throw new EvalError(`some answers look misplaced:\n${limitList(misplaced)}`);
   const problems = completenessProblems(core, core.tasks);
   if (problems.length > 0) throw new EvalError(`the run is incomplete:\n${limitList(problems)}`);
   const run: RunFile = {

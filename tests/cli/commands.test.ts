@@ -507,6 +507,14 @@ describe("profile build", () => {
     expect(await readFile(out, "utf8")).toContain("RENDERED PROFILE");
   });
 
+  it("--write creates the --out folder if it does not exist", async () => {
+    const f = await tmp.file("p.txt", "hi");
+    const out = join(tmp.dir, "private", "nested", "voice.md");
+    const r = await run(["profile", "build", "--name", "Sam", "--paste", f, "--out", out, "--write"]);
+    expect(r.code).toBe(0);
+    expect(await readFile(out, "utf8")).toContain("RENDERED PROFILE for Sam");
+  });
+
   it("refuses input files over 50 MB", async () => {
     const f = await tmp.file("big.txt", "");
     await truncate(f, 51 * 1024 * 1024);

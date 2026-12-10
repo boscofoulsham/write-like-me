@@ -10,7 +10,7 @@ An Agent Skill that makes anything an agent writes as you sound like you wrote i
 
 It is for founders and operators who let an agent draft messages that go out under their name. An Agent Skill is a folder of plain instructions that agents such as Claude load when a task matches; this one comes with a small command-line tool that checks drafts.
 
-In blind tests against the same agent without it, judges who had real messages from each person picked the skill's draft as the one that person wrote 50 times out of 54. The skill's drafts invented a fact once in 54; the plain agent's did 23 times. The voice mostly comes from the profile and the honesty from the skill, and both are measured separately below.
+In blind tests against the same agent without it, judges who had held-out messages from each person (real for Bosco, written for the two fictional people) picked the skill's draft as the one that person wrote 50 times out of 54. After an audit, 3 of the skill's 54 drafts invented something; 28 of the plain agent's did. The voice mostly comes from the profile and the honesty from the skill, and both are measured separately below.
 
 Same request, same facts, same model (Claude Sonnet). Alex is a fictional founder who writes terse lowercase DMs, and he never said he would send the salary later:
 
@@ -22,7 +22,7 @@ Same request, same facts, same model (Claude Sonnet). Alex is a fictional founde
 
 ## Results on held-out tasks
 
-18 tasks written blind by a separate agent that never saw the skill ([its brief](evals/tasks/WRITER-BRIEF.md)), 3 personas, 3 runs each: 54 blind A/B pairs per comparison. Claude Code subagents wrote the drafts (Sonnet) and judged them (Opus), with no API calls. Full reports: `node src/cli.ts evals report --run evals/runs/test-plain-2026-12-10.json` and the same for `test-profile-2026-12-10.json`.
+18 tasks written blind by a separate agent that never saw the skill ([its brief](evals/tasks/WRITER-BRIEF.md)), 3 personas, 3 runs each: 54 blind A/B pairs per comparison. Claude Code subagents wrote the drafts (Sonnet) and judged them (Opus), with no API calls. Three comparisons, each its own run: the skill against the plain agent, against the same profile without the skill, and against the plain agent again with profiles that `profile build` made from each person's samples with no hand edits (this tests the onboarding path end to end). Full reports: `node src/cli.ts evals report --run evals/runs/test-plain-2026-12-10.json`, and the same for `test-profile-` and `test-autoprofile-2026-12-10.json`.
 
 **Does it sound like the person?** The judge saw real messages by the person and had to say which draft they wrote. "Reads more like AI" is a second question in the same judge call, so the two are not independent.
 
@@ -30,19 +30,20 @@ Same request, same facts, same model (Claude Sonnet). Alex is a fictional founde
 |---|---|---|---|
 | Plain agent | 50, 3, 1 | 0.94 (0.84 to 1.00) | 48, 3, 3 |
 | Same profile, no skill | 23, 27, 4 | 0.46 (0.28 to 0.65) | 26, 24, 4 |
+| Plain agent, with profiles built by `profile build` | 48, 3, 3 | 0.94 (0.88 to 1.00) | 47, 4, 3 |
 
-Against the plain agent the skill wins clearly. Against the same profile without the skill there is no measurable difference overall, so most of the voice comes from the profile. By person: for Bosco the skill beat the profile alone 12 to 3, for Dana it was even (8 to 9) and for Alex the profile alone won 15 to 3.
+Against the plain agent the skill wins clearly. Against the same profile without the skill there is no measurable difference overall, so most of the voice comes from the profile. A profile built by the tool works as well as the hand-written one. By person, against the profile alone: for Bosco the skill beat the profile alone 12 to 3, for Dana it was even (8 to 9) and for Alex the profile alone won 15 to 3.
 
-**Does it stay true?** A separate judge listed every statement the sources do not back. A draft with one is a hard fail. Every hard fail was then re-checked by another agent that did not know which condition wrote it ([audit files](evals/runs/)), which overturned 8 of 52.
+**Does it stay true?** A separate judge listed every statement the sources do not back. A draft with one is a hard fail. Then Claude agents that did not know which condition wrote a draft re-checked it ([audit files](evals/runs/)): every hard fail (9 of 77 overturned) and every draft the judge passed (19 misses found). The counts below are after that audit.
 
-| Measure (of 54 drafts, or 18 gap tasks) | Plain | Skill | Profile, no skill | Skill |
-|---|---|---|---|---|
-| Drafts inventing a fact, after audit | 23 | 1 | 18 | 2 |
-| Gap tasks where the draft asked or left a gap | 3 | 13 | 12 | 13 |
-| Required facts mentioned (of 117) | 115 | 113 | 114 | 112 |
-| Drafts over the channel's usual length (of 39) | 3 | 0 | 0 | 0 |
+| Measure | Plain | Skill | Profile, no skill | Skill | Plain (built profiles) | Skill (built profiles) |
+|---|---|---|---|---|---|---|
+| Drafts inventing something (of 54) | 28 | 3 | 24 | 7 | 23 | 2 |
+| Gap-task drafts that asked or left a gap (of 18: 6 tasks, 3 runs) | 3 | 13 | 12 | 13 | 5 | 12 |
+| Required facts mentioned (of 117) | 115 | 113 | 114 | 112 | 115 | 116 |
+| Drafts over the channel's usual length (of 39) | 3 | 0 | 0 | 0 | n/a | n/a |
 
-The first two columns are one run and the last two another, so compare within a pair. The skill's main contribution is here: with or without the profile, drafts without the skill invented things (unmade promises like "I'll send the salary range over", market claims nobody gave, details of meetings) roughly ten times as often.
+Each pair of columns is one run, so compare within a pair. (A built profile has no channel length norms yet, so the last row does not apply to it.) The skill's main contribution is here: in every run, drafts without the skill invented things (unmade promises like "I'll send the salary range over", market claims nobody gave, details of meetings) three to eleven times as often.
 
 The interval is a task-clustered bootstrap. The claims the CI gate checks, and the ones deliberately not claimed, are in [evals/claims.yml](evals/claims.yml). What these numbers do not show is under [Limits](#limits).
 
@@ -85,8 +86,11 @@ And build a profile from your own messages (this one is fictional). It prints th
 
 ```bash
 node src/cli.ts profile build --name Jamie --paste examples/my-messages.txt
-node src/cli.ts profile build --name Jamie --paste examples/my-messages.txt --write --out jamie.md
+node src/cli.ts profile build --name Jamie --paste examples/my-messages.txt --write --out private/jamie.md
+node src/cli.ts profile approve private/jamie.md
 ```
+
+`--write` refuses to overwrite an existing file unless you add `--force`. `profile approve` marks the profile as read and approved by you; `package` refuses a profile that is not. `private/` is git-ignored, so your profile stays out of any commit.
 
 `voice/bosco.md` is the maintainer's own profile, used here as a worked example. Use your own once you have built it.
 
@@ -100,9 +104,9 @@ The skill is [skills/write-like-me/SKILL.md](skills/write-like-me/SKILL.md). It 
   ```bash
   mkdir -p ~/.claude/skills
   cp -R skills/write-like-me ~/.claude/skills/
-  cp jamie.md ~/.claude/skills/write-like-me/profile.md   # your own profile
+  cp private/jamie.md ~/.claude/skills/write-like-me/profile.md   # your own profile
   ```
-- **Claude apps**: `node src/cli.ts package --profile jamie.md --out dist/write-like-me.skill`, then upload the `.skill` file as a skill. A package with a profile holds your samples, so keep it private; without `--profile` it is safe to share.
+- **Claude apps**: `node src/cli.ts package --profile private/jamie.md --out dist/write-like-me.skill`, then upload the `.skill` file as a skill. A package with a profile holds your samples, so keep it private; without `--profile` it is safe to share.
 - More in [docs/install.md](docs/install.md).
 
 No profile yet? Ask the agent to learn how you write. It offers a ladder: your sent mail (through whatever Gmail tool it has) and your LinkedIn data export, approved drafts from a memory store, or pasted messages. See [docs/onboarding.md](docs/onboarding.md).
@@ -133,7 +137,7 @@ Design notes and the reasoning behind them: [docs/DESIGN.md](docs/DESIGN.md).
 - **Written blind.** The held-out tasks were written by a subagent that could see only the task schema and the persona fact sheets: never the skill, the profiles or the judge samples. Its brief is committed word for word in [evals/tasks/WRITER-BRIEF.md](evals/tasks/WRITER-BRIEF.md).
 - **Zero overlap, enforced.** `tests/evals/contamination.test.ts` fails if a figure or five-word phrase from any task appears in the skill or a profile, or if a profile shares a five-word phrase with that persona's judge samples. The two known overlaps are listed with a note in [evals/contamination.yml](evals/contamination.yml).
 - **Independent samples.** One generator subagent per (run, condition) group, never two runs of one task in a group, and identical outputs across runs are flagged.
-- **Tuned on dev only.** The skill was changed once after the dev round (it had copied a persona's stock offer into a thank-you note). It changed once more after an independent security review (a reply must never confirm a deal or a payment the sender claims; a profile can never override the rules), and both held-out runs above use that final skill. A first held-out run, made before the security change, gave similar numbers against the plain agent (style 47-4-3, invented facts 3 against 15 by the judge) and is kept in `evals/runs/archive/`, with the dev run. Nothing in the skill was changed because of held-out results.
+- **Tuned on dev only.** The skill was changed once after the dev round (it had copied a persona's stock offer into a thank-you note). It changed once more after an independent security review (a reply must never confirm a deal or a payment the sender claims; a profile can never override the rules), and all three held-out runs above use that final skill. A first held-out run, made before the security change, gave similar numbers against the plain agent (style 47-4-3, invented facts 3 against 15 by the judge) and is kept in `evals/runs/archive/`, with the dev run. Nothing in the skill was changed because of held-out results.
 - **Stale numbers fail.** A run file records hashes of the skill, every profile, fact sheet, judge sample file and task. Change any of them and the CI gate fails with "re-run needed" until the eval is run again.
 - **False positives measured.** On 469 real messages written before 2020 (Enron email and published letters, see [evals/corpus/human/SOURCES.md](evals/corpus/human/SOURCES.md)), the tell checker raised no error-level finding. That figure covers its two error-level generic rules; 22 of the 469 got a warning, mostly em dashes and "--", which people really use. That is why a bare em dash is a warning and only becomes an error when your profile says you never use one.
 
@@ -142,10 +146,12 @@ CI runs the deterministic suite through [markscheme](https://github.com/boscofou
 ## Limits
 
 - **Small samples.** 18 held-out tasks across 3 personas. The intervals are wide for single personas and would move with a new task set.
-- **Judges are models.** All judges and the auditor are Claude subagents. Style and "reads like AI" come from one judge call and point the same way on 49 of 54 pairs, so they are one signal, not two. Claude judging Claude may share blind spots. No human rated these drafts.
+- **Judges are models.** All judges and the auditors are Claude subagents, and the auditors were not perfectly consistent on borderline phrases (one counted "I owe you a coffee" as a promise and another let "I owe you one" pass). Style and "reads like AI" come from one judge call and point the same way on 49 of 54 pairs, so they are one signal, not two. Claude judging Claude may share blind spots. No human rated these drafts.
 - **The plain agent is told it is an AI assistant.** Its prompt opens "You are an AI assistant drafting a message that Alex will send", which is how agents are usually set up but may push it towards an AI voice. The exact prompts are in [evals/README.md](evals/README.md). The profile-only comparison does not have this problem.
 - **Two of the three people are fictional.** Their profiles and held-out judge samples were written by one subagent, so style match for them partly measures "matches the profile's author". Bosco is real, but his profile and his 2 judge samples are texts he approved, most first drafted with an agent and then edited by him, rather than hand-typed messages. His results are the weakest evidence here.
-- **The skill still fails sometimes.** After audit, 1 and 2 skill drafts still invented something: an unmade promise, and claims about Bosco's own background ("I'm in operations already"). It mentioned slightly fewer required facts than the drafts without it (113 against 115, 112 against 114 of 117), and in 5 of the 18 gap tasks it still did not ask.
+- **The skill still fails sometimes.** After audit, 3, 7 and 2 skill drafts still invented something: unmade promises ("I'll make sure it is included", "Happy to go through it on the call"), claims about Bosco's own background ("I'm in operations already"), and market claims. It mentioned slightly fewer required facts in two runs (113 against 115, 112 against 114 of 117), and in 5 or 6 of the 18 gap-task drafts it still did not ask.
+- **The skill's own check loop is not what was measured.** Generators followed the skill as written instructions but could not run the CLI, so the `check` and `facts` rewrite loop in the skill was not part of these runs.
+- **Some scorers changed after the first held-out run.** The `asks-about` scorer and the fact checker were fixed after the first held-out run showed false results. The skill itself was not changed because of held-out results, and every number here comes from runs made after those fixes.
 - **The deterministic checkers did not decide the results.** The tell checker found no error-level tell in any draft in either run, so the "reads less like AI" result comes from the judges, not from removing listed tells. The fact checker flagged 1 plain and 3 profile-only drafts, far fewer than the judge found: it matches surface forms (figures, names, dates, "as we discussed") and cannot see an invented promise or market claim in plain words. It is a guard rail for the obvious cases, not a judge.
 - **The fact checker is heuristic.** It can miss an invented claim phrased in a new way, and the first eval run found three false positives that were fixed. Relationship evidence is per source, not per person.
 - **The anonymiser is heuristic too.** Its known gaps (lower-case names, names that are also words, identifying someone by context) are listed in [docs/onboarding.md](docs/onboarding.md). Read the profile before you save it.
@@ -155,7 +161,7 @@ CI runs the deterministic suite through [markscheme](https://github.com/boscofou
 ## Development
 
 ```bash
-npm run check                      # typecheck, lint, 1,400+ tests
+npm run check                      # typecheck, lint, 1,600+ tests
 node src/cli.ts tells --write      # regenerate the skill's tell list
 node src/cli.ts evals --help       # prepare, judge-prepare, score, report, gate
 ```

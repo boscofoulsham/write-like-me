@@ -112,11 +112,11 @@ describe("markscheme suite checks", () => {
     expect(judgeCorpusFalsePositives(root, 1, 1).at(-1)).toBe("RESULT: FAIL (1 invalid corpus line(s))");
   });
 
-  it("readme-numbers: the README table must hold style and ai won, lost, tied of the latest run file per baseline", async () => {
+  it("readme-numbers: the README table must hold style and ai won, lost, tied of every claimed run file", async () => {
     const a = await fullRun({ runs: 2 });
     const b = await fullRun({ runs: 2, baseline: "profile", judges: { voice: (p, packet) => ({ packet, style: "tie", style_reason: "x.", ai: p.skillIs, ai_reason: "y." }) } });
     writeFileSync(join(a.root, "evals", "runs", "dev-profile.json"), readFileSync(b.runFile));
-    // An older plain run, named so it sorts last: the latest date per baseline wins.
+    // An older plain run with every style verdict tied: it is claimed too, so it needs its own row.
     const raw = JSON.parse(readFileSync(a.runFile, "utf8")) as { meta: { date: string }; voice: Array<{ style: string }> };
     raw.meta.date = "2026-01-01";
     for (const v of raw.voice) v.style = "tie";
@@ -129,17 +129,20 @@ describe("markscheme suite checks", () => {
     const readme = (rows: string[]) => writeFileSync(join(a.root, "README.md"), ["# x", "", "| Skill against | Style: won, lost, tied | Reads less like AI: won, lost, tied |", "|---|---|---|", ...rows, ""].join("\n"));
     readme(["| Plain agent | 12, 0, 0 | 12, 0, 0 |", "| Same profile, no skill | 0, 0, 12 | 0, 12, 0 |"]);
     let lines = judgeReadmeNumbers(a.root);
+    expect(lines).toContain('evals/runs/dev-zz-older.json (skill vs plain): style "0, 0, 12", ai "12, 0, 0": NOT in any README table row (style, then ai, in one row)');
+    expect(lines.at(-1)).toBe("RESULT: FAIL (1 run file(s) do not match the README)");
+    readme(["| Plain agent | 12, 0, 0 | 12, 0, 0 |", "| Same profile, no skill | 0, 0, 12 | 0, 12, 0 |", "| Older plain run | 0, 0, 12 | 12, 0, 0 |"]);
+    lines = judgeReadmeNumbers(a.root);
     expect(lines).toContain('evals/runs/dev-test.json (skill vs plain): style "12, 0, 0", ai "12, 0, 0": in a README table row');
     expect(lines).toContain('evals/runs/dev-profile.json (skill vs profile): style "0, 0, 12", ai "0, 12, 0": in a README table row');
-    expect(lines.join("\n")).not.toContain("dev-zz-older");
-    expect(lines.at(-1)).toBe("RESULT: PASS (README matches 2 run file(s))");
+    expect(lines.at(-1)).toBe("RESULT: PASS (README matches 3 run file(s))");
     // A wrong number, numbers only in prose, or style and ai swapped all fail.
     for (const rows of [
       ["| Plain agent | 12, 0, 0 | 11, 1, 0 |", "| Same profile, no skill | 0, 0, 12 | 0, 12, 0 |"],
       ["Plain: 12, 0, 0 and 12, 0, 0.", "| Same profile, no skill | 0, 0, 12 | 0, 12, 0 |"],
       ["| Plain agent | 12, 0, 0 | 12, 0, 0 |", "| Same profile, no skill | 0, 12, 0 | 0, 0, 12 |"],
     ]) {
-      readme(rows);
+      readme([...rows, "| Older plain run | 0, 0, 12 | 12, 0, 0 |"]);
       lines = judgeReadmeNumbers(a.root);
       expect(lines.at(-1)).toBe("RESULT: FAIL (1 run file(s) do not match the README)");
     }

@@ -1,5 +1,5 @@
-import { writeFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { basename, dirname } from "node:path";
 import { parse } from "../args.ts";
 import { InputError, countOf, readTextFile, UsageError, println } from "../io.ts";
 import type { Ctx } from "../io.ts";
@@ -155,6 +155,7 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   }
   const out = values.out as string;
   try {
+    await mkdir(dirname(out), { recursive: true });
     await writeFile(out, rendered.endsWith("\n") ? rendered : `${rendered}\n`, { flag: values.force ? "w" : "wx" });
   } catch (e) {
     const code = (e as { code?: string }).code;

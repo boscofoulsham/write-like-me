@@ -148,22 +148,19 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
   const rows = readFileSync(readmePath, "utf8")
     .split(/\r?\n/)
     .filter((l) => l.trimStart().startsWith("|"));
-  const latest = new Map<string, { path: string; run: RunFile }>();
+  const runs: Array<{ path: string; run: RunFile }> = [];
   const lines: string[] = [];
   for (const path of [...new Set(readClaims(claimsPath).map((c) => c.run))].sort()) {
-    let run: RunFile;
     try {
-      run = readRunFile(runPath(root, path));
+      runs.push({ path, run: readRunFile(runPath(root, path)) });
     } catch (e) {
       return [...lines, result(false, `${oneLine(path)}: ${oneLine((e as Error).message)}`)];
     }
-    const b = runBaseline(run);
-    const prev = latest.get(b);
-    if (!prev || run.meta.date >= prev.run.meta.date) latest.set(b, { path, run });
   }
-  if (latest.size === 0) return [result(false, "evals/claims.yml names no run files")];
+  if (runs.length === 0) return [result(false, "evals/claims.yml names no run files")];
   let bad = 0;
-  for (const [baseline, { path, run }] of [...latest].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const { path, run } of runs) {
+    const baseline = runBaseline(run);
     const j = computeResults(run).judged;
     const triple = (q: "style" | "ai") => `${j[q].overall.wins}, ${j[q].overall.losses}, ${j[q].overall.ties}`;
     const style = triple("style");
@@ -175,7 +172,7 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
     if (!row) bad++;
     lines.push(`${oneLine(path)} (skill vs ${baseline}): style "${style}", ai "${ai}": ${row ? "in a README table row" : "NOT in any README table row (style, then ai, in one row)"}`);
   }
-  return [...lines, result(bad === 0, bad === 0 ? `README matches ${latest.size} run file(s)` : `${bad} run file(s) do not match the README`)];
+  return [...lines, result(bad === 0, bad === 0 ? `README matches ${runs.length} run file(s)` : `${bad} run file(s) do not match the README`)];
 }
 
 /** With no claims, the case passes only while the flag file exists (the lead deletes it once real claims are added). */

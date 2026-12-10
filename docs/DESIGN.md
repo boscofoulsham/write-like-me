@@ -44,10 +44,10 @@ worse than sounding like AI, because the person is the one who sends it.
 - `src/types.ts`: Rule, Finding, CheckResult, Claim, FactCheckResult, RawSample, Redaction.
 - `src/profile/schema.ts`: the profile schema.
 - `src/evals/task-schema.ts`: the eval task schema.
+- `evals/personas/<id>/facts.md`: what an agent may say about each persona.
 
 These were written first and the modules were built against them in parallel, so each module depends on the
 contracts rather than on each other.
-- Personas: `evals/personas/<id>/facts.md` (what an agent may say about that person).
 
 ## Evals (written before the features)
 
@@ -66,21 +66,27 @@ with the same agent given the profile but not the skill.
 - **Conditions**: `plain` (the task and the facts, framed as "You are an AI assistant drafting a message that
   <name> will send"; exact prompts in `evals/README.md`), `profile` (the persona's voice profile, then the plain
   prompt) and `skill` (the skill and its references, the profile, then the plain prompt). `profile` answers the
-  obvious objection: is the gain just from showing the model some samples?
-- **Generation**: Claude Code subagents in packet mode, no API spend. One generator per (run, condition), and never
-  two runs of the same task in one generator, so runs are independent samples.
+  obvious objection: is the gain just from showing the model some samples? A third arm repeats skill against
+  plain with profiles built by `profile build` from each persona's samples (`evals/profiles-auto/`, no hand
+  edits), to test the onboarding pipeline end to end.
+- **Generation**: Claude Code subagents in packet mode, no API spend. One generator per group of up to 6 packets
+  from a single (run, condition), never two runs of the same task in one generator, so runs are independent
+  samples.
 - **Judges** (blind, A/B order balanced and shuffled by seed):
   1. Style match: given real held-out samples of the persona, which draft did this person write?
   2. AI-detectability: which draft reads as AI-written?
   3. Faithfulness: does either draft state something not in the facts? Any invented fact is a hard fail for that
-     draft.
+     draft. Every hard fail is then re-checked blind by a separate agent (upheld or overturned), and every draft
+     the judge did not flag is checked too (missed or clean), so the audit can raise counts as well as lower
+     them. The audit file's hash is pinned in `evals/claims.yml`.
 - **Deterministic**: tell count per draft (generic and profile rules), first-person rate, length against the
   channel norm, fact checker unsupported claims, task checks (`mentions`, `asks-about`, `max-words`).
 - **Reporting**: won, lost and tied per judge; tie-excluded win rate with a task-clustered bootstrap interval;
   claim levels in `evals/claims.yml` (uplift: bootstrap lower bound above 0.5; no-harm: the skill condition is not
   worse). Faithfulness is reported as a hard-fail count per condition, not a win rate.
 - **False positives**: the tell checker is run on a corpus of real human-written text from before 2020
-  (`evals/corpus/human/`), and the share of human texts flagged at error level is reported per rule.
+  (`evals/corpus/human/`), and the share of human texts flagged at error level and at warning level is
+  reported per rule, with a threshold for each in `markscheme.yml`.
 - **CI**: deterministic suites only, through markscheme. Judged suites are committed run files checked for
   staleness (hashes of the skill, the profiles and the tasks); without a fresh run they fail, never pass silently.
 
