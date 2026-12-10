@@ -41,7 +41,7 @@ export interface PrepareResult {
 }
 
 /** Posix path relative to root, for storing in work and run files. */
-export const rel = (root: string, p: string) => relative(root, resolve(p)).split("\\").join("/");
+const rel = (root: string, p: string) => relative(root, resolve(p)).split("\\").join("/");
 
 /**
  * Hashes of every input the generation packets are built from. profiles holds the sha256 of each persona's profile file

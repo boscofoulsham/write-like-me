@@ -14,9 +14,9 @@ export interface WordToken extends Span {
 }
 
 /** Placeholders like {first_name}: filled in later from facts, never part of the prose. */
-export const PLACEHOLDER_RE = /\{[A-Za-z_][A-Za-z0-9_]*\}/g;
+const PLACEHOLDER_RE = /\{[A-Za-z_][A-Za-z0-9_]*\}/g;
 /** Words: letters or digits, joined by an apostrophe or hyphen. Starts only after a non-word character. */
-export const WORD_RE = /(?<![\p{L}\p{N}])[\p{L}\p{N}]+(?:['\u2019][\p{L}]+|-[\p{L}\p{N}]+)*/gu;
+const WORD_RE = /(?<![\p{L}\p{N}])[\p{L}\p{N}]+(?:['\u2019][\p{L}]+|-[\p{L}\p{N}]+)*/gu;
 
 export interface Prepared {
   text: string;

@@ -20,7 +20,7 @@ type Io = { out: (s: string) => void; err: (s: string) => void };
 
 const DEFAULT_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
-export const USAGE = `usage: write-like-me evals <command> [flags]
+const USAGE = `usage: write-like-me evals <command> [flags]
 
 commands:
   prepare        --split dev|test --seed N --out DIR [--runs 3] [--baseline plain|profile] [--tasks DIR] [--profiles DIR] [--root DIR]

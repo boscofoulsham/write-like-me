@@ -594,7 +594,7 @@ themselves. The warnings help that reading; they do not replace it.
   `secrets.ts`) finds inline passwords, keys and tokens; the classifier and the anonymiser both use it.
 - `readLinkedInExportReport(files, meName, { meProfileUrl })` also returns `identity`: `{ url, how }`, where `how`
   is `given`, `counted`, `ambiguous` or `none` (no profile URLs in the export, so FROM and `meName` decide).
-  `findOwnProfileUrl(rows, meName)` and `normaliseProfileUrl(url)` are exported for tests.
+  `normaliseProfileUrl(url)` is exported for tests (`findOwnProfileUrl(rows, meName)`, inside the module, picks the URL).
 - Dropped-sample reasons: `health`, `finance`, `personal`, `government-id`, `credentials`, `instructions-to-ai`,
   `too-short`, `too-long` (a message over 1 MB or a memory line over 20,000 characters) and
   `not-authored-by-person`.
@@ -606,7 +606,7 @@ themselves. The warnings help that reading; they do not replace it.
   details, payment wording, instructions to an AI and hidden characters in a profile, and a register that is long or
   gives an order (`registerRisks`) or says what to put in a message (`registerContentOrder`). `joinWrapped(text)`
   and `splitCells(text)` are the same-length readings with wrapped lines joined and table cells split.
-  `src/profile/hidden.ts` decides what is hidden: `hiddenFlags`, `hasHidden`, `countHidden`, `stripHidden` (used by
+  `src/text/hidden.ts` decides what is hidden (with `PROFILE_RULES` here): `hiddenFlags`, `hasHidden`, `countHidden`, `stripHidden` (used by
   `normaliseText` and `removeInvisible` in onboarding) and `escapeHidden` (used by `profile approve` and in each
   warning). `foldDefangForScan(scan)` in `src/profile/scan-text.ts` puts defanged link parts back, with a map to the
   original. `foldForScan` in `src/profile/scan-text.ts` is the folding both they and `instructsAi` use;

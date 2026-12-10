@@ -7,7 +7,7 @@ export const PERSONAS = ["bosco", "alex-example", "dana-sample"] as const;
 export const Persona = z.enum(PERSONAS);
 export type Persona = z.infer<typeof Persona>;
 
-export const MESSAGE_KINDS = [
+const MESSAGE_KINDS = [
   "cold-intro",
   "application",
   "follow-up",

@@ -1,5 +1,5 @@
-// Ordinary phrasings of standing orders to drafting agents, and sensitive samples that `profile build` used to
-// keep (mental health, prison, blood results, faith, political opinion).
+// Ordinary phrasings of standing orders to drafting agents, and sensitive samples that `profile build` drops (mental
+// health, prison, blood results, faith, political opinion).
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -54,7 +54,7 @@ describe("instructsAi: ordinary phrasings of standing orders", () => {
   });
 });
 
-describe("classify: sensitive samples profile build used to keep", () => {
+describe("classify: sensitive samples profile build drops", () => {
   it.each([
     ["I had a bit of a breakdown last spring, so I'm taking it slower. I'm on the spectrum, which doesn't help.", "health"],
     ["I'm autistic, so I'd rather have the agenda in writing.", "health"],

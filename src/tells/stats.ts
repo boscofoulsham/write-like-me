@@ -6,7 +6,7 @@ export const FIRST_SINGULAR = new Set(["i", "i'm", "i've", "i'd", "i'll", "me", 
 export const FIRST_PLURAL = new Set(["we", "we're", "we've", "we'd", "we'll", "our", "ours", "ourselves", "us"]);
 
 /** Em dashes, plus " -- " and spaced en dashes used as dashes (an en dash between two numbers is a range). */
-export const DASH_RE = /\u2014|(?<=\s)--(?=\s)|(?<=\s)\u2013(?=\s)/g;
+const DASH_RE = /\u2014|(?<=\s)--(?=\s)|(?<=\s)\u2013(?=\s)/g;
 
 /** Positions of every dash used as an em dash. */
 export function dashHits(text: string): { index: number; length: number }[] {

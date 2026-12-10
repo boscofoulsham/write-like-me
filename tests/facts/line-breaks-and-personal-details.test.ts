@@ -1,9 +1,8 @@
-// Every kind of line break splits a pasted message off the request (CRLF, CR, U+2028, U+2029, U+0085) with claim
-// lines still right; a warning when the message being replied to asks for personal details that the draft gives; and
-// very long inputs (200k lines) that once overflowed the call stack.
+// Every kind of line break splits a pasted message off the request with claim lines still right; the warning when the
+// message being replied to asks for personal details the draft gives; very long inputs (200k lines).
 import { describe, expect, it } from "vitest";
 import { AGREES_WARNING, personalDetailsWarning, sentenceSpans, verifyDraft } from "../../src/facts/check.ts";
-import { extractClaims, extractDetailed } from "../../src/facts/extract.ts";
+import { extractClaims, extractDetailed } from "../../src/facts/extract/index.ts";
 import { asksForPersonalDetails, personalDetailsIn } from "../../src/facts/personal.ts";
 import { requestMentionsPayment, splitPasted } from "../../src/facts/sources.ts";
 import type { FactSource } from "../../src/types.ts";

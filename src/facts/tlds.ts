@@ -1,7 +1,7 @@
 // Every top-level domain in the DNS root zone, from IANA's list (https://data.iana.org/TLD/tlds-alpha-by-domain.txt,
 // version 2026121000, 10 Dec 2026), lowercased, internationalised ones in their "xn--" form. A bare host with no
 // path ("secure-forms.ru", "events-portal.top") is a link only when its top-level domain is in this list (see
-// extract.ts). Data only.
+// extract/links.ts). Data only.
 
 /** The IANA root zone top-level domains, separated by spaces. */
 const IANA_TLDS =

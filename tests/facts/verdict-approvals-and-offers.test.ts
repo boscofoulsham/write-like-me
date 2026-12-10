@@ -1,9 +1,8 @@
-// One library verdict (verifyDraft) that matches the CLI, approval and agreement promises, phone
-// numbers and reference codes only the request backs, a plain message for an offer backed only in part, invisible
-// characters and more lookalike alphabets.
+// The library verdict (verifyDraft) matches the CLI; approval promises, details only the request backs, offers backed
+// only in part, invisible characters and lookalike alphabets.
 import { describe, expect, it } from "vitest";
 import { checkFacts, unsupportedMessage, verifyDraft } from "../../src/facts/check.ts";
-import { extractClaims } from "../../src/facts/extract.ts";
+import { extractClaims } from "../../src/facts/extract/index.ts";
 import { originalSlice, prepare } from "../../src/facts/normalise.ts";
 import { requestOnlyClaims } from "../../src/facts/request-only.ts";
 import type { FactSource } from "../../src/types.ts";

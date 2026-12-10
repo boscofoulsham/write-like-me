@@ -1,10 +1,9 @@
-// Lookalike letters and compatibility forms (security review): Cyrillic or Greek letters inside Latin words and
-// full-width digits must not hide a commitment, an amount or an account number, and a word with lookalike letters is a
-// claim of its own that nothing backs.
+// Lookalike letters and compatibility forms: letters of another alphabet or full-width digits never hide a commitment,
+// an amount or an account number, and a word with lookalike letters is a claim of its own that nothing backs.
 import { describe, expect, it } from "vitest";
 import { checkFacts } from "../../src/facts/check.ts";
 import { foldLookalikes } from "../../src/facts/confusables.ts";
-import { extractClaims } from "../../src/facts/extract.ts";
+import { extractClaims } from "../../src/facts/extract/index.ts";
 import { originalSlice, prepare } from "../../src/facts/normalise.ts";
 
 const kinds = (draft: string): string[] => extractClaims(draft).map((c) => `${c.kind}: ${c.text}`);

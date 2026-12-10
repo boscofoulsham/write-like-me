@@ -1,6 +1,5 @@
-// The skill's check loop, run from a clone, writes drafts, requests, threads and trusted sources (facts, memory) to
-// the repo root: real messages and details that a `git add .` must not pick up. The personal-data workflow scans tag
-// pushes as well as branch pushes, since a tag is public too.
+// The files the skill's check loop writes to the repo root (drafts, requests, threads, facts, memory) are ignored, and
+// the personal-data workflow scans tag pushes as well as branch pushes.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";

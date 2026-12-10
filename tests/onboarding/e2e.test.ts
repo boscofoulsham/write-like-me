@@ -1,6 +1,5 @@
-// End to end: every fixture through the readers and buildProfileDraft (the real export, with styleStats mocked
-// because it is built separately). Nothing identifying from the fixtures may reach the profile, the body, the review
-// notes or any sample handed to styleStats.
+// End to end: every fixture through the readers and buildProfileDraft (styleStats mocked). Nothing identifying from the
+// fixtures may reach the profile, the body, the review notes or any sample handed to styleStats.
 import { describe, expect, it, vi } from "vitest";
 import type { RawSample } from "../../src/types.ts";
 import { fakeStats } from "./helpers.ts";

@@ -1,6 +1,5 @@
-// An HTML tag or comment inside a word ("Ign<b></b>ore", "Ign<!-- x -->ore") no longer hides an order from the
-// profile risk scan or the onboarding classifier: a third copy is read where markup between two letters is removed
-// rather than replaced with a space, as a browser shows it.
+// An HTML tag or comment inside a word ("Ign<b></b>ore", "Ign<!-- x -->ore") does not hide an order from the profile
+// risk scan or the onboarding classifier.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -1,8 +1,5 @@
-// Zero overlap, enforced. A distinctive token of any eval task (a figure, a five-word phrase from its request, facts or
-// thread) must not appear in the skill or a voice profile, unless it is also in the persona's facts.md (a shared fact,
-// allowed and reported here) or listed with a note in evals/contamination.yml. A profile's samples, templates and pairs
-// must not share a five-word phrase with the same persona's judge samples. While the tasks, profiles or judge samples do
-// not exist yet, the repository checks pass with a note saying so.
+// Zero overlap between the evals and what the skill sees: no distinctive task token in the skill or a profile unless
+// shared through the facts or listed in evals/contamination.yml, and no judge sample phrase in a profile.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

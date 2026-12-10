@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractClaims } from "../../src/facts/extract.ts";
+import { extractClaims } from "../../src/facts/extract/index.ts";
 import type { ClaimKind } from "../../src/types.ts";
 
 /** "kind:text" for every claim, in order. */
@@ -130,7 +130,7 @@ describe("dates", () => {
       "april 2027",
       "august",
     ]);
-    // The bare day is no longer read as a number.
+    // The bare day is not read as a number.
     expect(texts("see you friday 9 oct", "number")).toEqual([]);
   });
 

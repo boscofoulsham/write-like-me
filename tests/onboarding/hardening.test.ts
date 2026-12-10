@@ -1,5 +1,5 @@
-// Security review round 3: whole sensitive categories that used to pass, accent tricks, instructions aimed at
-// whoever drafts the person's mail, and Gmail exports that carry labels.
+// The onboarding classifier and instruction check: whole sensitive categories, accent tricks, instructions aimed at
+// whoever drafts the person's mail, ordinary work mail kept, and Gmail exports that carry labels.
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ import { normaliseText } from "../../src/onboarding/strip.ts";
 import type { RawSample } from "../../src/types.ts";
 import { ME, fakeStats } from "./helpers.ts";
 
-describe("classify: categories that used to pass", () => {
+describe("classify: whole sensitive categories", () => {
   it.each([
     ["I was raped at uni and still struggle with it some days, so I need Friday off.", "personal"],
     ["Can't make Thursday, I have dialysis again that afternoon, sorry all.", "health"],

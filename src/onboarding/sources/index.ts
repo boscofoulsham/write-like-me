@@ -217,7 +217,7 @@ export interface LinkedInIdentity {
  * columns (the person is in every conversation of their own export). A tie goes to the URL that sends under
  * `meName`; if that still leaves more than one, the result is ambiguous and no message counts as the person's.
  */
-export function findOwnProfileUrl(rows: Record<string, string>[], meName: string): LinkedInIdentity {
+function findOwnProfileUrl(rows: Record<string, string>[], meName: string): LinkedInIdentity {
   const conversations = new Map<string, Set<string>>();
   const sendsAsMe = new Set<string>();
   rows.forEach((r, row) => {
@@ -466,7 +466,7 @@ function wordsIn(s: string): number {
 
 const TAG = /^\s{0,8}(?:[-*+] {1,4})?\[(stated|observed|inferred)\]/i;
 /** Memory lines longer than this are skipped (and reported as too long): an approved text is never this long. */
-export const MAX_MEMORY_LINE_CHARS = 20_000;
+const MAX_MEMORY_LINE_CHARS = 20_000;
 
 export function readMemoryReport(markdown: string, sourceName: string): ReadReport {
   const report = emptyReport();

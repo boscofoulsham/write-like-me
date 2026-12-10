@@ -1,5 +1,5 @@
-// CLI tests with the not-yet-finished modules mocked, so they pass whatever state those modules are in.
-// The same commands run against the real modules in integration.test.ts.
+// CLI commands with the checkers, profile and onboarding modules mocked; integration.test.ts runs them against the real
+// modules.
 import { readFile, stat, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

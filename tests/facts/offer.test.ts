@@ -2,8 +2,8 @@
 // facts or memory can back one, and only with an offer of the same kind.
 import { describe, expect, it } from "vitest";
 import { checkFacts } from "../../src/facts/check.ts";
-import { extractClaims } from "../../src/facts/extract.ts";
-import { findOffers, offerBacked, offerKeys, sourceOffers } from "../../src/facts/offer.ts";
+import { extractClaims } from "../../src/facts/extract/index.ts";
+import { findOffers, offerBacked, offerKeys, sourceOffers } from "../../src/facts/offer/index.ts";
 import { profileFactSource } from "../../src/facts/profile-source.ts";
 import type { FactSource } from "../../src/types.ts";
 

@@ -1,10 +1,9 @@
-// Review round 10: hidden characters in a draft or a thread, commonplace memory files trusted only for their [stated]
-// lines, purchases ("I will buy the gift cards and send the codes") and "and <verb>" promises, and change-of-bank
-// wording in a thread.
+// Hidden characters in a draft or a thread, commonplace memory files trusted only for their [stated] lines, purchases
+// and "and <verb>" promises, and change-of-bank wording in a thread.
 import { describe, expect, it } from "vitest";
 import { checkFacts, hiddenCharactersWarning, threadOnlyMessage, untrustedHiddenWarning, verifyDraft } from "../../src/facts/check.ts";
-import { describeHidden, hiddenCharacters } from "../../src/facts/hidden.ts";
-import { findOffers } from "../../src/facts/offer.ts";
+import { describeHidden, hiddenCharacters } from "../../src/text/hidden.ts";
+import { findOffers } from "../../src/facts/offer/index.ts";
 import { mentionsMoney, splitStated } from "../../src/facts/sources.ts";
 import type { FactSource } from "../../src/types.ts";
 

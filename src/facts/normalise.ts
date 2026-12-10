@@ -5,7 +5,7 @@
 
 import { domainToASCII } from "node:url";
 import { foldLookalikes } from "./confusables.ts";
-import { MAGNITUDE_WORDS, NUMBER_WORDS, WEEKDAYS } from "./lexicon.ts";
+import { MAGNITUDE_WORDS, NUMBER_WORDS, WEEKDAYS } from "./lexicon/words.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Text preparation
@@ -532,7 +532,7 @@ const NEW_BLOCK =
   /^(?:[-*\u2022>]|\d{1,3}[.)][ \t]|(?:thanks|thank[ \t]+you|many[ \t]+thanks|cheers|regards|kind[ \t]+regards|best[ \t]+(?:wishes|regards)|all[ \t]+the[ \t]+best|warm(?:est)?[ \t]+(?:regards|wishes)|yours|sincerely|sent[ \t]+from|hi|hey|hello|dear|p\.?s)(?![\p{L}\p{N}])|(?:best|love)[ \t]*(?:[,!.]|$))/iu;
 
 /** See Prepared.flat. Linear: each character is read once, and NEW_BLOCK reads a bounded slice. */
-export function flatten(text: string): { flat: string; flatMap: Int32Array } {
+function flatten(text: string): { flat: string; flatMap: Int32Array } {
   const out: string[] = [];
   const map: number[] = [];
   const n = text.length;

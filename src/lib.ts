@@ -18,8 +18,8 @@ export {
   untrustedMoneyWarning,
   verifyDraft,
 } from "./facts/check.ts";
-export { hiddenCharacters } from "./facts/hidden.ts";
-export type { HiddenLine } from "./facts/hidden.ts";
+export { hiddenCharacters } from "./text/hidden.ts";
+export type { HiddenLine } from "./text/hidden.ts";
 export type { DraftVerdict, OfferGap, VerifyOptions } from "./facts/check.ts";
 export { requestOnlyClaims, requestOnlyMessage } from "./facts/request-only.ts";
 export { pastedMessageWarning } from "./facts/sources.ts";

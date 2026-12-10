@@ -14,7 +14,7 @@ import { PERSONAS } from "./task-schema.ts";
 import { validateTasksDir } from "./tasks.ts";
 import { fmt, oneLine } from "./util.ts";
 
-export const result = (pass: boolean, why: string) => `RESULT: ${pass ? "PASS" : "FAIL"} (${why})`;
+const result = (pass: boolean, why: string) => `RESULT: ${pass ? "PASS" : "FAIL"} (${why})`;
 
 /** Every task file in evals/tasks/<split> validates against the task schema. No task files is a fail. */
 export function judgeTasks(root: string, split: "dev" | "test"): string[] {

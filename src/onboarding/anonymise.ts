@@ -386,7 +386,7 @@ function redactCodes(text: string): string {
 /** Every Unicode decimal digit (Arabic-Indic, Devanagari, full-width...) as an ASCII digit, so figures are caught. */
 const ND = /\p{Nd}/gu;
 const digitCache = new Map<string, string>();
-export function asciiDigits(text: string): string {
+function asciiDigits(text: string): string {
   return text.replace(ND, (d) => {
     if (d >= "0" && d <= "9") return d;
     let ascii = digitCache.get(d);

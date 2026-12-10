@@ -13,8 +13,8 @@ export interface ZipEntry {
 }
 
 /** 2026-01-01 00:00:00 as a DOS date and time. Fixed so that builds are reproducible. */
-export const DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;
-export const DOS_TIME = 0;
+const DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;
+const DOS_TIME = 0;
 
 const CRC_TABLE: Uint32Array = (() => {
   const t = new Uint32Array(256);
@@ -27,7 +27,7 @@ const CRC_TABLE: Uint32Array = (() => {
 })();
 
 /** CRC-32 (IEEE 802.3, as used by ZIP). */
-export function crc32(data: Uint8Array): number {
+function crc32(data: Uint8Array): number {
   let c = 0xffffffff;
   for (let i = 0; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]!) & 0xff]! ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;

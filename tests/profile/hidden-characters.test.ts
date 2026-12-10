@@ -1,18 +1,23 @@
-// Hidden characters in a profile: tag characters (U+E0000 to U+E007F), private-use characters, bidi controls, other
-// format characters and stray variation selectors are a blocking risk ("hidden-characters"), `profile approve` prints
-// them as \u escapes, `package` refuses them without --allow-risky, and onboarding strips them from samples. Emoji
-// sequences, accents and the joiners Arabic, Persian and Indic text need are ordinary text and never flagged.
+// Hidden characters in a profile are a blocking risk: `profile approve` prints them as escapes, `package` refuses them
+// without --allow-risky and onboarding strips them; emoji sequences, accents and script joiners are never flagged.
 import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 import { cleanBody, normaliseText, removeInvisible } from "../../src/onboarding/strip.ts";
-import { countHidden, escapeHidden, hasHidden, stripHidden } from "../../src/profile/hidden.ts";
+import * as hiddenText from "../../src/text/hidden.ts";
 import { BLOCKING_RISKS, describeRisk, hasBlockingRisk, profileRisks, risksInText, sanitiseRiskText } from "../../src/profile/risks.ts";
 import { foldedForScan } from "../../src/profile/scan-text.ts";
 import { VoiceProfile } from "../../src/profile/schema.ts";
 import { makeTmp, run } from "../cli/helpers.ts";
+
+// The profile's rules (text/hidden.ts), as the profile scan, `profile approve` and onboarding use them.
+const { PROFILE_RULES } = hiddenText;
+const countHidden = (t: string) => hiddenText.countHidden(t, PROFILE_RULES);
+const escapeHidden = (t: string) => hiddenText.escapeHidden(t, PROFILE_RULES);
+const hasHidden = (t: string) => hiddenText.hasHidden(t, PROFILE_RULES);
+const stripHidden = (t: string) => hiddenText.stripHidden(t, PROFILE_RULES);
 
 const SKILL = fileURLToPath(new URL("../../skills/write-like-me", import.meta.url));
 

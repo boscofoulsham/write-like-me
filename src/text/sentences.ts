@@ -23,7 +23,7 @@ function maskWith(s: string, re: RegExp): string {
 }
 
 /** URLs, email addresses and bare domains replaced by same-length runs of "x", so their dots never end a sentence. */
-export function maskLinks(text: string): string {
+function maskLinks(text: string): string {
   return maskWith(maskWith(maskWith(text, URL_RE), EMAIL_RE), DOMAIN_RE);
 }
 

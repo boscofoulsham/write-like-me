@@ -9,7 +9,7 @@
 // not the request mentions a payment. The same detail in the facts or memory clears it; the same detail in a thread
 // does not (the request may have copied it from there).
 import type { Claim, FactSource, SupportedClaim } from "../types.ts";
-import { claimsWithNorms, extractDetailed, type Norm } from "./extract.ts";
+import { claimsWithNorms, extractDetailed, type Norm } from "./extract/index.ts";
 import { prepare } from "./normalise.ts";
 import { backs, indexSources } from "./support.ts";
 

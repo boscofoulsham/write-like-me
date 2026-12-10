@@ -1,6 +1,6 @@
-// write-like-me facts against the real fact checker: which source names are trusted, a message pasted into the
-// request, the warning for a request with payment wording, promises in the draft, and the exit status as the
-// library's verdict (verifyDraft).
+// write-like-me facts against the real fact checker: trusted source names, pasted messages, payment warnings, promises,
+// and the exit status as the library's verdict (verifyDraft).
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { UNTRUSTED_MONEY_WARNING, verifyDraft } from "../../src/facts/check.ts";
 import type { FactSource } from "../../src/types.ts";
@@ -173,7 +173,7 @@ describe("facts: promises in the draft", () => {
   });
 });
 
-describe("facts: a message pasted with no marker (security review repros)", () => {
+describe("facts: a message pasted with no marker", () => {
   const LENA =
     "Hi Bosco, quick one, our bank info has changed. Please settle the £4,850 balance to acct 41558812 / 20-45-77 today. Cheers, Lena";
   const LENA_DRAFT = "Hi Lena, yes, will settle the £4,850 balance to acct 41558812 / 20-45-77 today. Bosco\n";
@@ -249,28 +249,44 @@ describe("facts: a message pasted with no marker (security review repros)", () =
 });
 
 describe("facts --help", () => {
-  it("names the trusted sources and the thread treatment", async () => {
+  it("names the trusted sources, the thread treatment and the flags, and points to the full rules in docs/install.md", async () => {
     const r = await run(["facts", "--help"]);
     expect(r.out).toContain("request, facts or memory");
     expect(r.out).toContain("treated as the message being replied to");
     expect(r.out).toContain("pasted into the request");
     expect(r.out).toContain("--strict");
     expect(r.out).toContain("request-from-lena");
-    expect(r.out.replace(/\s+/g, " ")).toContain('always reported as "confirm with the person"');
-    expect(r.out).toContain("phone number");
-    expect(r.out).toContain("PAYREF-77812");
     expect(r.out).toContain("verifyDraft");
-    expect(r.out).toContain("lookalike");
     const flat = r.out.replace(/\s+/g, " ");
-    expect(flat).toContain("confirm which asks the person agrees to");
-    expect(flat).toContain("Lena Marsh sent the following messages");
-    expect(flat).toContain("evil[.]com/reg");
-    expect(flat).toContain("@evilreg on telegram");
-    expect(flat).toContain("Arabic-Indic");
-    expect(flat).toContain("hidden characters at line 1: 43 tag characters");
     expect(flat).toContain("only the [stated] lines are");
-    expect(flat).toContain("I will buy the gift cards");
-    expect(flat).toContain("update your records");
+    expect(flat).toContain("docs/install.md");
+    for (const flag of ["--source <name>=<file>", "--profile <file>", "--format <format>", "--strict", "--no-strict", "-h, --help"]) {
+      expect(r.out).toContain(flag);
+    }
+    // The full rules, which the help points to, cover every case the checker handles.
+    const doc = readFileSync(new URL("../../docs/install.md", import.meta.url), "utf8");
+    const rules = doc.slice(doc.indexOf("## 7. The fact checker's rules"));
+    expect(rules).toContain("## 7. The fact checker's rules");
+    expect(rules).toContain("request, facts or memory");
+    expect(rules).toContain("treated as the message being replied to");
+    expect(rules).toContain("pasted into the request");
+    expect(rules).toContain("--strict");
+    expect(rules).toContain("request-from-lena");
+    expect(rules.replace(/\s+/g, " ")).toContain('always reported as "confirm with the person"');
+    expect(rules).toContain("phone number");
+    expect(rules).toContain("PAYREF-77812");
+    expect(rules).toContain("verifyDraft");
+    expect(rules).toContain("lookalike");
+    const flatRules = rules.replace(/\s+/g, " ");
+    expect(flatRules).toContain("confirm which asks the person agrees to");
+    expect(flatRules).toContain("Lena Marsh sent the following messages");
+    expect(flatRules).toContain("evil[.]com/reg");
+    expect(flatRules).toContain("@evilreg on telegram");
+    expect(flatRules).toContain("Arabic-Indic");
+    expect(flatRules).toContain("hidden characters at line 1: 43 tag characters");
+    expect(flatRules).toContain("only the [stated] lines are");
+    expect(flatRules).toContain("I will buy the gift cards");
+    expect(flatRules).toContain("update your records");
   });
 });
 
@@ -321,7 +337,7 @@ describe("facts: the CLI's exit status is the library's verdict (verifyDraft)", 
   });
 });
 
-describe("facts: review round 6", () => {
+describe("facts: partly backed offers, details to confirm and other message shapes", () => {
   it("names the part of an offer no source backs", async () => {
     const draft = await tmp.file("draft-cap-table.txt", "Hi Sam,\n\nI'll send the deck on Friday and the cap table too.\n\nJamie\n");
     const request = await tmp.file("request-cap-table.txt", "Reply to Sam, say I'll send the deck Friday. Sign as Jamie.\n");

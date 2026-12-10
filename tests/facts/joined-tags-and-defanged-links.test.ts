@@ -1,8 +1,8 @@
-// Tags and comments inside a word, defanged and spelled-out links, links on file-like top-level domains, contact
-// handles on messaging apps, digits of other scripts and sort codes that look like dates.
+// Tags inside a word, defanged and spelled-out links, file-like top-level domains, messaging handles, digits of other
+// scripts and sort codes that look like dates.
 import { describe, expect, it } from "vitest";
 import { checkFacts, unsupportedMessage, verifyDraft } from "../../src/facts/check.ts";
-import { extractClaims, extractDetailed } from "../../src/facts/extract.ts";
+import { extractClaims, extractDetailed } from "../../src/facts/extract/index.ts";
 import { prepare } from "../../src/facts/normalise.ts";
 import type { FactSource } from "../../src/types.ts";
 

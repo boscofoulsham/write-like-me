@@ -8,11 +8,11 @@ import { parseProfile } from "../profile/load.ts";
 import { bodyFirstLine, BLOCKING_RISKS, describeRisk, profileRisks } from "../profile/risks.ts";
 import { createZip, type ZipEntry } from "./zip.ts";
 
-export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
 /** The reference files the skill ships, by exact name. Any other file under references/ is refused. */
 export const REFERENCE_FILES: readonly string[] = ["onboarding.md", "profile-format.md", "tells.md"];
 /** The only files a package holds: SKILL.md, the named reference files and profile.md. */
-export const ALLOWED_FILES = `SKILL.md, ${REFERENCE_FILES.map((f) => `references/${f}`).join(", ")} and profile.md`;
+const ALLOWED_FILES = `SKILL.md, ${REFERENCE_FILES.map((f) => `references/${f}`).join(", ")} and profile.md`;
 /** Most unexpected paths listed in the refusal; the rest are counted. */
 const MAX_LISTED = 50;
 /** Most entries looked at under a folder that should not be there, so a huge tree cannot stall the command. */
@@ -50,7 +50,7 @@ export interface PackageResult {
 const byteOrder = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Validate SKILL.md frontmatter per the Agent Skills spec. Returns the skill name. */
-export function validateSkillMd(text: string, folderName: string): string {
+function validateSkillMd(text: string, folderName: string): string {
   const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text.replace(/^\uFEFF/, ""));
   if (!m) throw new PackageError("SKILL.md has no YAML frontmatter (it must start with a --- block)");
   let fm: unknown;

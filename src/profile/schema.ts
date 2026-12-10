@@ -32,7 +32,7 @@ export const ChannelStyle = z
   .strict();
 export type ChannelStyle = z.infer<typeof ChannelStyle>;
 
-export const Template = z
+const Template = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
     channel: Channel,
@@ -44,7 +44,7 @@ export const Template = z
   .strict();
 export type Template = z.infer<typeof Template>;
 
-export const Pair = z
+const Pair = z
   .object({
     bad: z.string().min(1),
     good: z.string().min(1),
@@ -53,7 +53,7 @@ export const Pair = z
   .strict();
 export type Pair = z.infer<typeof Pair>;
 
-export const Sample = z
+const Sample = z
   .object({
     channel: Channel,
     /** What the message was for, e.g. "reply to a recruiter". */

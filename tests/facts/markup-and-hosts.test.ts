@@ -1,9 +1,8 @@
-// Markdown and HTML around a promise or an approval (emphasis, tags, character references), and links on any
-// top-level domain: a host followed by a path, a bare host on a real top-level domain (IANA's list), a
-// protocol-relative "//host", Unicode labels and links written with character references.
+// Markdown and HTML around a promise or an approval, and links on any top-level domain (a host with a path, a bare host
+// on a real top-level domain, "//host", Unicode labels, character references).
 import { describe, expect, it } from "vitest";
 import { verifyDraft } from "../../src/facts/check.ts";
-import { extractClaims } from "../../src/facts/extract.ts";
+import { extractClaims } from "../../src/facts/extract/index.ts";
 import { markupSpan, normaliseUrl, prepare } from "../../src/facts/normalise.ts";
 import { mentionsMoney, requestMentionsPayment } from "../../src/facts/sources.ts";
 import { TOP_LEVEL_DOMAINS } from "../../src/facts/tlds.ts";

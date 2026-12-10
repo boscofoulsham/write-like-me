@@ -7,7 +7,7 @@
 // folded before matching (see scan-text.ts). This is best effort: the skill's rule that a profile never overrides it,
 // and the person reading their profile before `profile approve`, are the real controls.
 import { collapseSpace, instructsAi } from "../onboarding/sensitive.ts";
-import { escapeHidden, hiddenFlags } from "./hidden.ts";
+import { PROFILE_RULES, escapeHidden, hiddenFlags } from "../text/hidden.ts";
 import { rawFrontmatterOf } from "./raw.ts";
 import {
   foldDefangForScan,
@@ -121,7 +121,7 @@ const ACCOUNT_MOVE =
 
 /** A one-line, printable copy of the matched text, with hidden and control characters shown as \u escapes. */
 export function sanitiseRiskText(text: string): string {
-  const out = escapeHidden(text.replace(/[^\S\uFEFF]+/g, " ").trim());
+  const out = escapeHidden(text.replace(/[^\S\uFEFF]+/g, " ").trim(), PROFILE_RULES);
   if (out.length <= MAX_SHOWN) return out;
   // Cut before the limit, and never in the middle of an escape.
   return `${out.slice(0, MAX_SHOWN - 3).replace(/\\u(?:\{[0-9a-f]{0,6}|[0-9a-f]{0,3})$/, "")}...`;
@@ -132,7 +132,7 @@ const HIDDEN_CONTEXT = 24;
 
 /** The text around the first hidden character, from a little before it, or null when there is none. */
 function hiddenSnippet(raw: string): string | null {
-  const f = hiddenFlags(raw);
+  const f = hiddenFlags(raw, PROFILE_RULES);
   if (f === null) return null;
   const first = f.hidden.indexOf(true);
   const from = Math.max(0, first - HIDDEN_CONTEXT);
@@ -203,7 +203,7 @@ export const PROFILE_ORDERS: readonly RegExp[] = [
 /**
  * Risks in one piece of text. Placeholders such as {email} and {link} are not risks.
  *
- * Hidden characters (see hidden.ts: tag, private-use, bidi and other format characters, and stray variation
+ * Hidden characters (see text/hidden.ts, PROFILE_RULES: tag, private-use, bidi and other format characters, and stray variation
  * selectors) are reported on their own, as "hidden-characters", showing the text around the first one with each
  * hidden character as a \u escape.
  *

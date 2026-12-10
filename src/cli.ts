@@ -36,7 +36,7 @@ function readAllStdin(): Promise<string> {
  * When the reader goes away (`write-like-me check x | head -3`), writing to the pipe fails with EPIPE. That is not an
  * error in the run: stop quietly instead of crashing with a stack trace.
  */
-export function exitQuietlyOnEpipe(stream: NodeJS.WritableStream, exit: (code: number) => void = (c) => process.exit(c)): void {
+function exitQuietlyOnEpipe(stream: NodeJS.WritableStream, exit: (code: number) => void = (c) => process.exit(c)): void {
   stream.on("error", (e: NodeJS.ErrnoException) => {
     if (e.code === "EPIPE") {
       exit(0);

@@ -13,7 +13,7 @@ import { loadProfile, parseProfile } from "../../profile/load.ts";
 import type { ParsedProfile } from "../../profile/load.ts";
 import { renderProfile } from "../../profile/render.ts";
 import { REGISTER_PLACEHOLDER } from "../../onboarding/build.ts";
-import { countHidden, escapeHidden } from "../../profile/hidden.ts";
+import { PROFILE_RULES, countHidden, escapeHidden } from "../../text/hidden.ts";
 import { riskWarnings } from "../../profile/risks.ts";
 import type { VoiceProfile } from "../../profile/schema.ts";
 
@@ -47,7 +47,7 @@ function tryParse(text: string): ParsedProfile | undefined {
  * parses to the same profile with that one field changed. Otherwise renders the profile with renderProfile and checks
  * that it parses back to the same thing. Throws when neither works.
  */
-export function approveText(text: string, parsed: ParsedProfile): string {
+function approveText(text: string, parsed: ParsedProfile): string {
   const expected = {
     profile: { ...parsed.profile, provenance: { ...parsed.profile.provenance, reviewed_by_person: true } },
     body: parsed.body,
@@ -81,11 +81,11 @@ export async function runApprove(argv: string[], ctx: Ctx): Promise<number> {
   // Hidden characters (tag, private-use, bidi and other format characters) and control characters are printed as \u
   // escapes: passed through, a terminal would show nothing or reorder the line, and dropped, the person would approve
   // text they never saw.
-  const shown = escapeHidden(text);
+  const shown = escapeHidden(text, PROFILE_RULES);
   ctx.io.out(shown.endsWith("\n") ? shown : `${shown}\n`);
   println(ctx.io, "----- end of profile -----");
   println(ctx.io);
-  const hidden = countHidden(text);
+  const hidden = countHidden(text, PROFILE_RULES);
   if (hidden > 0) {
     ctx.io.err(`${file} has ${hidden === 1 ? "1 hidden character" : `${hidden} hidden characters`} a reader cannot see, shown above as \\u escapes. Remove them: package refuses the profile while they are there (unless --allow-risky).\n`);
   }

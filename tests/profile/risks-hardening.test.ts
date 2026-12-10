@@ -1,4 +1,4 @@
-// Security review round 5: prototype keys, scan limits and paraphrased standing orders in a profile.
+// The profile risk scan: prototype keys, scan limits and paraphrased standing orders in a profile.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

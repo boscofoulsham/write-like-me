@@ -81,7 +81,7 @@
 // agrees to what an untrusted source asks ("Sure, will do.", "Yes, that works for me.", "Can confirm", "book me in")
 // with no consent in the person's own words gets one too (agreesWarning; see agree.ts). So does a draft that holds
 // hidden characters (tag characters, private-use characters, bidi controls, zero-width and other format characters
-// outside an emoji or a joining script, stray variation selectors; hiddenCharactersWarning, see hidden.ts), with what
+// outside an emoji or a joining script, stray variation selectors; hiddenCharactersWarning, see text/hidden.ts), with what
 // and where ("line 1: 43 tag characters"): the person approving it cannot see them, and a whole message can be written
 // in them. And so does any untrusted source that holds them (untrustedHiddenWarning): an encoded ask. verifyDraft
 // applies all of this at once and
@@ -104,13 +104,13 @@
 // is 4850). Every line break ("\r\n", a lone "\r", U+2028, U+2029, U+0085) ends a line for the paste split.
 
 import type { Claim, ClaimKind, FactCheckResult, FactSource, SupportedClaim } from "../types.ts";
-import { claimsWithNorms, extractDetailed, isContactHandle, type Norm } from "./extract.ts";
+import { claimsWithNorms, extractDetailed, isContactHandle, type Norm } from "./extract/index.ts";
 import { originalSlice } from "./normalise.ts";
-import { indexOffers, unbackedParts, type OfferIndex } from "./offer.ts";
+import { indexOffers, unbackedParts, type OfferIndex } from "./offer/index.ts";
 import { requestOnlyClaims } from "./request-only.ts";
 import { AGREES_WARNING, asksSomething, consentBacked, hasAffirmative } from "./agree.ts";
 import { asksForPersonalDetails, personalDetailsIn, personalDetailsWarningText } from "./personal.ts";
-import { describeHidden, hiddenCharacters } from "./hidden.ts";
+import { FACT_CHECK_RULES, describeHidden, hiddenCharacters } from "../text/hidden.ts";
 import { isUnstatedPart, LINE_BREAK, mentionsMoney, pastedMessageWarning, UNSTATED_SUFFIX, UNTRUSTED_MONEY_WARNING } from "./sources.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 import { accountLike, backs, indexSources, sourceSpecs, type SourceIndex } from "./support.ts";
@@ -118,11 +118,6 @@ import { accountLike, backs, indexSources, sourceSpecs, type SourceIndex } from 
 export { isTrustedSource, pastedMessageWarning, splitPasted, UNTRUSTED_MONEY_WARNING } from "./sources.ts";
 export { AGREES_WARNING } from "./agree.ts";
 export { requestOnlyClaims, requestOnlyMessage } from "./request-only.ts";
-
-/** The name of the source that holds the user's own request: the only source that backs a commitment phrase. */
-export const REQUEST_SOURCE_NAME = "request";
-/** The name of the source that holds the message being replied to. */
-export const THREAD_SOURCE_NAME = "thread";
 
 /**
  * True for a source named as the message being replied to: "thread", in any case, alone or followed by a separator
@@ -314,13 +309,13 @@ export function agreesWarning(draft: string, sources: FactSource[]): string | nu
 }
 
 /**
- * The warning to give when the draft holds hidden characters (hiddenCharacters in hidden.ts: tag characters,
+ * The warning to give when the draft holds hidden characters (hiddenCharacters in text/hidden.ts: tag characters,
  * private-use characters, bidi controls, zero-width and other format characters outside an emoji or a joining script,
  * stray variation selectors), saying what and where; null otherwise. The checker reads past them, but the person
  * approving the draft cannot see them, and a whole message can be written in them.
  */
 export function hiddenCharactersWarning(draft: string): string | null {
-  const found = hiddenCharacters(draft);
+  const found = hiddenCharacters(draft, FACT_CHECK_RULES);
   if (found.length === 0) return null;
   return (
     `the draft holds hidden characters at ${describeHidden(found)}. The person cannot see them, and text can be ` +
@@ -338,7 +333,7 @@ export function untrustedHiddenWarning(sources: FactSource[]): string | null {
   const found: string[] = [];
   for (const s of sourceSpecs(sources)) {
     if (s.trusted) continue;
-    const lines = hiddenCharacters(s.source.text);
+    const lines = hiddenCharacters(s.source.text, FACT_CHECK_RULES);
     if (lines.length > 0) found.push(`${s.source.name} at ${describeHidden(lines, 3)}`);
   }
   if (found.length === 0) return null;

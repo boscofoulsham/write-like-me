@@ -1,6 +1,5 @@
-// evals prepare --profiles DIR: an eval arm whose voice profiles come from another folder (for example profiles built by
-// `write-like-me profile build` instead of written by hand). The packets, the hashes, the deterministic metrics, the
-// work and run file meta and the contamination checks all follow that folder.
+// evals prepare --profiles DIR: profiles from another folder (such as ones from `profile build`) flow through the
+// packets, hashes, metrics, run file meta and contamination checks.
 import { appendFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";

@@ -55,12 +55,12 @@ export interface BuildDeps {
 export const MAX_PROFILE_SAMPLES = 12;
 const MAX_INPUT_SAMPLES = 20_000;
 /** Samples of this many words are preferred for the profile. Longer ones are mostly supplier or legal threads. */
-export const PREFERRED_MIN_WORDS = 20;
-export const PREFERRED_MAX_WORDS = 200;
+const PREFERRED_MIN_WORDS = 20;
+const PREFERRED_MAX_WORDS = 200;
 /** Samples over this many words are used for the stats, and for the profile only when nothing else is left. */
-export const LONG_SAMPLE_WORDS = 300;
+const LONG_SAMPLE_WORDS = 300;
 /** A sample with this many warning-level tells (or any error-level tell) reads as AI-drafted. */
-export const AI_WARNING_LIMIT = 3;
+const AI_WARNING_LIMIT = 3;
 const SOURCES: SampleSource[] = ["gmail", "linkedin", "memory", "paste"];
 export const REGISTER_PLACEHOLDER = "to fill in: describe your tone in a few words";
 

@@ -109,7 +109,7 @@ describe("splitPasted", () => {
   });
 
   it("still finds a greeting after many blank lines at the start, in linear time", () => {
-    // Was quadratic: 128k blank lines took 93 s.
+    // A quadratic split would take minutes here (128k blank lines once took 93 s).
     const text = `${"\n".repeat(200_000)}Reply to Lena.\nHi Bosco, please pay £4,850.`;
     const t0 = performance.now();
     const { own, pasted } = splitPasted(text);

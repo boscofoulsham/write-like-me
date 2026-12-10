@@ -34,7 +34,7 @@ export interface StyleStats {
 const DEFAULT_TARGET_WORDS = 12;
 const DEFAULT_MAX_WORDS = 20;
 /** Sentence length is only measured from at least this many prose sentences. */
-export const MIN_PROSE_SENTENCES = 5;
+const MIN_PROSE_SENTENCES = 5;
 /** A sentence shorter than this with no full stop, ! or ? is a label ("Lead time"), not prose. */
 const MIN_LABEL_WORDS = 4;
 const MIN_SPELLING_HITS = 3;
@@ -91,7 +91,7 @@ function isGreetingOrSignOff(line: string): boolean {
  * The sentences of a sample that are prose: list items, table rows, greetings, sign-offs, signature lines and short
  * labels with no sentence punctuation are left out, and hard-wrapped lines are joined first.
  */
-export function proseSentences(text: string): string[] {
+function proseSentences(text: string): string[] {
   const out: string[] = [];
   for (const line of unwrapLines(bodyOf(text).split("\n"))) {
     if (line === "" || isListItem(line) || isTableRow(line) || isSignatureLine(line) || isGreetingOrSignOff(line)) continue;

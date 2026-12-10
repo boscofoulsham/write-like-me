@@ -122,7 +122,7 @@ describe("deterministic metrics", () => {
     expect(asksAbout("Date tbc, ok?\n", "date")).toBe(true);
     // A wrapped line (the next line starts in lowercase) continues the sentence.
     expect(asksAbout("Could you tell me the\ndate you have in mind?", "date")).toBe(true);
-    // One-line DMs no longer pass by accident: the "?" is in another sentence.
+    // One-line DMs do not pass by accident: the "?" is in another sentence.
     expect(asksAbout("The date is open. Can you confirm?", "date")).toBe(false);
     expect(asksAbout("Hi! The date is Friday 12th. Can you make it?", "date")).toBe(false);
     expect(asksAbout("Date: tbc.\nAnything else?", "date")).toBe(false);

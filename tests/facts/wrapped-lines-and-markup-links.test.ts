@@ -1,10 +1,9 @@
-// Phrases hard-wrapped over lines, links and addresses stuck to markup, wallets and
-// combining marks, strict by default, named intros in a request, a warning when the message being replied to asks
-// about money, and more promise phrasings.
+// Phrases hard-wrapped over lines, links stuck to markup, wallets, combining marks, named intros in a request, the
+// money warning and more promise phrasings.
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { untrustedMoneyWarning, verifyDraft } from "../../src/facts/check.ts";
-import { extractClaims, extractDetailed, normKey } from "../../src/facts/extract.ts";
+import { extractClaims, extractDetailed, normKey } from "../../src/facts/extract/index.ts";
 import { prepare } from "../../src/facts/normalise.ts";
 import { splitPasted } from "../../src/facts/sources.ts";
 import type { FactSource } from "../../src/types.ts";

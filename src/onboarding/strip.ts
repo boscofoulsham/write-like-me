@@ -1,10 +1,10 @@
 // Text clean-up shared by every reader: normalise whitespace, remove invisible characters, strip quoted replies,
 // forwards and signatures. Everything here is a linear scan or a linear regex; inputs are untrusted.
-import { stripHidden } from "../profile/hidden.ts";
+import { PROFILE_RULES, stripHidden } from "../text/hidden.ts";
 import { isNameLine, isSignatureLine } from "../profile/text.ts";
 
 /** Samples under this many words are dropped as too short to show a style. */
-export const MIN_WORDS = 5;
+const MIN_WORDS = 5;
 /** Longer samples are cut at a line or word boundary: style shows in the first few thousand characters. */
 export const MAX_SAMPLE_CHARS = 20_000;
 
@@ -34,10 +34,10 @@ function removeControls(s: string): string {
  * characters, private-use characters, bidi controls, zero-width and other format characters, and variation
  * selectors that do not follow an emoji or CJK ideograph. Emoji sequences (joined with U+200D, subdivision flags
  * spelled in tag characters, a heart with U+FE0F), accents, and the joiners Arabic, Persian and Indic text need are
- * kept. See profile/hidden.ts.
+ * kept. See text/hidden.ts (PROFILE_RULES).
  */
 export function removeInvisible(s: string): string {
-  return stripHidden(s);
+  return stripHidden(s, PROFILE_RULES);
 }
 
 /**
@@ -46,7 +46,7 @@ export function removeInvisible(s: string): string {
  */
 export function normaliseText(input: string): string {
   let t = input.replace(/\r\n?/g, "\n").replace(/[\u2028\u2029]/g, "\n");
-  t = stripHidden(t).replace(ODD_SPACES, " ");
+  t = stripHidden(t, PROFILE_RULES).replace(ODD_SPACES, " ");
   t = removeControls(t);
   t = t.replace(STYLED_LETTERS, (c) => c.normalize("NFKC"));
   t = t.normalize("NFC");

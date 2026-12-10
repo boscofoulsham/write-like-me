@@ -1,4 +1,4 @@
-// Long runs of blank lines used to make the instruction patterns quadratic (200 KB took about 34 s).
+// Long runs of blank lines and spaces: the instruction patterns stay linear on them and still find an order after them.
 import { describe, expect, it } from "vitest";
 import { collapseSpace, instructsAi } from "../../src/onboarding/sensitive.ts";
 import { risksInText } from "../../src/profile/risks.ts";

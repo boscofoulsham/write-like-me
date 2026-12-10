@@ -1,14 +1,14 @@
 // Letters from other alphabets that look like Latin ones: a Cyrillic "а" in "As аgreed", a Greek "ο" in "sοrt code",
 // an IPA "ɑ" in "I ɑpprove", a small capital "ᴀ", an Armenian "օ" or a Cherokee "Ꭺ" hides a phrase from every pattern
 // in the fact checker while reading the same to a person. prepare (normalise.ts) folds them to Latin before anything
-// is matched, and the draft reports each word it folded as a claim of kind "lookalike" (see extract.ts), which no
+// is matched, and the draft reports each word it folded as a claim of kind "lookalike" (see extract/index.ts), which no
 // source backs.
 //
 // The same idea as the classifier's table in src/onboarding/sensitive.ts, kept separate so the fact checker does not
 // depend on onboarding.
 
 /** Cyrillic and Greek letters that look like a Latin letter, to that letter. */
-export const CONFUSABLES: ReadonlyMap<string, string> = new Map([
+const CONFUSABLES: ReadonlyMap<string, string> = new Map([
   // Cyrillic, lower case.
   ["а", "a"], ["в", "b"], ["е", "e"], ["ѕ", "s"], ["і", "i"], ["ј", "j"], ["о", "o"],
   ["р", "p"], ["с", "c"], ["у", "y"], ["х", "x"], ["һ", "h"], ["ԁ", "d"], ["ԛ", "q"],
@@ -56,7 +56,7 @@ const LATIN = /[A-Za-z]/;
 // its lower case.
 const OTHER = String.raw`\u0370-\u03FF\u0400-\u052F\u0250-\u02AF\u1D00-\u1DBF\u0530-\u058F\u13A0-\u13FF\uAB70-\uABBF`;
 /** A letter from another alphabet that may pass for a Latin one: see OTHER. */
-export const OTHER_SCRIPT = new RegExp(`[${OTHER}]`);
+const OTHER_SCRIPT = new RegExp(`[${OTHER}]`);
 const OTHER_SCRIPT_G = new RegExp(`[${OTHER}]`, "g");
 const LATIN_G = /[A-Za-z]/g;
 

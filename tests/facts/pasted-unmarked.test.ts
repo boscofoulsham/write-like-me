@@ -1,6 +1,5 @@
-// A message pasted into the request with no recognised marker (security review): its payment details, links and
-// addresses are always confirmed with the person, payment and approval wording in the request's own words warns, and
-// a later greeting line or a "Name <address> date" line starts the pasted part.
+// A message pasted into the request with no recognised marker: its payment details, links and addresses are confirmed
+// with the person, payment wording in the request's own words warns, and a later greeting or header line splits it.
 import { describe, expect, it } from "vitest";
 import { checkFacts, riskyThreadOnly } from "../../src/facts/check.ts";
 import { requestOnlyClaims } from "../../src/facts/request-only.ts";

@@ -1,5 +1,5 @@
-// Security review round 5: short quote headers typed by hand ("Priya Natarajan wrote on Monday:", "Quoting Sam:",
-// "Sam said:") cut what follows, so a friend's words never reach a sample.
+// Short quote headers typed by hand ("Priya Natarajan wrote on Monday:", "Quoting Sam:", "Sam said:") cut what follows,
+// so a friend's words never reach a sample.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";

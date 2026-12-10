@@ -373,7 +373,7 @@ describe("memory helpers", () => {
     expect(findQuotes(line).map((q) => line.slice(q.start, q.end))).toEqual(["one", "two", "three"]);
   });
   it("findQuotes is linear on a long line of openers with no closer (1 MB in under 3 s)", () => {
-    // Was quadratic: every curly opener searched the rest of the line for a closer (29.8 s on 256 KB).
+    // Searching the rest of the line for a closer from every curly opener would be quadratic (29.8 s on 256 KB).
     const MB = 1024 * 1024;
     for (const unit of ['\u201Ca" ', "\u201Ca ", '"a ', " 'a", " 'ab"]) {
       const line = unit.repeat(Math.ceil(MB / unit.length));

@@ -1,5 +1,5 @@
-// Markdown emphasis, HTML tags and HTML entities around a key word no longer hide instructions to an AI, payment
-// wording or links from the profile risk scan, and more link shapes count as links.
+// Markdown emphasis, HTML tags and entities around a key word do not hide instructions to an AI, payment wording or
+// links from the profile risk scan, and more link shapes count as links.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

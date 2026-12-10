@@ -1,5 +1,5 @@
-// Regression tests for defects found by a live run on real sent mail, reproduced with fictional mail in
-// fixtures/onboarding/live-regression.json. Runs the real readers, the real style measurement and the real builder.
+// Cases from a live run on real sent mail, reproduced with fictional mail in fixtures/onboarding/live-regression.json,
+// through the real readers, style measurement and builder.
 import { describe, expect, it } from "vitest";
 import { buildProfileDraft, type BuildInput } from "../../src/onboarding/build.ts";
 import { readGmailJson } from "../../src/onboarding/sources/index.ts";

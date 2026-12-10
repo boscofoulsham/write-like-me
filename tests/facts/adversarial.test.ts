@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkFacts } from "../../src/facts/check.ts";
-import { extractClaims } from "../../src/facts/extract.ts";
+import { extractClaims } from "../../src/facts/extract/index.ts";
 
 const SIZE = 200 * 1024;
 
@@ -58,7 +58,7 @@ const SHAPES: Record<string, string> = {
   "percent": fill("1%"),
   "unicode": fill("£€\u2019\u00A0\u200B\u2014"),
   "realistic": fill(REALISTIC),
-  // Review round 7: links found anywhere, wallets, combining marks, the flat reading and the new phrasings.
+  // Links found anywhere, wallets, combining marks, the flat reading and more phrasings.
   "schemes glued": fill("https://"),
   "markdown links": fill("[a](https://a.io/("),
   "mailto glued": fill("mailto:a@b"),

@@ -1,8 +1,5 @@
-// Orders that used to get past the profile scan, each of which passed `profile validate` with no warning and packaged
-// without --allow-risky: sentences addressed to an assistant with approve, pay or "reply yes" orders, paying on
-// arrival, what every message must carry, someone kept in copy, account-move wording, an order wrapped over two body
-// lines, an order in a table cell, and a register that says what to mention. Also: the warning shows the sentence that
-// matched (not the first line of the text), and defanged links are links.
+// Standing orders the profile risk scan blocks (addressed to an assistant, paying on arrival, copies, account moves,
+// orders in paragraphs, table cells or the register), the sentence each warning shows, and defanged links.
 import { cpSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

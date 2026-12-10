@@ -1,5 +1,5 @@
-// Security review round 4: profileRisks walks every string in the profile, not a list of fields, and finds payment
-// numbers and spelled-out email addresses.
+// profileRisks walks every string in the profile, not a list of fields, and finds payment numbers and spelled-out email
+// addresses.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

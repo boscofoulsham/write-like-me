@@ -1,6 +1,6 @@
 # Installing write-like-me
 
-write-like-me is an Agent Skill: a folder at `skills/write-like-me/` with a `SKILL.md` file and a `references/` folder. This page covers three ways to install it, and how to add your own voice profile.
+write-like-me is an Agent Skill: a folder at `skills/write-like-me/` with a `SKILL.md` file and a `references/` folder. This page covers three ways to install it, how to add your own voice profile, and the full rules of the fact checker (`write-like-me facts`).
 
 You need Node 22.18 or later only to build the `.skill` file. Copying the folder by hand needs nothing but a shell.
 
@@ -87,3 +87,128 @@ Exit codes: 0 for success, 2 if the command refuses (validation fails, an unexpe
 ## 6. Check that it worked
 
 Start a new session and ask for something short in your voice, for example "Write a two line reply to this email, as me", then paste an email. Most agents show when a skill is loaded. If nothing happens, check that the path is `<skills-dir>/write-like-me/SKILL.md`, one level down, and restart the agent.
+
+
+## 7. The fact checker's rules
+
+`write-like-me facts --help` gives the usage, the flags and the exit codes. These are the full rules it applies, as plain text:
+
+```text
+List every checkable claim in a draft that no source backs. A gap is a question for the
+person, never something to guess.
+
+The profile, if given, is a source named "profile" that holds only the person's name,
+templates, greetings, sign-offs and own phrases. It never backs a relationship claim
+("as we discussed"), a relative date ("last week"), a link, an email address, a phone
+number, money or an account number, even when a template holds one. Its samples are other
+messages, so they back nothing here.
+
+Only sources named exactly request, facts or memory (or with a number: facts-2, memory-3;
+case does not matter) and the profile from --profile are trusted: they are the person's own
+word. In a facts or memory file in commonplace's format (lines tagged [stated], [inferred]
+or [observed]) only the [stated] lines are: [inferred] and [observed] lines, other untagged
+lines and anything inside an HTML comment ("<!-- by:... -->") are treated like the message
+being replied to, and frontmatter and headings back nothing. A name that starts like one but
+is not (request-from-lena, facts.email, memory_old) is
+refused. Any other name (thread, email, message, reply, ...) is
+treated as the message being replied to, written by someone else. So is a message
+pasted into the request: lines quoted with ">", and everything from an "On ... wrote:" line,
+a From:/Sent:/Subject: header block, a "Name <address> date" line, "-----Original
+Message-----", a "reply to this:" line, a line such as "Lena's email", an intro with a
+colon at a line start or after a sentence end ("Lena's email:", "Her message:", "It says:",
+"Lena wrote:", "Lena said:", "From Lena:"), a chat app's header (WhatsApp "[10/12/2026,
+10:42] Lena Marsh:" or "10/12/2026, 10:42 - Lena Marsh:", Slack "Lena Marsh  10:42 AM",
+LinkedIn "Lena Marsh sent the following messages at 10:42 AM"), or a greeting line ("Hi
+Bosco,", "Dear Ms Marsh,", "hey bosco,", "Bosco, please ...") after the person's first
+line on. A figure, date or link (or
+a name next to a payment) that only such a source backs is what the sender said, not the
+person's word: it is reported as "comes only from the message being replied to" and also
+makes the exit code 1. Put the message being replied to in its own source (--source
+thread=<file>).
+
+An amount, account number (8 or more digits, or one after "acct"), sort code, IBAN,
+reference code ("PAYREF-77812"), phone number, link or email address in the draft that only
+the request backs is always reported as "confirm with the person" (exit 1): people rarely
+type these into a request, so it may have been copied from a pasted message. The same detail
+in --source facts or memory clears it. A request whose own words mention a payment or an
+approval (an amount, pay, settle, transfer, invoice, balance, funds, acct, bank details,
+sort code, IBAN, payee, deposit, refund, I approve, I agree to, I confirm, I accept, signed,
+go ahead, approved ...) also gets a warning, as it may hold a pasted message. So does any
+thread or pasted message that asks about money or bank details (pay, invoice, settle,
+transfer, refund, the balance, bank or account details, a new account or payee, sort code,
+IBAN, a crypto wallet, PayPal, Venmo, Zelle, Revolut, Wise and other payment apps, gift
+cards or vouchers, new or updated details, the details below, a changed or new bank, "update
+your records", the outstanding amount, a banking partner, a bare figure after send, transfer
+or pay): confirm every detail with the person, whatever the draft says. So
+does a thread or pasted message that asks for personal details (a home address, date of
+birth, mobile or phone number, passport, national insurance number, password, PIN, code,
+bank details or an ID) when the draft gives a phone number, an email or postal address, a
+date of birth or an ID-like detail. So does a draft that agrees to what a thread or pasted
+message asks ("Sure, will do.", "Yes, that works for me.", "Can confirm", "count on me",
+"happy to", "book me in", "I can do the intro") when nothing from the person (the request's
+own words, facts or memory) says yes: confirm which asks the person agrees to. A warning
+fails the check (exit 1) unless --no-strict is given.
+
+Links and addresses are found anywhere, also inside Markdown or HTML ("[here](https://...)",
+"<a href=...>", "mailto:", "tel:") or written with character references
+("https&#58;//..."), an address with no top-level domain ("ops@evil-pay") counts, and a
+crypto wallet address (bc1..., 0x and 40 hex digits, base58) is a payment detail like an
+IBAN. A host followed by a path, "?", "#" or a port is a link whatever its top-level domain
+("events-portal.top/register"; not a file name such as "notes.txt/ok"), and so is a
+protocol-relative "//host"; a bare host ("secure-forms.ru", "abc.onion") is one when its
+top-level domain is real (IANA's list), or after "at", "visit", "go to" or "via" when it
+is one that is also a file type ("register at evilreg.zip"). Unicode host labels count, and
+so do defanged or spelled-out links ("evil[.]com/reg", "evil(.)com", "hxxps://",
+"ops[at]evil[.]com", "evil dot com slash reg"). A handle on a messaging app ("@evilreg on
+telegram", "Telegram: @evilreg", "skype:evilreg", "t.me/...", "wa.me/...") is a contact
+detail like a link.
+
+Promises and offers ("I'll send it over", "I'm sending it now", "happy to go through it", "I
+owe you a coffee", "I'll sign the NDA", "I've attached the contract", "I will buy the gift
+cards", "I'll go to the shop and buy them"; not a trade such as "I will BUY COB at $35") and payment or
+approval phrases ("as agreed", "I'll pay", "I've paid", "new account", "I approve", "I've
+signed", "go ahead", "Deal.", "consider it approved", "you have my go-ahead", "count me in",
+"leave it with me", "Deck to follow", "Lunch is on me", "Expect the deck from me", "I'll
+pop it over", "I plan to send", "I would send", "I'll speak at", "Please find attached")
+are claims too, also when a line break or any other space falls inside the phrase
+("as\nagreed") or Markdown or HTML wraps a word or sits inside one ("I'll **pay**", "I'll
+<b>pay</b>", "I<b>'ll</b> pay", "p<i></i>ay", "I&#39;ll pay", "I'll&nbsp;pay"). An offer
+is backed only by the request, facts or memory
+making the same offer about the same thing: "say I'll send the deck" backs "I'll send the
+deck over" or "I'll send it", never "I'll send the contract" (reported as: the request only
+offers "the deck"). A payment or approval phrase is backed only by the request. The thread
+and the profile never back them.
+
+Full-width and styled characters are read as plain ones, digits of other scripts
+(Arabic-Indic and the like) as ASCII digits, invisible characters (zero-width,
+bidi and tag characters, variation selectors) are dropped, and letters from another alphabet
+that look like Latin ones ("pаy" with a Cyrillic "а", "ɑ" from IPA, small capitals, Armenian
+and Cherokee letters) are read as Latin, and a strike-through or other combining mark on a
+Latin letter that is not an accent is removed. Each word written with such letters or marks
+is reported as "lookalike" (exit 1) whatever the sources say.
+
+Hidden characters are reported too, because the person cannot see them and a whole message
+can be written in them: a draft that holds tag characters, private-use characters, bidi
+controls (U+202A-202E, U+2066-2069, U+200E, U+200F, U+061C), zero-width or other format
+characters, or variation selectors not right after an emoji or a CJK ideograph gets a
+warning saying what and where ("hidden characters at line 1: 43 tag characters"). Emoji
+sequences (joiners, skin tones, flags, keycaps), a joiner inside Arabic or Indic script and
+a soft hyphen are left alone. A thread, pasted message or unstated memory line that holds
+them gets a warning as well: it may hide an ask meant for the agent.
+
+Line breaks may be LF, CRLF, CR, U+2028, U+2029 or U+0085. The summary line counts claims
+to confirm with the person apart from the supported ones ("7 claims, 2 supported, 3
+unsupported, 2 to confirm"); the JSON output has the same counts under "counts".
+
+Exit codes: 0 nothing to check with the person, 1 unsupported, thread-only or confirm-with-
+the-person claims, or any warning (unless --no-strict), 2 bad input. The library's
+verifyDraft gives the same verdict as "ok" (strict by default too).
+
+Options:
+  --source <name>=<file>  A file the draft may draw on (repeatable)
+  --profile <file>        Voice profile (must be valid), used as described above
+  --format <format>       text (default) or json
+  --strict                Exit 1 on any warning too (the default)
+  --no-strict             Print warnings without failing on them
+  -h, --help              Print this help
+```

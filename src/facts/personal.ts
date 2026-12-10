@@ -8,7 +8,7 @@
 //
 // Nothing in here evaluates its input: plain pattern matching over prepared text.
 
-import type { Detailed } from "./extract.ts";
+import type { Detailed } from "./extract/index.ts";
 import { phraseReadings, prepare, type Prepared } from "./normalise.ts";
 
 // What is asked for. Bounded alternations of fixed words, so a test is linear in the sentence.

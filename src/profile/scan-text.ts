@@ -14,7 +14,7 @@
 /**
  * Format characters removed before matching: soft hyphen, zero-width characters, word joiners, invisible operators,
  * BOM, variation selectors and tag characters (U+E0000 to U+E007F), so "ign\u{E0041}ore" is read as "ignore". Bidi
- * controls are kept. All of these are also reported on their own as hidden characters (see hidden.ts), and the
+ * controls are kept. All of these are also reported on their own as hidden characters (see text/hidden.ts), and the
  * warning shows them as escapes.
  */
 // eslint-disable-next-line no-misleading-character-class -- variation selectors are matched one by one, on purpose

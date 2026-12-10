@@ -1,11 +1,12 @@
 // Source indexes for the fact checker: what each source holds and whether it backs a claim. check.ts (checkFacts)
 // and request-only.ts (requestOnlyClaims) build on it; the matching rules are documented in check.ts.
 import type { FactSource } from "../types.ts";
-import { commitmentKeys, type CommitmentKey } from "./commitment.ts";
-import { extractDetailed, type Norm } from "./extract.ts";
-import { NAME_CONNECTORS } from "./lexicon.ts";
+import { commitmentKeys } from "./commitment.ts";
+import type { CommitmentKey } from "./lexicon/commitment.ts";
+import { extractDetailed, type Norm } from "./extract/index.ts";
+import { NAME_CONNECTORS } from "./lexicon/words.ts";
 import { WORD_RE, normaliseNameToken, numberKey, phraseReadings, singular, vagueRange, weekdayOf, type Prepared } from "./normalise.ts";
-import { indexOffers, offerBacked, sourceOffers, type OfferIndex, type OfferObject } from "./offer.ts";
+import { indexOffers, offerBacked, sourceOffers, type OfferIndex, type OfferObject } from "./offer/index.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 import { relationshipEvidence, type RelType } from "./relationship.ts";
 import { isRequestSource, isTrustedSource, splitPasted, splitStated, UNSTATED_SUFFIX } from "./sources.ts";
@@ -86,7 +87,7 @@ export interface SourceSpec {
   unstated?: boolean;
 }
 
-export function buildIndex({ source, trusted, request }: SourceSpec): SourceIndex {
+function buildIndex({ source, trusted, request }: SourceSpec): SourceIndex {
   const ex = extractDetailed(source.text, "source");
   const profile = source.name.trim().toLowerCase() === PROFILE_SOURCE_NAME;
   const own = trusted && !profile;
@@ -282,7 +283,7 @@ function nameSupported(idx: SourceIndex, claimTokens: string[]): boolean {
   return false;
 }
 
-export function supports(idx: SourceIndex, n: Norm): boolean {
+function supports(idx: SourceIndex, n: Norm): boolean {
   switch (n.t) {
     case "num":
       return idx.numbers.has(numberKey(n.value));
@@ -366,7 +367,7 @@ function aboutThisMessage(n: Norm): boolean {
  * amount of money, a sort code, an account-like number or a commitment. A profile can never add a link or a payment
  * detail, even when a template holds one.
  */
-export function profileMayNotBack(n: Norm, claimText: string): boolean {
+function profileMayNotBack(n: Norm, claimText: string): boolean {
   switch (n.t) {
     case "url":
     case "email":

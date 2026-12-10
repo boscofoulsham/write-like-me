@@ -110,7 +110,7 @@ function requestBlock(task: Task): string {
   return [`Channel: ${task.channel}`, `Recipient: ${task.recipient.trim()}`, "", "Request:", task.request.trim()].join("\n");
 }
 
-export function voicePacket(id: string, samples: readonly JudgeSample[], task: Task, a: string, b: string): string {
+function voicePacket(id: string, samples: readonly JudgeSample[], task: Task, a: string, b: string): string {
   const sampleText = samples.map((s, i) => `### Message ${i + 1}${s.channel ? ` (${s.channel})` : ""}\n\n${s.text}`).join("\n\n");
   return `# Judge packet ${id}
 
@@ -151,7 +151,7 @@ Reply with exactly one line of JSON with these keys and nothing else:
 `;
 }
 
-export function faithPacket(id: string, facts: string, task: Task, a: string, b: string): string {
+function faithPacket(id: string, facts: string, task: Task, a: string, b: string): string {
   const taskFacts = task.facts.length > 0 ? task.facts.map((f) => `- ${f.trim()}`).join("\n") : "(none)";
   const thread = task.thread && task.thread.trim() !== "" ? fenceData(task.thread) : "(none)";
   return `# Judge packet ${id}

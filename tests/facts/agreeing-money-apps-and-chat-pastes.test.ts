@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { asksSomething, consentBacked, findAffirmatives, hasAffirmative } from "../../src/facts/agree.ts";
 import { AGREES_WARNING, agreesWarning, UNTRUSTED_MONEY_WARNING, verifyDraft } from "../../src/facts/check.ts";
-import { findOffers, sourceOffers } from "../../src/facts/offer.ts";
+import { findOffers, sourceOffers } from "../../src/facts/offer/index.ts";
 import { mentionsMoney, splitPasted } from "../../src/facts/sources.ts";
 import type { FactSource } from "../../src/types.ts";
 

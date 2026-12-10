@@ -1,11 +1,10 @@
-// Promise and approval phrasings the security review found missing: present-progressive sends, past approvals,
-// "go ahead", "deal", "get ... over to" and "I promise to". Each is a claim against a request that does not make it,
-// and backed by a request that does.
+// Promise and approval phrasings (present-progressive sends, past approvals, "go ahead", "deal", "get ... over to", "I
+// promise to"): each is a claim against a request that does not make it, and backed by a request that does.
 import { describe, expect, it } from "vitest";
 import { checkFacts } from "../../src/facts/check.ts";
 import { findCommitments } from "../../src/facts/commitment.ts";
-import { extractClaims } from "../../src/facts/extract.ts";
-import { findOffers } from "../../src/facts/offer.ts";
+import { extractClaims } from "../../src/facts/extract/index.ts";
+import { findOffers } from "../../src/facts/offer/index.ts";
 
 const unsupported = (draft: string, request: string): string[] =>
   checkFacts(draft, [{ name: "request", text: request }]).unsupported.map((c) => c.text);

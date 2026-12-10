@@ -462,7 +462,7 @@ function looksGenericSubject(subject: WordToken[]): boolean {
 }
 
 /** Returns why the first body sentence is a scene-setting opener, or null. */
-export function sceneSetting(p: Prepared): Span | null {
+function sceneSetting(p: Prepared): Span | null {
   const start = bodyStart(p.text);
   const sp = p.sentences.find((s) => s.start >= start);
   if (!sp) return null;
