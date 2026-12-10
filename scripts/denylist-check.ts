@@ -26,9 +26,11 @@ export const ALLOWED_EMAILS: readonly string[] = ["noreply@anthropic.com", "nore
 /** The built-in patterns skip these folders (fixtures and tests use example domains). Denylist terms never skip. */
 export const PATTERN_SKIP_PREFIXES: readonly string[] = ["fixtures/onboarding/", "tests/"];
 
-const UK_MOBILE = /(?<![\w+])(?:\+44[ -]?(?:\(0\))?[ -]?|0)7\d{3}[ -]?\d{3}[ -]?\d{3}(?!\d)/;
+const UK_MOBILE = /(?<![\w+])(?:\+44[ -]?(?:\(0\))?[ -]?|0)7\d{3}[ -]?\d{3}[ -]?\d{3}(?!\d)/g;
+/** Ofcom's range reserved for drama and examples (07700 900000 to 900999): never a real phone. */
+const OFCOM_DRAMA = /^(?:\+44[ -]?(?:\(0\))?[ -]?|0)7700[ -]?900[ -]?\d{3}$/;
 /** "+" and a 1 to 3 digit country code, then 8 to 12 digits with optional single spaces or hyphens between them. */
-const INTL_MOBILE = /(?<![\w+])\+[1-9]\d{0,2}(?:[ -]?\d){8,12}(?![\d])/;
+const INTL_MOBILE = /(?<![\w+])\+[1-9]\d{0,2}(?:[ -]?\d){8,12}(?![\d])/g;
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
 
 /** File types that are raw mail or data exports. Flagged by name, whatever they contain (zips are binary). */
@@ -87,8 +89,8 @@ export function scanLines(file: string, lines: { text: string; line: number }[],
   lines.forEach(({ text: l, line }) => {
     for (const t of terms) if (t.re.test(l)) hits.push({ file, line, what: `denylist term ${t.mask}` });
     if (skipPatterns) return;
-    if (UK_MOBILE.test(l)) hits.push({ file, line, what: "UK mobile number" });
-    else if (INTL_MOBILE.test(l)) hits.push({ file, line, what: "international phone number" });
+    if ([...l.matchAll(UK_MOBILE)].some((m) => !OFCOM_DRAMA.test(m[0]))) hits.push({ file, line, what: "UK mobile number" });
+    else if ([...l.matchAll(INTL_MOBILE)].some((m) => !OFCOM_DRAMA.test(m[0]))) hits.push({ file, line, what: "international phone number" });
     for (const m of l.matchAll(EMAIL)) {
       const domain = (m[1] ?? "").toLowerCase();
       if (!ALLOWED_EMAIL_DOMAINS.includes(domain) && !ALLOWED_EMAILS.includes(m[0].toLowerCase())) hits.push({ file, line, what: "email address outside the allowed example domains" });

@@ -74,6 +74,13 @@ describe("denylist-check: terms", () => {
 });
 
 describe("denylist-check: built-in patterns (no denylist needed)", () => {
+  it("allows Ofcom's drama range (07700 900xxx), which is never a real phone, but not a real number on the same line", async () => {
+    await repo.add({ "a.md": "call 07700 900123 or +44 7700 900456\n", "b.md": "call 07700 900123 or 07123 456789\n" });
+    const r = runScript("denylist-check.ts", repo.dir);
+    expect(r.out).not.toContain("a.md:1:");
+    expect(r.out).toContain("b.md:1: UK mobile number");
+  });
+
   it("flags UK mobile numbers in several formats", async () => {
     await repo.add({ "a.md": "call 07123 456789\nor 07123456789\nor +44 7123 456789\nor +447123456789\nor +44 (0)7123 456 789\n" });
     const r = runScript("denylist-check.ts", repo.dir);
