@@ -598,6 +598,12 @@ export function riskWarnings(fileText: string, parsed: { profile: VoiceProfile; 
   return profileRisks(parsed.profile, parsed.body, { bodyFirstLine: bodyFirstLine(normalised, parsed.body) }).map(describeRisk);
 }
 
+/** True when the profile file has a risk that `package` and `profile approve` refuse without --allow-risky. */
+export function fileHasBlockingRisk(fileText: string, parsed: { profile: VoiceProfile; body: string }): boolean {
+  const normalised = fileText.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+  return hasBlockingRisk(profileRisks(parsed.profile, parsed.body, { bodyFirstLine: bodyFirstLine(normalised, parsed.body) }));
+}
+
 /** True when any risk is one that `package` refuses without --allow-risky. */
 export function hasBlockingRisk(risks: ProfileRisk[]): boolean {
   return risks.some((r) => BLOCKING_RISKS.has(r.kind));

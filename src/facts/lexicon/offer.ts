@@ -1,8 +1,8 @@
-// Word tables for offers and promises (offer.ts, which documents the rule): the verb groups, the triggers that put the
+// Word tables for offers and promises (offer/index.ts, which documents the rule): the verb groups, the triggers that put the
 // writer in front of a verb, the words that rule a match out, and the words read or skipped in an object. All words
-// are lowercase; offer.ts lowercases what it reads. Trigger tables are regex source for anyOf (a space is a gap).
+// are lowercase; offer/index.ts lowercases what it reads. Trigger tables are regex source for anyOf (a space is a gap).
 
-/** How a trigger introduces the verb, which decides what may follow it (see readOffer in offer.ts). */
+/** How a trigger introduces the verb, which decides what may follow it (see readOffer in offer/index.ts). */
 export type OfferTrigger =
   | "will"
   | "ill"
@@ -81,7 +81,7 @@ export const VERB_GROUPS: readonly VerbGroup[] = [
 
 /**
  * Groups that "I'd love to" / "I'd like to" may offer: a deliverable, not "I'd like to ask" or "I'd love to bring
- * that drive to the role". "share" is left out in offer.ts too: "I'd like to share an update" is usually the update.
+ * that drive to the role". "share" is left out in offer/index.ts too: "I'd like to share an update" is usually the update.
  */
 export const LOVE_KEYS: ReadonlySet<string> = new Set(["send", "intro", "invite", "walk-through", "buy"]);
 
@@ -109,7 +109,7 @@ export const IMPERATIVES: ReadonlySet<string> = new Set(["attach", "enclose", "a
 /** Verbs that state something when "that" follows ("I can share that we grew"), not an offer. */
 export const SPEECH_VERBS: ReadonlySet<string> = new Set(["share", "add", "mention", "tell", "confirm", "flag", "raise"]);
 
-/** Buying verbs: a promise only with an object that is not a trade (see bought in offer.ts). */
+/** Buying verbs: a promise only with an object that is not a trade (see bought in offer/verbs.ts). */
 export const BUY_VERBS: ReadonlySet<string> = new Set(["buy", "purchase", "order"]);
 
 // ---------------------------------------------------------------------------------------------------------------

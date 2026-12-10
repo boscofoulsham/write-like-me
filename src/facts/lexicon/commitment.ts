@@ -159,7 +159,7 @@ export const PATTERNS: readonly CommitmentPattern[] = [
   // A promise of a favour in return: "Happy to return the favour any time".
   { key: "return the favour", re: /\breturn[ \t]+(?:the|a|that|this|your)[ \t]+favou?r\b/gi },
   // "Yes, go ahead", "please go ahead with the order", "happy for you to go ahead": not "I'll go ahead and send it"
-  // (an offer, offer.ts) or "if we go ahead".
+  // (an offer, offer/index.ts) or "if we go ahead".
   { key: "go ahead", re: /\bgo[ \t]+ahead\b(?![ \t]+and\b)/gi, rejectBefore: NOT_GO_AHEAD_BEFORE },
   // "Deal." or "Deal!" as a sentence of its own, and "it's a deal". On a line of its own, the next line is blank or
   // starts a new sentence: "a good\ndeal\nfor us" is a wrapped line.

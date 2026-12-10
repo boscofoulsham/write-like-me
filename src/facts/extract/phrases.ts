@@ -1,5 +1,5 @@
 // Phrases read on every reading of the text (phraseUnion): payment and approval phrases (commitment.ts) and offers
-// and promises (offer.ts), both claims of kind "commitment" in a draft.
+// and promises (offer/index.ts), both claims of kind "commitment" in a draft.
 
 import { findCommitments } from "../commitment.ts";
 import { flatSpan, joinedSpan, markupSpan, originalSlice, type Prepared } from "../normalise.ts";

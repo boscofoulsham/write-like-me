@@ -137,8 +137,10 @@ and so is one whose register is still the placeholder: replace it with a few wor
 first. Run it yourself: an agent must never run it for you. Links, contact details, payment
 wording, instructions to an AI and hidden characters in the profile are listed as warnings
 first. Hidden characters (tag, private-use, bidi or format characters) and control characters
-are printed as \\u escapes, never passed to the terminal or left out.
+are printed as \\u escapes, never passed to the terminal or left out. A profile with payment
+wording, instructions to an AI or hidden characters is refused, as package refuses it.
 
 Options:
+  --allow-risky           Approve even with those warnings (only for wording that is really yours)
   -h, --help              Print this help
 `;

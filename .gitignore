@@ -30,5 +30,5 @@ private/
 /request*.txt
 /thread*.txt
 # Trusted sources for the fact check: they hold real details too.
-/facts*.txt
-/memory*.txt
+/facts*
+/memory*

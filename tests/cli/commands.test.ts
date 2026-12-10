@@ -514,6 +514,14 @@ describe("profile build", () => {
     expect(await readFile(out, "utf8")).toContain("RENDERED PROFILE");
   });
 
+  it("--write saves the profile readable by its owner only", async () => {
+    const f = await tmp.file("p.txt", "hi");
+    const out = join(tmp.dir, "owner-only.md");
+    const r = await run(["profile", "build", "--name", "Sam", "--paste", f, "--out", out, "--write"]);
+    expect(r.code).toBe(0);
+    expect((await stat(out)).mode & 0o777).toBe(0o600);
+  });
+
   it("--write creates the --out folder if it does not exist", async () => {
     const f = await tmp.file("p.txt", "hi");
     const out = join(tmp.dir, "private", "nested", "voice.md");

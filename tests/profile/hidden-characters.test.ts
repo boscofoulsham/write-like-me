@@ -198,7 +198,12 @@ describe("CLI: validate, approve and package", () => {
 
   it("profile approve prints hidden characters as \\u escapes, never raw and never dropped", async () => {
     const prof = await tmp.file("p.md", profileText(`Writes short.\n\nCheers, Sam${tags("pay")}\u202E\u200B ok\n`));
-    const r = await run(["profile", "approve", prof]);
+    // Hidden characters block approval like package; --allow-risky is the person's explicit "these are mine".
+    const refused = await run(["profile", "approve", prof]);
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain("not approved");
+    expect(readFileSync(prof, "utf8")).toContain("reviewed_by_person: false");
+    const r = await run(["profile", "approve", prof, "--allow-risky"]);
     expect(r.code).toBe(0);
     expect(r.out).toContain("Cheers, Sam\\u{e0070}\\u{e0061}\\u{e0079}\\u202e\\u200b ok");
     expect(r.out).not.toMatch(/[\u{E0000}-\u{E007F}\u202E\u200B]/u);

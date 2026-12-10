@@ -141,7 +141,8 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   const out = values.out as string;
   try {
     await mkdir(dirname(out), { recursive: true });
-    await writeFile(out, rendered.endsWith("\n") ? rendered : `${rendered}\n`, { flag: values.force ? "w" : "wx" });
+    // Owner-only: the samples are anonymised heuristically, so other users on a shared machine should not read them.
+    await writeFile(out, rendered.endsWith("\n") ? rendered : `${rendered}\n`, { flag: values.force ? "w" : "wx", mode: 0o600 });
   } catch (e) {
     const code = (e as { code?: string }).code;
     if (code === "EEXIST") throw new InputError(`${out} already exists. Pass --force to overwrite it, or pick another --out.`);

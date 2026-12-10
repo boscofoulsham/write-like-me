@@ -42,7 +42,7 @@
 // - relationship: see relationship.ts. Some source shows that this kind of contact happened.
 // - commitment: a payment or agreement phrase ("as agreed", "I'll pay", "I've paid", "new account", "I approve",
 //   "consider it approved", "count me in"; see commitment.ts) is backed by the same phrase in the request only. An offer or promise ("I'll send it over",
-//   "happy to go through it", "I'll sign the NDA", "I've attached the contract"; see offer.ts) is backed by an offer in the request, the facts or memory with the same
+//   "happy to go through it", "I'll sign the NDA", "I've attached the contract"; see offer/index.ts) is backed by an offer in the request, the facts or memory with the same
 //   verb group and a fitting object: "say I'll send the deck" backs "I'll send the deck over" or "I'll send it", not
 //   "I'll send the contract". Every offer in a draft is checked on its own.
 //

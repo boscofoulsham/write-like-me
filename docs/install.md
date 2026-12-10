@@ -91,7 +91,7 @@ Start a new session and ask for something short in your voice, for example "Writ
 
 ## 7. The fact checker's rules
 
-`write-like-me facts --help` gives the usage, the flags and the exit codes. These are the full rules it applies, as plain text:
+`write-like-me facts --help` gives the usage, the flags and the exit codes. These are the full rules it applies, as plain text. One rule not written there: numbers from one to ten written as words are not claims in a draft (written as digits they are).
 
 ```text
 List every checkable claim in a draft that no source backs. A gap is a question for the

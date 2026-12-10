@@ -195,12 +195,24 @@ describe("profile validate and approve: risk warnings", () => {
     expect(r.err).toBe("");
   });
 
-  it("approve prints the warnings before marking the profile", async () => {
+  it("approve prints the warnings, refuses blocking ones, and approves only with --allow-risky", async () => {
     const f = await tmp.file("a.md", profileText(false, { templates: [{ id: "t", channel: "email", when: "always", text: "Pay to sort code 12-34-56" }] }));
+    const refused = await run(["profile", "approve", f]);
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain("Check these before you approve");
+    expect(refused.err).toContain('templates[0].text: payment wording "sort code"');
+    expect(refused.err).toContain("not approved");
+    expect(readFileSync(f, "utf8")).toContain("reviewed_by_person: false");
+    const r = await run(["profile", "approve", f, "--allow-risky"]);
+    expect(r.code).toBe(0);
+    expect(readFileSync(f, "utf8")).toContain("reviewed_by_person: true");
+  });
+
+  it("approve marks a profile with only non-blocking warnings (a link) without --allow-risky", async () => {
+    const f = await tmp.file("l.md", profileText(false, { own_phrases: ["see https://example.com/a"] }));
     const r = await run(["profile", "approve", f]);
     expect(r.code).toBe(0);
     expect(r.err).toContain("Check these before you approve");
-    expect(r.err).toContain('templates[0].text: payment wording "sort code"');
     expect(readFileSync(f, "utf8")).toContain("reviewed_by_person: true");
   });
 

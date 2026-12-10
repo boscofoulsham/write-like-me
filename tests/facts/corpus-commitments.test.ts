@@ -2,6 +2,7 @@
 // fire only on real promises, never on sign-offs. Every pinned hit was read by hand: if a change moves one, read the new
 // hits before updating it.
 import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { claimsWithNorms, extractDetailed } from "../../src/facts/extract/index.ts";
 import { asksSomething, hasAffirmative } from "../../src/facts/agree.ts";
@@ -173,5 +174,12 @@ describe("commitment claims on human writing", () => {
   it("never fires inside a sign-off (let me know, look forward, I'll let you know, speak soon ...)", () => {
     expect(signOffs).toBeGreaterThan(20);
     expect(all.filter((h) => h.inSignOff)).toEqual([]);
+  });
+});
+
+describe("the README states the pinned corpus count", () => {
+  it("says how many promises and offers the checker finds on the human texts", () => {
+    const readme = readFileSync(join(import.meta.dirname, "..", "..", "README.md"), "utf8");
+    expect(readme).toContain(`On the ${PINNED.texts} human texts it finds ${PINNED.offers} promises and offers`);
   });
 });

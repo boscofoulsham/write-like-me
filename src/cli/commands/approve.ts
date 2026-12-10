@@ -14,7 +14,7 @@ import type { ParsedProfile } from "../../profile/load.ts";
 import { renderProfile } from "../../profile/render.ts";
 import { REGISTER_PLACEHOLDER } from "../../onboarding/build.ts";
 import { PROFILE_RULES, countHidden, escapeHidden } from "../../text/hidden.ts";
-import { riskWarnings } from "../../profile/risks.ts";
+import { fileHasBlockingRisk, riskWarnings } from "../../profile/risks.ts";
 import type { VoiceProfile } from "../../profile/schema.ts";
 
 const HINT = 'Run "write-like-me profile approve --help" for usage.';
@@ -65,7 +65,7 @@ function approveText(text: string, parsed: ParsedProfile): string {
 }
 
 export async function runApprove(argv: string[], ctx: Ctx): Promise<number> {
-  const { values, positionals } = parse(argv, { help: { type: "boolean", short: "h" } }, HINT);
+  const { values, positionals } = parse(argv, { help: { type: "boolean", short: "h" }, "allow-risky": { type: "boolean" } }, HINT);
   if (values.help) {
     ctx.io.out(APPROVE_USAGE);
     return 0;
@@ -103,6 +103,13 @@ export async function runApprove(argv: string[], ctx: Ctx): Promise<number> {
     // The skill reads the register on every draft, so a profile that still says "to fill in" is not finished.
     throw new InputError(
       `not approved: register is still the placeholder in ${file}. Replace it with a few words on your tone (for example register: "warm, informal, brief"), then run approve again. Nothing changed.`,
+    );
+  }
+  if (fileHasBlockingRisk(text, parsed) && values["allow-risky"] !== true) {
+    // Approve is the review step, and a personal install (profile.md in the skill folder) never runs package, so
+    // approve refuses what package refuses: payment wording, instructions to an AI and hidden characters.
+    throw new InputError(
+      `not approved: ${file} has payment wording, instructions to an AI or hidden characters (the warnings above). Remove them, or, if you have read them and they are yours, pass --allow-risky. Nothing changed.`,
     );
   }
   const updated = approveText(text, parsed);

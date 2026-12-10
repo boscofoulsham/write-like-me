@@ -74,8 +74,9 @@ with the same agent given the profile but not the skill.
   drafted with an agent and then edited by him) and two fictional people with deliberately different voices. The
   brief the task writer received is in `evals/tasks/WRITER-BRIEF.md`.
 - **Zero overlap, enforced**: `tests/evals/contamination.test.ts` fails if a distinctive token from a held-out
-  task (a figure, a five-word phrase) appears in the skill, a profile or the judge samples, and if a profile
-  sample shares a five-word phrase with the judge samples for the same persona.
+  task (a figure of three or more digits, a five-word phrase) appears in the skill or a profile, and if a profile
+  sample shares a five-word phrase with the judge samples for the same persona. Tasks are not checked against the
+  judge samples, which the generators never see.
 - **Conditions**: `plain` (the task and the facts, framed as "You are an AI assistant drafting a message that
   <name> will send"; exact prompts in `evals/README.md`), `profile` (the persona's voice profile, then the plain
   prompt) and `skill` (the skill and its references, the profile, then the plain prompt). `profile` answers the

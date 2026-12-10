@@ -31,7 +31,7 @@ export type Norm =
   | { t: "phone"; value: string }
   // A commitment phrase ("as agreed", "I'll pay"): see commitment.ts.
   | { t: "commitment"; key: CommitmentKey }
-  // An offer or promise to do something later ("I'll send it over", "happy to go through it"): see offer.ts. key is
+  // An offer or promise to do something later ("I'll send it over", "happy to go through it"): see offer/index.ts. key is
   // the verb group, object the content words after the verb ([] for "it" or nothing). partTexts and partIndexes
   // say where each listed part of the object is written in the original text ("the cap table"), for messages only.
   | { t: "offer"; key: string; object: string[]; partTexts?: string[]; partIndexes?: number[] }

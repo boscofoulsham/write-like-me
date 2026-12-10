@@ -51,7 +51,7 @@ export interface SourceIndex {
   commitments: Set<CommitmentKey>;
   /** Offers in this source (verb group and object). Filled for the request, facts and memory only. */
   offers: OfferObject[];
-  /** The same offers indexed by verb group (indexOffers in offer.ts). */
+  /** The same offers indexed by verb group (indexOffers in offer/objects.ts). */
   offerIndex: OfferIndex;
 }
 
