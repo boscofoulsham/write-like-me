@@ -96,6 +96,8 @@ No profile yet? Ask the agent to learn how you write. It offers a ladder: your s
 
 A separate agent that never saw the skill wrote 18 tasks blind ([its brief](evals/tasks/WRITER-BRIEF.md)). That is 6 tasks for each of 3 personas, each run 3 times: 54 blind A/B pairs per comparison. Claude Code subagents wrote the drafts (Sonnet) and judged them (Opus), with no API calls.
 
+These results were measured on 10 December 2026. Later that day I cut two lines from the bosco fact sheet and one sample from `voice/bosco.md`, so the eval check now marks all three runs as stale and the badge is below 100% until they are re-run. Nothing else changed.
+
 There are three comparisons, each its own run ([evals/README.md](evals/README.md) has the full reports and how each run was made):
 - the skill against the plain agent;
 - the skill against the same profile without the skill;
