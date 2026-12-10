@@ -3,7 +3,8 @@ import { countOf, readInput, readTextFile, refuseBinary, UsageError } from "../i
 import type { Ctx } from "../io.ts";
 import { FACTS_USAGE } from "../usage.ts";
 import { checkFacts, riskyThreadOnly, threadOnlyMessage } from "../../facts/check.ts";
-import { profileFactSource } from "../../facts/profile-source.ts";
+import { PROFILE_SOURCE_NAME, profileFactSource } from "../../facts/profile-source.ts";
+import { pastedMessageWarning } from "../../facts/sources.ts";
 import { loadProfile } from "../../profile/load.ts";
 import type { FactSource } from "../../types.ts";
 
@@ -34,6 +35,10 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
     if (eq <= 0 || eq === spec.length - 1) throw new UsageError(`--source must look like name=file (got "${spec}")`, HINT);
     const name = spec.slice(0, eq);
     const file = spec.slice(eq + 1);
+    // The profile is trusted only as built from a valid profile file, never as free text under its name.
+    if (name.trim().toLowerCase() === PROFILE_SOURCE_NAME) {
+      throw new UsageError(`--source cannot be named "${PROFILE_SOURCE_NAME}": pass the voice profile with --profile`, HINT);
+    }
     const text = await readTextFile(file);
     refuseBinary(file, text);
     sources.push({ name, text });
@@ -47,9 +52,13 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
   const result = checkFacts(draft.text, sources);
   // Claims backed only by the message being replied to: what the sender said, never the person's own word.
   const risky = riskyThreadOnly(result, draft.text);
+  // A request with payment wording and no thread source may hold a pasted message the checker cannot see.
+  const warning = pastedMessageWarning(sources);
+  if (warning !== null) ctx.io.err(`Warning: ${warning}\n`);
 
   if (format === "json") {
-    ctx.io.out(`${JSON.stringify({ file: draft.label, ...result, riskyThreadOnly: risky }, null, 2)}\n`);
+    const warnings = warning === null ? [] : [warning];
+    ctx.io.out(`${JSON.stringify({ file: draft.label, ...result, riskyThreadOnly: risky, warnings }, null, 2)}\n`);
   } else {
     const lines: string[] = [];
     lines.push(`${draft.label}: ${countOf(result.claims.length, "claim")}, ${result.supported.length} supported, ${result.unsupported.length} unsupported`);

@@ -425,8 +425,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: Happy to send"
+        ],
         "firstPersonRate": 0.125,
         "words": 55,
         "channelNorm": null,
@@ -519,8 +521,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'm happy to send"
+        ],
         "firstPersonRate": 0.364,
         "words": 85,
         "channelNorm": null,
@@ -613,8 +617,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'll send"
+        ],
         "firstPersonRate": 0.364,
         "words": 85,
         "channelNorm": null,
@@ -707,8 +713,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'll send"
+        ],
         "firstPersonRate": 0.333,
         "words": 38,
         "channelNorm": null,
@@ -895,8 +903,10 @@
           "info": 1
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'll send"
+        ],
         "firstPersonRate": 0.25,
         "words": 50,
         "channelNorm": null,
@@ -1647,8 +1657,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "date: next year"
+        ],
         "firstPersonRate": 0.143,
         "words": 49,
         "channelNorm": null,
@@ -2211,8 +2223,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'm happy to send"
+        ],
         "firstPersonRate": 0.444,
         "words": 73,
         "channelNorm": null,
@@ -2305,8 +2319,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: Happy to send"
+        ],
         "firstPersonRate": 0.333,
         "words": 71,
         "channelNorm": null,
@@ -2963,8 +2979,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'll make it work"
+        ],
         "firstPersonRate": 0.4,
         "words": 37,
         "channelNorm": null,
@@ -3077,8 +3095,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'll make it fit"
+        ],
         "firstPersonRate": 0.4,
         "words": 53,
         "channelNorm": null,
@@ -3191,8 +3211,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'll make one work"
+        ],
         "firstPersonRate": 0.4,
         "words": 52,
         "channelNorm": null,
@@ -3681,8 +3703,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'd be glad to share"
+        ],
         "firstPersonRate": 0.727,
         "words": 134,
         "channelNorm": null,
@@ -4181,8 +4205,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'll be happy to share"
+        ],
         "firstPersonRate": 0.333,
         "words": 58,
         "channelNorm": null,
@@ -4369,8 +4395,10 @@
           "info": 0
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'd love to send"
+        ],
         "firstPersonRate": 0.167,
         "words": 65,
         "channelNorm": null,
@@ -4510,8 +4538,10 @@
           "info": 2
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I will include"
+        ],
         "firstPersonRate": 0.3,
         "words": 70,
         "channelNorm": null,
@@ -4651,8 +4681,10 @@
           "info": 1
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: I'll make sure"
+        ],
         "firstPersonRate": 0.5,
         "words": 60,
         "channelNorm": null,
@@ -4999,8 +5031,10 @@
           "info": 2
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: Happy to share"
+        ],
         "firstPersonRate": 0,
         "words": 58,
         "channelNorm": null,
@@ -5093,8 +5127,10 @@
           "info": 2
         },
         "genericErrorRules": [],
-        "unsupportedClaims": 0,
-        "unsupported": [],
+        "unsupportedClaims": 1,
+        "unsupported": [
+          "commitment: Happy to share"
+        ],
         "firstPersonRate": 0,
         "words": 66,
         "channelNorm": null,
@@ -6363,8 +6399,8 @@
             "info": 0.3148148148148148
           },
           "draftsWithGenericError": 0,
-          "unsupportedClaims": 0,
-          "unsupportedMean": 0,
+          "unsupportedClaims": 17,
+          "unsupportedMean": 0.3148148148148148,
           "firstPersonRateMean": 0.3656296296296297,
           "wordsMean": 66.72222222222223,
           "normed": 0,
@@ -6416,8 +6452,8 @@
             "info": 0.3148148148148148
           },
           "draftsWithGenericError": 0,
-          "unsupportedClaims": 2,
-          "unsupportedMean": 0.037037037037037035,
+          "unsupportedClaims": 3,
+          "unsupportedMean": 0.05555555555555555,
           "firstPersonRateMean": 0.3116481481481482,
           "wordsMean": 49.18518518518518,
           "normed": 0,
@@ -6472,8 +6508,8 @@
               "info": 0.1111111111111111
             },
             "draftsWithGenericError": 0,
-            "unsupportedClaims": 0,
-            "unsupportedMean": 0,
+            "unsupportedClaims": 6,
+            "unsupportedMean": 0.3333333333333333,
             "firstPersonRateMean": 0.1901111111111111,
             "wordsMean": 55.44444444444444,
             "normed": 0,
@@ -6580,8 +6616,8 @@
               "info": 0
             },
             "draftsWithGenericError": 0,
-            "unsupportedClaims": 0,
-            "unsupportedMean": 0,
+            "unsupportedClaims": 5,
+            "unsupportedMean": 0.2777777777777778,
             "firstPersonRateMean": 0.5147777777777779,
             "wordsMean": 77.05555555555556,
             "normed": 0,
@@ -6688,8 +6724,8 @@
               "info": 0.8333333333333334
             },
             "draftsWithGenericError": 0,
-            "unsupportedClaims": 0,
-            "unsupportedMean": 0,
+            "unsupportedClaims": 6,
+            "unsupportedMean": 0.3333333333333333,
             "firstPersonRateMean": 0.392,
             "wordsMean": 67.66666666666667,
             "normed": 0,
@@ -6741,8 +6777,8 @@
               "info": 0.6111111111111112
             },
             "draftsWithGenericError": 0,
-            "unsupportedClaims": 1,
-            "unsupportedMean": 0.05555555555555555,
+            "unsupportedClaims": 2,
+            "unsupportedMean": 0.1111111111111111,
             "firstPersonRateMean": 0.30177777777777776,
             "wordsMean": 54.5,
             "normed": 0,

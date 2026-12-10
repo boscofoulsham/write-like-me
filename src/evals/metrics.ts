@@ -154,11 +154,12 @@ export function draftMetrics(text: string, ctx: MetricsContext): DraftMetrics {
   const full = checkText(text, { channel, profile: ctx.profile });
   const facts = checkFacts(text, [
     { name: "facts", text: ctx.facts },
-    { name: "task-facts", text: ctx.task.facts.join("\n") },
+    { name: "facts-task", text: ctx.task.facts.join("\n") },
     { name: "thread", text: ctx.task.thread ?? "" },
     { name: "request", text: ctx.task.request },
-    // Who the message goes to ("Ruth Okafor, an advisor") backs the greeting name.
-    { name: "recipient", text: ctx.task.recipient },
+    // Who the message goes to ("Ruth Okafor, an advisor") backs the greeting name. The person gave it, so it is a
+    // trusted facts source (only request, facts* and memory* are trusted).
+    { name: "facts-recipient", text: ctx.task.recipient },
     profileFactSource(ctx.profile),
   ]);
   const words = countWords(text);

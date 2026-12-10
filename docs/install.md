@@ -16,7 +16,9 @@ node src/cli.ts package
 
 This writes `dist/write-like-me.skill`, prints the path, the number of files and the sha256 of the zip. If that file is already there, the command stops: pass `--force` to overwrite it. A `.skill` file is an ordinary zip with one top-level folder, `write-like-me/`, holding `SKILL.md` and `references/`.
 
-The build is reproducible: the same files give the same bytes, because timestamps and permissions are fixed and entries are sorted. The command stops with an error if it finds a symlink, a file starting with a dot, a file whose name has control or bidi characters (they can hide or reorder text in a terminal), a file over 5 MB, or a `SKILL.md` whose frontmatter breaks the Agent Skills rules (`name` in lowercase letters, digits and hyphens, at most 64 characters and the same as the folder name; `description` not empty, at most 1024 characters).
+Only `SKILL.md`, the Markdown files directly inside `references/` and `profile.md` are packaged. If the skill folder holds anything else (a raw `.mbox` or `sent.json` export, a `private/` folder, a second profile under another name, a stray note), the command stops (exit 2) and lists every such file, so nothing you did not mean to ship ends up in the zip. Move them out of the folder and run it again.
+
+The build is reproducible: the same files give the same bytes, because timestamps and permissions are fixed and entries are sorted. The command also stops with an error if it finds a symlink, a hard link (a file with more than one name on disk, such as one made with `ln`), a file starting with a dot, a file whose name has control or bidi characters (they can hide or reorder text in a terminal), a file over 5 MB, or a `SKILL.md` whose frontmatter breaks the Agent Skills rules (`name` in lowercase letters, digits and hyphens, at most 64 characters and the same as the folder name; `description` not empty, at most 1024 characters).
 
 Then upload it in Claude. Anthropic's steps are on https://support.claude.com/en/articles/12512180-using-skills-in-claude. Menu names change, so follow that page if the wording below is out of date: open Customize, then Skills, choose to add a skill, and pick `dist/write-like-me.skill`. Code execution and file creation must be switched on for skills to work.
 
@@ -64,20 +66,23 @@ node src/cli.ts package --profile my-profile.md
 
 This checks the profile first and stops if it is invalid, then adds it to the zip as `write-like-me/profile.md`. If you give `--profile` and the skill folder already has a `profile.md`, the one you pass wins. Without `--profile`, a `profile.md` already in the skill folder is packaged too, and it gets the same checks.
 
-The command also stops if the profile says `provenance.reviewed_by_person: false`. That means nobody has read the draft yet, and it may still hold something the anonymiser missed. Read the whole file, set it to `true`, then package again. If you really mean to ship an unread draft, pass `--allow-unreviewed`.
+The command also stops if the profile says `provenance.reviewed_by_person: false`. That means nobody has read the draft yet, and it may still hold something the anonymiser missed. Read the whole file, then run `node src/cli.ts profile approve <file>` yourself and package again. An agent must never run `profile approve`, edit the field or pass `--allow-unreviewed` for you: the field says that you read it. If you really mean to ship an unread draft, pass `--allow-unreviewed`.
+
+The command prints a warning for each link, email address, phone number, payment wording (sort code, account number, IBAN, transfer, "pay to") and instruction to an AI it finds in the profile's templates, own phrases, greetings, sign-offs, channel notes and body, with where it is and the text. An agent copies from those parts, so check each one. It refuses a profile with payment wording or instructions to an AI unless you pass `--allow-risky`; links and contact details are warnings only.
 
 A profile holds samples of your own writing. A package that contains one, from `--profile` or from the skill folder, holds them too, and the command prints a warning for that reason. Keep that file private. Do not commit it, post it or share it. A package built without a profile is safe to share. The repository's `.gitignore` already ignores `skills/write-like-me/profile.md`, `*.skill` and `dist/`, and raw exports such as `*.mbox`, `messages.csv` and `Shares.csv`, so `git add .` does not pick them up. Keep raw exports in a `private/` folder, which is ignored too.
 
 ## 5. Options
 
 ```sh
-node src/cli.ts package [--skill-dir skills/write-like-me] [--profile <file>] [--out dist/write-like-me.skill] [--force] [--allow-unreviewed]
+node src/cli.ts package [--skill-dir skills/write-like-me] [--profile <file>] [--out dist/write-like-me.skill] [--force] [--allow-unreviewed] [--allow-risky]
 ```
 
 - `--force` overwrites `--out` if it already exists. Without it, the command stops and leaves the old file alone.
 - `--allow-unreviewed` packages a profile whose `provenance.reviewed_by_person` is `false`.
+- `--allow-risky` packages a profile with payment wording or instructions to an AI in it.
 
-Exit codes: 0 for success, 1 if validation fails or `--out` already exists, 2 for a usage error such as an unknown flag.
+Exit codes: 0 for success, 2 if the command refuses (validation fails, an unexpected file or a hard link in the skill folder, an unreviewed or risky profile, `--out` already exists) or for a usage error such as an unknown flag.
 
 ## 6. Check that it worked
 

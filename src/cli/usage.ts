@@ -29,6 +29,7 @@ Options:
   --profile <file>        Voice profile to check against
   --channel <channel>     email, linkedin-note, linkedin-dm, dm, post, application-answer, cover-note, other
   --format <format>       text (default), json or sarif
+  --json, --sarif         Short for --format json and --format sarif
   --fail-on <level>       error (default), warning, info or none
   -h, --help              Print this help
 `;
@@ -40,12 +41,25 @@ person, never something to guess.
 
 The profile, if given, is a source named "profile" that holds only the person's name,
 templates, greetings, sign-offs and own phrases. It never backs a relationship claim
-("as we discussed") or a relative date ("last week"). Its samples are other messages,
-so they back nothing here.
+("as we discussed"), a relative date ("last week"), a link, an email address, a phone
+number, money or an account number, even when a template holds one. Its samples are other
+messages, so they back nothing here.
 
-Name the message being replied to "thread" (--source thread=<file>). A figure, date, link or
-"as agreed" that only the thread backs is what the sender said, not the person's word: it is
-reported as "comes only from the message being replied to" and also makes the exit code 1.
+Only sources named request, facts or memory (also facts-2, memory_old and so on) and the
+profile from --profile are trusted: they are the person's own word. Any other name (thread,
+email, message, reply, ...) is treated as the message being replied to, written by someone
+else. So is a message pasted into the request: lines quoted with ">", and everything from an
+"On ... wrote:" line, a From:/Sent:/Subject: header block, "-----Original Message-----" or a
+"reply to this:" line on. A figure, date or link (or a name next to a payment) that only such
+a source backs is what the sender said, not the person's word: it is reported as "comes only
+from the message being replied to" and also makes the exit code 1. Put the message being replied to in its own
+source (--source thread=<file>); with none, a request that mentions a payment or "as agreed"
+prints a warning.
+
+Promises and offers ("I'll send it over", "happy to go through it", "I owe you a coffee") and
+payment phrases ("as agreed", "I'll pay", "sort code") are claims too. An offer is backed only
+by the request, facts or memory saying the same ("say I'll send the deck"); a payment phrase
+only by the request. The thread and the profile never back them.
 
 Exit codes: 0 nothing to check with the person, 1 unsupported or thread-only claims, 2 bad input.
 
@@ -68,6 +82,8 @@ Run "write-like-me profile <command> --help" for details.
 export const VALIDATE_USAGE = `Usage: write-like-me profile validate <file...>
 
 Parse each profile and print OK, or the readable problems. Exit 1 if any is invalid.
+Also warns (without failing) about links, email addresses, phone numbers, payment wording and
+instructions to an AI in templates, own phrases, greetings, sign-offs and the body.
 
 Options:
   -h, --help              Print this help
@@ -97,8 +113,6 @@ Sources (at least one):
 Options:
   --name <first name>     The name you sign with (required; one line, at most 60 characters)
   --known-name <name>     A person or company to always anonymise (repeatable)
-  --keep-topic <topic>    Keep samples about health or finance instead of dropping them (repeatable;
-                          ID documents and passwords are always dropped)
   --keep-ai-drafted       Keep samples that read as AI-drafted (left out by default)
   --out <file>            Where --write saves the profile (for example private/profile.md)
   --write                 Save the profile to --out
@@ -129,6 +143,8 @@ export const APPROVE_USAGE = `Usage: write-like-me profile approve <file>
 The "I have read it" step. Prints the profile, then sets provenance.reviewed_by_person to true
 and saves the file, changing nothing else. Run it only after you have read every sample and
 nothing in them gives away something private. A file that is not a valid profile is refused.
+Run it yourself: an agent must never run it for you. Links, contact details, payment wording
+and instructions to an AI in the profile are listed as warnings first.
 
 Options:
   -h, --help              Print this help

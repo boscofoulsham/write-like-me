@@ -91,7 +91,8 @@ export type ClaimKind =
   | "url" // https://... or bare domain.tld/path
   | "email"
   | "proper-noun" // capitalised names of people, companies, places, products not at sentence start
-  | "relationship"; // "we met at", "as we discussed", "mutual friend", "you mentioned", "following our call"
+  | "relationship" // "we met at", "as we discussed", "mutual friend", "you mentioned", "following our call"
+  | "commitment"; // "as agreed", "I'll pay", "sort code", and offers: "I'll send it over", "happy to go through it"
 
 export interface Claim {
   kind: ClaimKind;
@@ -118,8 +119,9 @@ export interface FactCheckResult {
   supported: SupportedClaim[];
   unsupported: Claim[];
   /**
-   * Supported claims that only a source named "thread" backs (no request, facts, profile or other source does), in
-   * draft order. Each is also in `supported`. riskyThreadOnly in src/facts/check.ts picks the ones to confirm.
+   * Supported claims that only untrusted sources back (the thread, any source not named request, facts, memory or
+   * profile, or a message pasted into the request), in draft order. Each is also in `supported`. riskyThreadOnly in
+   * src/facts/check.ts picks the ones to confirm.
    */
   threadOnly: SupportedClaim[];
 }

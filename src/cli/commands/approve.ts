@@ -11,6 +11,8 @@ import { APPROVE_USAGE } from "../usage.ts";
 import { loadProfile, parseProfile } from "../../profile/load.ts";
 import type { ParsedProfile } from "../../profile/load.ts";
 import { renderProfile } from "../../profile/render.ts";
+import { REGISTER_PLACEHOLDER } from "../../onboarding/build.ts";
+import { riskWarnings } from "../../profile/risks.ts";
 import type { VoiceProfile } from "../../profile/schema.ts";
 
 const HINT = 'Run "write-like-me profile approve --help" for usage.';
@@ -70,6 +72,11 @@ export async function runApprove(argv: string[], ctx: Ctx): Promise<number> {
   ctx.io.out(text.endsWith("\n") ? text : `${text}\n`);
   println(ctx.io, "----- end of profile -----");
   println(ctx.io);
+  const warnings = riskWarnings(text, parsed);
+  if (warnings.length > 0) {
+    ctx.io.err(`Check these before you approve: an agent could copy them into a message or act on them.\n`);
+    for (const w of warnings) ctx.io.err(`warning: ${file}: ${w}\n`);
+  }
 
   if (parsed.profile.provenance.reviewed_by_person) {
     println(ctx.io, `${file} is already marked as reviewed by you. Nothing changed.`);
@@ -82,5 +89,8 @@ export async function runApprove(argv: string[], ctx: Ctx): Promise<number> {
     throw new InputError(`cannot write ${file}: ${sanitiseOneLine(e instanceof Error ? e.message : "unknown error")}`);
   }
   println(ctx.io, `Marked ${file} as reviewed by you (provenance.reviewed_by_person: true).`);
+  if (parsed.profile.register === REGISTER_PLACEHOLDER) {
+    ctx.io.err(`Note: register is still the placeholder. Replace it with a few words on your tone (e.g. "warm, informal, brief"); the skill reads it.\n`);
+  }
   return 0;
 }

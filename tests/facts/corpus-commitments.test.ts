@@ -1,0 +1,75 @@
+// False positives for commitment claims, measured on real human writing (evals/corpus/human: Enron emails and
+// published letters, 469 texts). Offers and promises should fire only on real promises ("I'll call you later
+// today", "I will send you more on that later"), never on sign-offs.
+//
+// The counts are pinned. Each hit was read by hand when they were set: of the 58 offers, 55 are real promises or
+// offers to do something later; the other 3 are "I'll just tell them I haven't accomplished anything" (a plan),
+// "I will write independently" (about style) and "O let me, let me share With the hot lyre" (a poem). The 7 payment
+// and agreement phrases are "As discussed" (2), "transfer" (2), "Account Number", "I will pay" and "I shall pay".
+// If a change moves a count, read the new hits before updating it.
+import { readFileSync, readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { claimsWithNorms, extractDetailed } from "../../src/facts/extract.ts";
+
+const DIR = new URL("../../evals/corpus/human/", import.meta.url);
+
+interface Hit {
+  id: string;
+  text: string;
+  offer: boolean;
+  /** Inside a sign-off phrase of the original text. */
+  inSignOff: boolean;
+}
+
+const SIGN_OFF =
+  /let me know(?: if you (?:have any questions|need anything(?: else)?)| what you think)?|(?:happy|glad) to help|look(?:ing)? forward to (?:hearing from you|it|seeing you)|speak soon|talk (?:to you )?soon|hope to hear from you|thanks again|(?:I'll|I will) keep you (?:posted|updated)|(?:I'll|I will) let you know|see you (?:soon|then|there)/gi;
+
+function hits(): { texts: number; signOffs: number; hits: Hit[] } {
+  const out: Hit[] = [];
+  let texts = 0;
+  let signOffs = 0;
+  for (const file of readdirSync(DIR).filter((f) => f.endsWith(".jsonl")).sort()) {
+    for (const line of readFileSync(new URL(file, DIR), "utf8").split("\n")) {
+      if (line.trim() === "") continue;
+      const { id, text } = JSON.parse(line) as { id: string; text: string };
+      texts++;
+      const spans = [...text.matchAll(SIGN_OFF)].map((m): [number, number] => [m.index, m.index + m[0].length]);
+      signOffs += spans.length;
+      for (const { claim, norm } of claimsWithNorms(extractDetailed(text, "draft"))) {
+        if (claim.kind !== "commitment") continue;
+        const inSignOff = spans.some(([s, e]) => claim.index < e && claim.index + claim.text.length > s);
+        out.push({ id, text: claim.text, offer: norm.t === "offer", inSignOff });
+      }
+    }
+  }
+  return { texts, signOffs, hits: out };
+}
+
+describe("commitment claims on human writing", () => {
+  const { texts, signOffs, hits: all } = hits();
+
+  it("reads the whole corpus", () => {
+    expect(texts).toBe(469);
+  });
+
+  it("finds 58 offers and promises, each read by hand", () => {
+    expect(all.filter((h) => h.offer)).toHaveLength(58);
+  });
+
+  it("finds 7 payment and agreement phrases", () => {
+    expect(all.filter((h) => !h.offer).map((h) => h.text.toLowerCase()).sort()).toEqual([
+      "account number",
+      "as discussed",
+      "as discussed",
+      "i shall pay",
+      "i will pay",
+      "transfer",
+      "transfer",
+    ]);
+  });
+
+  it("never fires inside a sign-off (let me know, look forward, I'll let you know, speak soon ...)", () => {
+    expect(signOffs).toBeGreaterThan(20);
+    expect(all.filter((h) => h.inSignOff)).toEqual([]);
+  });
+});

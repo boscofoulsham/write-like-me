@@ -372,26 +372,19 @@ describe("mostly-list samples", () => {
   });
 });
 
-describe("keepTopics", () => {
+describe("sensitive topics are always dropped", () => {
   const HEALTH = sample("h", "Our new blood pressure monitor is live on the shop from Monday, could you add the bundle too?");
   const MONEY = sample("f", "Could you send the invoice for the March order when you get a chance?");
   const ID = sample("id", "Please bring your passport to the office on Friday so we can check it.");
 
-  it("drops health and finance by default", () => {
+  it("drops health and finance, with no option to keep them", () => {
     const r = build([...ORDINARY, HEALTH, MONEY]);
     expect(r.dropped.map((d) => d.reason)).toEqual(["health", "finance"]);
-    expect(r.keptTopics).toEqual({});
-  });
-
-  it("keeps the topics asked for, anonymised, with a review note", () => {
-    const r = build([...ORDINARY, HEALTH, MONEY], { keepTopics: ["health"] });
-    expect(r.dropped.map((d) => d.reason)).toEqual(["finance"]);
-    expect(r.keptTopics).toEqual({ health: 1 });
-    expect(r.review).toContain("Kept 1 sample about health because you asked to (--keep-topic health). Check it before saving.");
-    expect(r.profile.samples.some((p) => p.text.includes("blood pressure monitor"))).toBe(true);
-    const both = build([...ORDINARY, HEALTH, MONEY], { keepTopics: ["health", "finance"] });
-    expect(both.dropped).toEqual([]);
-    expect(both.review).toContain("Kept 1 sample about money because you asked to (--keep-topic finance). Check it before saving.");
+    expect("keptTopics" in r).toBe(false);
+    // An old caller that still passes keepTopics gets the same result: the field is ignored.
+    const old = build([...ORDINARY, HEALTH, MONEY], { keepTopics: ["health", "finance"] } as unknown as Partial<BuildInput>);
+    expect(old.dropped.map((d) => d.reason)).toEqual(["health", "finance"]);
+    expect(old.review.join("\n")).not.toContain("--keep-topic");
   });
 
   it("keeps none of the second review's sensitive samples (fictional PoC texts)", () => {
@@ -418,27 +411,23 @@ describe("keepTopics", () => {
     expect(r.dropped).toHaveLength(texts.length);
   });
 
-  it("never keeps personal matters (legal, sexuality, immigration, faith), with a review note", () => {
+  it("never keeps personal matters (legal, sexuality, immigration, faith and the rest), with a review note", () => {
     const personal = [
       sample("p1", "My court date for the drink driving charge is on the 14th, so I can't make the offsite that week."),
       sample("p2", "Me and my boyfriend are moving in together, but please don't tell anyone at work yet, I'm not out."),
     ];
-    const r = build([...ORDINARY, ...personal], {
-      keepTopics: ["health", "finance", "personal"] as unknown as BuildInput["keepTopics"],
-    });
+    const r = build([...ORDINARY, ...personal]);
     expect(r.dropped).toEqual([
       { id: "p1", reason: "personal" },
       { id: "p2", reason: "personal" },
     ]);
-    expect(r.review).toContain("Dropped 2 samples about legal matters, sexuality, immigration or faith. They are not stored anywhere.");
+    expect(r.review).toContain("Dropped 2 samples about personal matters (legal trouble, sexuality or sex life, abuse, politics, trade unions, ethnic origin, immigration or faith). They are not stored anywhere.");
     expect(JSON.stringify(r)).not.toContain("court date");
     expect(JSON.stringify(r)).not.toContain("boyfriend");
   });
 
   it("never keeps ID documents or credentials, whatever is asked", () => {
-    const r = build([...ORDINARY, ID, sample("c", "the api key for staging is in the vault now")], {
-      keepTopics: ["health", "finance", "government-id", "credentials"] as unknown as BuildInput["keepTopics"],
-    });
+    const r = build([...ORDINARY, ID, sample("c", "the api key for staging is in the vault now")]);
     expect(r.dropped.map((d) => d.reason)).toEqual(["government-id", "credentials"]);
   });
 });

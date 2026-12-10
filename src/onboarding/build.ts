@@ -11,10 +11,6 @@ import { classify, instructsAi } from "./sensitive.ts";
 import { cleanBody, isTooShort, normaliseText, stripSignatureBlock } from "./strip.ts";
 import { COMMON_WORDS } from "./wordlists.ts";
 
-/** Sensitive topics the person may choose to keep. Government ID, credentials and personal matters are always dropped. */
-export const KEEP_TOPICS = ["health", "finance"] as const;
-export type KeepTopic = (typeof KEEP_TOPICS)[number];
-
 export interface BuildInput {
   name: string;
   samples: RawSample[];
@@ -28,8 +24,6 @@ export interface BuildInput {
    */
   selfAddresses?: string[];
   selfFullNames?: string[];
-  /** Keep samples about these topics (anonymised) instead of dropping them. Default: drop them. */
-  keepTopics?: KeepTopic[];
   /** Keep samples that read as AI-drafted. Default: leave them out of the stats and the profile. */
   keepAiDrafted?: boolean;
   /**
@@ -50,8 +44,6 @@ export interface BuildResult {
   redactions: Redaction[];
   /** Samples left out because they read as AI-drafted (not stored, not measured). */
   aiDrafted: number;
-  /** Samples kept on a sensitive topic because the person asked to, by topic. */
-  keptTopics: Partial<Record<KeepTopic, number>>;
   /** Plain-English review notes shown to the person before saving. */
   review: string[];
 }
@@ -87,7 +79,8 @@ function notStored(n: number): string {
 const DROP_NOTES: Record<DroppedSample["reason"], (n: number) => string> = {
   health: (n) => `Dropped ${plural(n, "sample", "samples")} about health. ${notStored(n)}`,
   finance: (n) => `Dropped ${plural(n, "sample", "samples")} about money or bank details. ${notStored(n)}`,
-  personal: (n) => `Dropped ${plural(n, "sample", "samples")} about legal matters, sexuality, immigration or faith. ${notStored(n)}`,
+  personal: (n) =>
+    `Dropped ${plural(n, "sample", "samples")} about personal matters (legal trouble, sexuality or sex life, abuse, politics, trade unions, ethnic origin, immigration or faith). ${notStored(n)}`,
   "government-id": (n) => `Dropped ${plural(n, "sample", "samples")} that mentioned ID documents. ${notStored(n)}`,
   credentials: (n) =>
     `Dropped ${plural(n, "sample", "samples")} that looked like ${n === 1 ? "it" : "they"} held passwords, keys or codes. ${notStored(n)}`,
@@ -248,9 +241,6 @@ export function buildProfileDraftWith(input: BuildInput, deps: BuildDeps): Build
   const fullTexts: string[] = [];
   const seenText = new Set<string>();
   let duplicates = 0;
-  const keepTopics = new Set((input.keepTopics ?? []).filter((t) => (KEEP_TOPICS as readonly string[]).includes(t)));
-  const keptTopics: Partial<Record<KeepTopic, number>> = {};
-  const topicOf = new Map<string, KeepTopic>();
 
   for (const raw of (input.samples ?? []).slice(0, MAX_INPUT_SAMPLES)) {
     if (!raw || typeof raw.text !== "string") continue;
@@ -261,11 +251,9 @@ export function buildProfileDraftWith(input: BuildInput, deps: BuildDeps): Build
       dropped.push({ id, reason: "too-short" });
       continue;
     }
-    // Sensitive samples are dropped whole, before anything else looks at them, unless the person asked to keep
-    // that topic (health or money only; ID documents, credentials and personal matters are always dropped).
+    // Sensitive samples are dropped whole, before anything else looks at them. There is no option to keep them.
     const reason = classify(text);
-    const keepTopic = reason === "health" || reason === "finance" ? (keepTopics.has(reason) ? reason : undefined) : undefined;
-    if (reason && !keepTopic) {
+    if (reason) {
       dropped.push({ id, reason });
       continue;
     }
@@ -280,7 +268,6 @@ export function buildProfileDraftWith(input: BuildInput, deps: BuildDeps): Build
       continue;
     }
     seenText.add(text);
-    if (keepTopic) topicOf.set(text, keepTopic);
     fullTexts.push(full);
     const sample: RawSample = { id, source: sourceOf(raw.source), channel: channelOf(raw.channel), text };
     if (typeof raw.date === "string") sample.date = raw.date;
@@ -301,8 +288,6 @@ export function buildProfileDraftWith(input: BuildInput, deps: BuildDeps): Build
   });
   const redactionLists: Redaction[][] = [];
   const kept: RawSample[] = own.map((s) => {
-    const topic = topicOf.get(s.text);
-    if (topic) keptTopics[topic] = (keptTopics[topic] ?? 0) + 1;
     const result = anonymise(s.text, { knownNames: input.knownNames ?? [], selfNames, properNouns, privateTerms });
     redactionLists.push(result.redactions);
     return { ...s, text: result.text };
@@ -334,14 +319,6 @@ export function buildProfileDraftWith(input: BuildInput, deps: BuildDeps): Build
       `Left out ${plural(aiDrafted, "sample", "samples")} that ${one ? "reads" : "read"} as AI-drafted (for example ${one ? "it uses" : "they use"} phrases like 'I hope this finds you well'). ` +
         `If you wrote ${one ? "it" : "them"} yourself, add ${one ? "it" : "them"} back by pasting ${one ? "it" : "them"}.`,
     );
-  }
-  for (const topic of KEEP_TOPICS) {
-    const count = keptTopics[topic] ?? 0;
-    if (count > 0) {
-      review.push(
-        `Kept ${plural(count, "sample", "samples")} about ${topic === "health" ? "health" : "money"} because you asked to (--keep-topic ${topic}). Check ${count === 1 ? "it" : "them"} before saving.`,
-      );
-    }
   }
   if (duplicates > 0) review.push(`Skipped ${plural(duplicates, "duplicate sample", "duplicate samples")}.`);
   if (redactions.length > 0) {
@@ -399,5 +376,5 @@ export function buildProfileDraftWith(input: BuildInput, deps: BuildDeps): Build
     "",
   ].join("\n");
 
-  return { profile, body, kept: kept.length, dropped, redactions, aiDrafted, keptTopics, review };
+  return { profile, body, kept: kept.length, dropped, redactions, aiDrafted, review };
 }

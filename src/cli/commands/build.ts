@@ -5,7 +5,7 @@ import { InputError, countOf, readTextFile, UsageError, println } from "../io.ts
 import type { Ctx } from "../io.ts";
 import { BUILD_USAGE } from "../usage.ts";
 import { sanitiseOneLine } from "../sanitise.ts";
-import { buildProfileDraft, type KeepTopic } from "../../onboarding/build.ts";
+import { buildProfileDraft } from "../../onboarding/build.ts";
 import { readGmailJson, readLinkedInExportReport, readMbox, readMemory, readPaste } from "../../onboarding/sources/index.ts";
 import { UNIGNORED_WARNING, inGitAndNotIgnored } from "../git.ts";
 import { renderProfile } from "../../profile/render.ts";
@@ -13,8 +13,6 @@ import { MAX_NAME_LENGTH, NAME_RE } from "../../profile/schema.ts";
 import type { RawSample } from "../../types.ts";
 
 const HINT = 'Run "write-like-me profile build --help" for usage.';
-/** Topics --keep-topic may keep. Government ID and credentials are never kept. */
-const KEEPABLE_TOPICS: readonly KeepTopic[] = ["health", "finance"];
 
 export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
   const { values, positionals } = parse(
@@ -31,7 +29,6 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
       memory: { type: "string", multiple: true },
       paste: { type: "string", multiple: true },
       "known-name": { type: "string", multiple: true },
-      "keep-topic": { type: "string", multiple: true },
       "keep-ai-drafted": { type: "boolean" },
       out: { type: "string" },
       write: { type: "boolean" },
@@ -75,17 +72,6 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
     throw new UsageError(`--me-profile-url must be a LinkedIn profile URL such as https://www.linkedin.com/in/your-name (got "${sanitiseOneLine(meProfileUrl)}")`, HINT);
   }
   if (values.write && !values.out) throw new UsageError("--write needs --out <file>", HINT);
-  const keepTopics: KeepTopic[] = [];
-  for (const topic of values["keep-topic"] ?? []) {
-    const t = topic.trim().toLowerCase();
-    if (!(KEEPABLE_TOPICS as readonly string[]).includes(t)) {
-      throw new UsageError(
-        `--keep-topic takes health or finance (got "${sanitiseOneLine(topic)}"). Samples about ID documents or passwords are always dropped.`,
-        HINT,
-      );
-    }
-    if (!keepTopics.includes(t as KeepTopic)) keepTopics.push(t as KeepTopic);
-  }
   const today = values.today ?? new Date().toISOString().slice(0, 10);
   if (!isRealDate(today)) throw new UsageError(`--today must be a real date like 2026-12-09 (got "${sanitiseOneLine(today)}")`, HINT);
 
@@ -121,7 +107,6 @@ export async function runBuild(argv: string[], ctx: Ctx): Promise<number> {
     selfNames: [name],
     selfAddresses: me,
     selfFullNames: meName !== undefined ? [meName] : [],
-    keepTopics,
     keepAiDrafted: values["keep-ai-drafted"] === true,
     sources: requestedSources(values),
     today,

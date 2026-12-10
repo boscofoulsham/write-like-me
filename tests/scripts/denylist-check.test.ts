@@ -87,12 +87,12 @@ describe("denylist-check: built-in patterns (no denylist needed)", () => {
   });
 
   it("flags emails outside the allowed domains and never prints them", async () => {
-    await repo.add({ "src/a.ts": "// someone@gmail.test\n// me@example.com ok\n// a@anthropic.com ok\n// 1+x@users.noreply.github.com ok\n// b@example.org c@example.net\n" });
+    await repo.add({ "src/a.ts": "// someone@gmail.test\n// me@example.com ok\n// a@anthropic.com is a real company domain\n// 1+x@users.noreply.github.com ok\n// b@example.org c@example.net\n" });
     const r = runScript("denylist-check.ts", repo.dir);
     expect(r.code).toBe(1);
     expect(r.out).toContain("src/a.ts:1:");
     expect(r.out).not.toContain("src/a.ts:2:");
-    expect(r.out).not.toContain("src/a.ts:3:");
+    expect(r.out).toContain("src/a.ts:3:");
     expect(r.out).not.toContain("src/a.ts:4:");
     expect(r.out).not.toContain("src/a.ts:5:");
     expect(r.out).not.toContain("gmail");

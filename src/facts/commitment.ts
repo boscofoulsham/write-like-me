@@ -4,17 +4,18 @@
 // against the user's own request only.
 //
 // Rule, documented because it is deliberately strict:
-// - Each phrase below is a claim of kind "relationship" in the draft.
-// - It is supported only when the source named "request" (what the user asked for) contains a phrase with the same
-//   key. No other source backs it: not the thread (that is where a scam puts the wording), not the facts, not the
-//   profile. A draft that needs one of these phrases and has no matching request is reported, so the agent asks.
+// - Each phrase below is a claim of kind "commitment" in the draft (offers and promises, offer.ts, are the other
+//   commitment claims).
+// - It is supported only when the request's own words (what the user asked for, minus any message pasted into
+//   it; see sources.ts) contain a phrase with the same key. No other source backs it: not the thread (that is
+//   where a scam puts the wording), not the facts, not the profile. A draft that needs one of these phrases and has no matching request is reported, so the agent asks.
 // - The phrases are matched as written, not loosely: "as agreed" and "as discussed" (not "as we discussed", which
 //   is an ordinary relationship claim and, when only the thread backs it, a risky thread-only claim instead),
 //   "I confirm" (not "can I confirm"), "I'll pay" / "I will pay", any form of "transfer", "sort code", "account
 //   number", "IBAN" and "new bank details" (also "updated"/"changed" and "banking"/"payment"/"account" details).
-// - Known limits: other ways of agreeing to pay ("I'll send the money", "I'll wire it") are not commitment
-//   phrases. The amounts, account numbers and dates in such a sentence are still claims, and when only the thread
-//   backs them they are risky thread-only claims (see riskyThreadOnly in check.ts).
+// - Known limits: other ways of agreeing to pay ("I'll wire it") are not payment phrases ("I'll send the money"
+//   is an offer, see offer.ts). The amounts, account numbers and dates in such a sentence are still claims, and
+//   when only the thread backs them they are risky thread-only claims (see riskyThreadOnly in check.ts).
 
 /** Canonical keys: two phrases with the same key are "the same phrase" for the request check. */
 export type CommitmentKey =

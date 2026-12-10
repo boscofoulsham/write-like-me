@@ -85,7 +85,6 @@ vi.mock("../../src/onboarding/build.ts", () => ({
       dropped: [{ id: "x", reason: "health" }],
       redactions: [{ kind: "email", placeholder: "{email}", count: 2 }],
       aiDrafted: (input as { keepAiDrafted?: boolean }).keepAiDrafted ? 0 : 1,
-      keptTopics: {},
       review: ["Check the sign-off", `Hostile \u001b[31mnote`],
     };
   },
@@ -434,7 +433,8 @@ describe("profile build", () => {
   it("--keep-ai-drafted turns the AI-drafted filter off, and the count is printed when it is on", async () => {
     const f = await tmp.file("p.txt", "hi");
     const on = await run(["profile", "build", "--name", "Sam", "--paste", f]);
-    expect(calls.build[0]).toMatchObject({ keepAiDrafted: false, keepTopics: [] });
+    expect(calls.build[0]).toMatchObject({ keepAiDrafted: false });
+    expect(calls.build[0]).not.toHaveProperty("keepTopics");
     expect(on.out).toContain("Kept 3 samples, dropped 1. Left out 1 as AI-drafted.");
     calls.build.length = 0;
     const off = await run(["profile", "build", "--name", "Sam", "--paste", f, "--keep-ai-drafted"]);
@@ -443,21 +443,19 @@ describe("profile build", () => {
     expect(off.out).toContain("Kept 3 samples, dropped 1.\n");
   });
 
-  it("--keep-topic takes health and finance only, repeatable", async () => {
+  it("has no --keep-topic option: sensitive samples are never kept", async () => {
     const f = await tmp.file("p.txt", "hi");
-    const ok = await run(["profile", "build", "--name", "Sam", "--paste", f, "--keep-topic", "health", "--keep-topic", "Finance", "--keep-topic", "health"]);
-    expect(ok.code).toBe(0);
-    expect(calls.build[0]).toMatchObject({ keepTopics: ["health", "finance"] });
-    for (const bad of ["government-id", "credentials", "passwords", ""]) {
-      const r = await run(["profile", "build", "--name", "Sam", "--paste", f, "--keep-topic", bad]);
+    for (const topic of ["health", "finance"]) {
+      const r = await run(["profile", "build", "--name", "Sam", "--paste", f, "--keep-topic", topic]);
       expect(r.code).toBe(2);
-      expect(r.err).toContain("--keep-topic takes health or finance");
+      expect(r.err).toContain("keep-topic");
     }
+    expect(calls.build).toHaveLength(0);
   });
 
   it("lists the new options in --help", async () => {
     const r = await run(["profile", "build", "--help"]);
-    expect(r.out).toContain("--keep-topic <topic>");
+    expect(r.out).not.toContain("--keep-topic");
     expect(r.out).toContain("--keep-ai-drafted");
     expect(r.out).toContain("--me-profile-url <url>");
     expect(r.out).toContain("private/");

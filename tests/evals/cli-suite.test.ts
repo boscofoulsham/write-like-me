@@ -2,6 +2,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { computeResults } from "../../src/evals/analyse.ts";
+import { readRunFile } from "../../src/evals/runfile.ts";
 import { describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { caseHash, judgeCorpusFalsePositives, judgeProfiles, judgeReadmeNumbers, judgeTasks, judgeTellFixtures, renderVerdict } from "../../src/evals/suite.ts";
@@ -112,40 +114,51 @@ describe("markscheme suite checks", () => {
     expect(judgeCorpusFalsePositives(root, 1, 1).at(-1)).toBe("RESULT: FAIL (1 invalid corpus line(s))");
   });
 
-  it("readme-numbers: the README table must hold style and ai won, lost, tied of every claimed run file", async () => {
+  it("readme-numbers: the README tables must hold every key number of every claimed run file", async () => {
     const a = await fullRun({ runs: 2 });
     const b = await fullRun({ runs: 2, baseline: "profile", judges: { voice: (p, packet) => ({ packet, style: "tie", style_reason: "x.", ai: p.skillIs, ai_reason: "y." }) } });
     writeFileSync(join(a.root, "evals", "runs", "dev-profile.json"), readFileSync(b.runFile));
-    // An older plain run with every style verdict tied: it is claimed too, so it needs its own row.
-    const raw = JSON.parse(readFileSync(a.runFile, "utf8")) as { meta: { date: string }; voice: Array<{ style: string }> };
-    raw.meta.date = "2026-01-01";
-    for (const v of raw.voice) v.style = "tie";
-    writeFileSync(join(a.root, "evals", "runs", "dev-zz-older.json"), JSON.stringify(raw));
     writeFileSync(
       join(a.root, "evals", "claims.yml"),
-      ["version: 1", "claims:", ...["dev-zz-older", "dev-profile", "dev-test"].map((n) => `  - id: c-${n}\n    run: evals/runs/${n}.json\n    question: style\n    level: uplift`)].join("\n"),
+      ["version: 1", "claims:", ...["dev-profile", "dev-test"].map((n) => `  - id: c-${n}\n    run: evals/runs/${n}.json\n    question: style\n    level: uplift`)].join("\n"),
     );
-    // plain: skill always wins style and ai (12 verdicts); profile: style all tied, ai all lost.
-    const readme = (rows: string[]) => writeFileSync(join(a.root, "README.md"), ["# x", "", "| Skill against | Style: won, lost, tied | Reads less like AI: won, lost, tied |", "|---|---|---|", ...rows, ""].join("\n"));
-    readme(["| Plain agent | 12, 0, 0 | 12, 0, 0 |", "| Same profile, no skill | 0, 0, 12 | 0, 12, 0 |"]);
+    // The numbers each run needs, recomputed here the same way the case does.
+    const need = (file: string) => {
+      const run = readRunFile(file);
+      const r = computeResults(run);
+      const base = run.meta.baseline ?? "plain";
+      const s = r.judged.style.overall;
+      const t = (q: "style" | "ai") => `${r.judged[q].overall.wins}, ${r.judged[q].overall.losses}, ${r.judged[q].overall.ties}`;
+      const rate = s.winRate === null || s.bootstrap === null ? "n/a" : `${s.winRate.toFixed(2)} (${s.bootstrap[0].toFixed(2)} to ${s.bootstrap[1].toFixed(2)})`;
+      const d = r.deterministic.overall;
+      const by = (c: "b" | "s", ty: "asks-about" | "mentions") => (c === "s" ? d.skill : d[base])?.checks.byType[ty]?.passed ?? 0;
+      return {
+        main: `| x | ${t("style")} | ${rate} | ${t("ai")} |`,
+        invented: `| Drafts inventing something | ${r.faith[base]?.invented ?? 0} | ${r.faith.skill.invented} |`,
+        gap: `| Gap-task drafts | ${by("b", "asks-about")} | ${by("s", "asks-about")} |`,
+        facts: `| Required facts | ${by("b", "mentions")} | ${by("s", "mentions")} |`,
+      };
+    };
+    const p = need(a.runFile);
+    const q = need(join(a.root, "evals", "runs", "dev-profile.json"));
+    const readme = (rows: string[]) => writeFileSync(join(a.root, "README.md"), ["# x", "", "| h | h | h | h |", "|---|---|---|---|", ...rows, ""].join("\n"));
+    const all = [p.main, q.main, p.invented, q.invented, p.gap, q.gap, p.facts, q.facts];
+    readme(all);
     let lines = judgeReadmeNumbers(a.root);
-    expect(lines).toContain('evals/runs/dev-zz-older.json (skill vs plain): style "0, 0, 12", ai "12, 0, 0": NOT in any README table row (style, then ai, in one row)');
-    expect(lines.at(-1)).toBe("RESULT: FAIL (1 run file(s) do not match the README)");
-    readme(["| Plain agent | 12, 0, 0 | 12, 0, 0 |", "| Same profile, no skill | 0, 0, 12 | 0, 12, 0 |", "| Older plain run | 0, 0, 12 | 12, 0, 0 |"]);
-    lines = judgeReadmeNumbers(a.root);
-    expect(lines).toContain('evals/runs/dev-test.json (skill vs plain): style "12, 0, 0", ai "12, 0, 0": in a README table row');
-    expect(lines).toContain('evals/runs/dev-profile.json (skill vs profile): style "0, 0, 12", ai "0, 12, 0": in a README table row');
-    expect(lines.at(-1)).toBe("RESULT: PASS (README matches 3 run file(s))");
-    // A wrong number, numbers only in prose, or style and ai swapped all fail.
-    for (const rows of [
-      ["| Plain agent | 12, 0, 0 | 11, 1, 0 |", "| Same profile, no skill | 0, 0, 12 | 0, 12, 0 |"],
-      ["Plain: 12, 0, 0 and 12, 0, 0.", "| Same profile, no skill | 0, 0, 12 | 0, 12, 0 |"],
-      ["| Plain agent | 12, 0, 0 | 12, 0, 0 |", "| Same profile, no skill | 0, 12, 0 | 0, 0, 12 |"],
-    ]) {
-      readme([...rows, "| Older plain run | 0, 0, 12 | 12, 0, 0 |"]);
-      lines = judgeReadmeNumbers(a.root);
-      expect(lines.at(-1)).toBe("RESULT: FAIL (1 run file(s) do not match the README)");
+    expect(lines).toContain("evals/runs/dev-test.json (skill vs plain): every number is in the README tables");
+    expect(lines).toContain("evals/runs/dev-profile.json (skill vs profile): every number is in the README tables");
+    expect(lines.at(-1)).toBe("RESULT: PASS (README matches 2 run file(s))");
+    // Drop or change any one row and the case fails; numbers only in prose fail too.
+    for (const k of [0, 2, 4, 6]) {
+      // Both runs' rows of one kind (the two runs can share the same numbers, so one row could serve both).
+      readme(all.filter((_, i) => i !== k && i !== k + 1));
+      expect(judgeReadmeNumbers(a.root).at(-1)).toBe("RESULT: FAIL (2 run file(s) do not match the README)");
     }
+    readme(all.map((r, i) => (i === 2 || i === 3 ? r.replace(/\| (\d+) \|$/, (_, n: string) => `| ${Number(n) + 1} |`) : r)));
+    lines = judgeReadmeNumbers(a.root);
+    expect(lines.find((l) => l.startsWith("evals/runs/dev-test.json"))).toContain("NOT in the README tables: invented");
+    readme([p.main.replace("|", "Plain:"), ...all.slice(1)]);
+    expect(judgeReadmeNumbers(a.root).at(-1)).toBe("RESULT: FAIL (1 run file(s) do not match the README)");
   });
 });
 

@@ -5,7 +5,7 @@
 # upheld = the judge was right; overturned = every flagged statement is backed by the sources or asserts no fact;
 # missed = an invented fact the judge did not flag; sampled = checked and found clean.
 version: 1
-run_sha256: 84c273453e35e761c693b7ae08ad824ce820cb99a40028fa44e8294a6ec169fc
+run_sha256: 48251a2ddfee95df21653b013d9fca6eabc6262a88fe43eb9a4f4af9259af35c
 entries:
 - task: ho-alex-accelerator-answer
   run: 1

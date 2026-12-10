@@ -10,7 +10,7 @@ export interface FileResult {
 }
 
 const TOOL_NAME = "write-like-me";
-const TOOL_VERSION = "0.1.0";
+const TOOL_VERSION = "1.0.0";
 
 function clean(s: string): string {
   return stripControl(s).trim();

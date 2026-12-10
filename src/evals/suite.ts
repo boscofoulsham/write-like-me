@@ -7,6 +7,7 @@ import { z } from "zod";
 import { parseProfile } from "../profile/load.ts";
 import { checkText } from "../tells/check.ts";
 import { computeResults } from "./analyse.ts";
+import { auditedFaith, readAudit } from "./audit.ts";
 import { RunCache, evaluateClaim, readClaims, runPath } from "./claims.ts";
 import { type RunFile, readRunFile, runBaseline } from "./runfile.ts";
 import { PERSONAS } from "./task-schema.ts";
@@ -137,10 +138,14 @@ export function judgeCorpusFalsePositives(root: string, errorThreshold: number, 
 }
 
 /**
- * The README's key numbers match the run files. From the run files named in evals/claims.yml, takes the most recent
- * per baseline (latest meta.date, then the later file name), recomputes style and ai won, lost and tied from the stored
- * verdicts, and requires one README.md table row (a line starting with "|") per run that holds the style triple and,
- * after it, the ai triple, each written "<won>, <lost>, <tied>".
+ * The README's key numbers match the run files. For every run file named in evals/claims.yml it recomputes, from the
+ * stored verdicts and drafts, and requires in README.md table rows (lines starting with "|"):
+ * - one row holding the style triple, then the style win rate with its interval ("0.94 (0.84 to 1.00)"), then the ai
+ *   triple, each triple written "<won>, <lost>, <tied>";
+ * - a "Drafts inventing" row holding "| <baseline> | <skill> |" with the audited counts (the judge's counts when the run
+ *   has no audit file);
+ * - a "Gap-task drafts" row holding "| <baseline> | <skill> |" (asks-about checks passed);
+ * - a "Required facts" row holding "| <baseline> | <skill> |" (mentions checks passed).
  */
 export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals", "claims.yml")): string[] {
   const readmePath = join(root, "README.md");
@@ -158,19 +163,42 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
     }
   }
   if (runs.length === 0) return [result(false, "evals/claims.yml names no run files")];
+  const two = (x: number) => x.toFixed(2);
   let bad = 0;
   for (const { path, run } of runs) {
     const baseline = runBaseline(run);
-    const j = computeResults(run).judged;
+    const results = computeResults(run);
+    const j = results.judged;
     const triple = (q: "style" | "ai") => `${j[q].overall.wins}, ${j[q].overall.losses}, ${j[q].overall.ties}`;
     const style = triple("style");
     const ai = triple("ai");
-    const row = rows.find((r) => {
-      const i = r.indexOf(style);
-      return i >= 0 && r.indexOf(ai, i + style.length) >= 0;
-    });
-    if (!row) bad++;
-    lines.push(`${oneLine(path)} (skill vs ${baseline}): style "${style}", ai "${ai}": ${row ? "in a README table row" : "NOT in any README table row (style, then ai, in one row)"}`);
+    const { winRate, bootstrap } = j.style.overall;
+    const rate = winRate === null || bootstrap === null ? "n/a" : `${two(winRate)} (${two(bootstrap[0])} to ${two(bootstrap[1])})`;
+    const inOrder = (r: string, parts: readonly string[]) => {
+      let at = 0;
+      for (const p of parts) {
+        const i = r.indexOf(p, at);
+        if (i < 0) return false;
+        at = i + p.length;
+      }
+      return true;
+    };
+    const audit = readAudit(runPath(root, path));
+    const faith = audit
+      ? auditedFaith(results, baseline, new Map(run.tasks.map((t) => [t.id, t.persona])), audit.audit).conditions
+      : { baseline: { invented: results.faith[baseline]?.invented ?? 0 }, skill: { invented: results.faith.skill.invented } };
+    const det = results.deterministic.overall;
+    const checks = (c: "baseline" | "skill", type: "asks-about" | "mentions") => (c === "skill" ? det.skill : det[baseline])?.checks.byType[type]?.passed ?? 0;
+    const pairRow = (label: string, b: number, sk: number) => rows.some((r) => r.trimStart().startsWith(`| ${label}`) && r.includes(`| ${b} | ${sk} |`));
+    const want: Array<[string, boolean]> = [
+      [`style "${style}", rate "${rate}", ai "${ai}" in one row`, rows.some((r) => inOrder(r, [style, rate, ai]))],
+      [`invented ${faith.baseline.invented} vs ${faith.skill.invented}${audit ? " (audited)" : ""}`, pairRow("Drafts inventing", faith.baseline.invented, faith.skill.invented)],
+      [`gap-task drafts ${checks("baseline", "asks-about")} vs ${checks("skill", "asks-about")}`, pairRow("Gap-task drafts", checks("baseline", "asks-about"), checks("skill", "asks-about"))],
+      [`required facts ${checks("baseline", "mentions")} vs ${checks("skill", "mentions")}`, pairRow("Required facts", checks("baseline", "mentions"), checks("skill", "mentions"))],
+    ];
+    const missing = want.filter(([, ok]) => !ok).map(([what]) => what);
+    if (missing.length > 0) bad++;
+    lines.push(`${oneLine(path)} (skill vs ${baseline}): ${missing.length === 0 ? "every number is in the README tables" : `NOT in the README tables: ${missing.join("; ")}`}`);
   }
   return [...lines, result(bad === 0, bad === 0 ? `README matches ${runs.length} run file(s)` : `${bad} run file(s) do not match the README`)];
 }

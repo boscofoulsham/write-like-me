@@ -114,7 +114,7 @@ describe("package", () => {
     const prof = join(root, "bad.md");
     writeFileSync(prof, "INVALID");
     const r = await run(["--skill-dir", skill, "--profile", prof, "--out", out]);
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(2);
     expect(r.err).toContain("channels.email.max_words");
     expect(existsSync(out)).toBe(false);
   });
@@ -122,7 +122,7 @@ describe("package", () => {
   it("validates a profile.md already in the skill folder", async () => {
     writeFileSync(join(skill, "profile.md"), "INVALID not a profile at all");
     const r = await run(["--skill-dir", skill, "--out", out]);
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(2);
     expect(r.err).toContain("profile is invalid");
     expect(r.err).toContain("channels.email.max_words");
     expect(existsSync(out)).toBe(false);
@@ -140,7 +140,7 @@ describe("package", () => {
     const prof = join(root, "me.md");
     writeFileSync(prof, "UNREVIEWED draft");
     const r = await run(["--skill-dir", skill, "--profile", prof, "--out", out]);
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(2);
     expect(r.err).toContain("reviewed_by_person");
     expect(r.err).toContain("--allow-unreviewed");
     expect(existsSync(out)).toBe(false);
@@ -151,7 +151,7 @@ describe("package", () => {
   it("refuses an unreviewed profile.md already in the skill folder too", async () => {
     writeFileSync(join(skill, "profile.md"), "UNREVIEWED draft");
     const r = await run(["--skill-dir", skill, "--out", out]);
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(2);
     expect(r.err).toContain("reviewed_by_person");
   });
 
@@ -159,7 +159,7 @@ describe("package", () => {
     mkdirSync(join(root, "out"), { recursive: true });
     writeFileSync(out, "keep me");
     const r = await run(["--skill-dir", skill, "--out", out]);
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(2);
     expect(r.err).toContain("--force");
     expect(readFileSync(out, "utf8")).toBe("keep me");
     expect((await run(["--skill-dir", skill, "--out", out, "--force"])).code).toBe(0);
@@ -176,14 +176,14 @@ describe("refusals", () => {
     writeFileSync(join(root, "outside.txt"), "secret");
     symlinkSync(join(root, "outside.txt"), join(skill, "references", "link.md"));
     const r = await run(["--skill-dir", skill, "--out", out]);
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(2);
     expect(r.err).toMatch(/symlink.*link\.md/);
   });
 
   it("refuses a symlinked skill folder", async () => {
     const link = join(root, "linked");
     symlinkSync(skill, link);
-    expect((await run(["--skill-dir", link, "--out", out])).code).toBe(1);
+    expect((await run(["--skill-dir", link, "--out", out])).code).toBe(2);
   });
 
   it("refuses file names with control or bidi characters, and does not print them raw", async () => {
@@ -191,7 +191,7 @@ describe("refusals", () => {
       const p = join(skill, "references", bad);
       writeFileSync(p, "x");
       const r = await run(["--skill-dir", skill, "--out", out]);
-      expect(r.code, JSON.stringify(bad)).toBe(1);
+      expect(r.code, JSON.stringify(bad)).toBe(2);
       expect(r.err).toContain("control or bidi");
       const raw = [...r.err].filter((ch) => ch !== "\n" && (ch.charCodeAt(0) < 0x20 || ch === "\u202e" || ch === "\u200b"));
       expect(raw).toEqual([]);
@@ -203,23 +203,23 @@ describe("refusals", () => {
   it("refuses dotfiles", async () => {
     writeFileSync(join(skill, ".env"), "x");
     const r = await run(["--skill-dir", skill, "--out", out]);
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(2);
     expect(r.err).toContain(".env");
   });
 
   it("refuses files over 5 MB", async () => {
-    writeFileSync(join(skill, "references", "big.bin"), Buffer.alloc(5 * 1024 * 1024 + 1));
+    writeFileSync(join(skill, "references", "big.md"), Buffer.alloc(5 * 1024 * 1024 + 1));
     const r = await run(["--skill-dir", skill, "--out", out]);
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(2);
     expect(r.err).toContain("5 MB");
   });
 
   it("refuses a missing skill folder, SKILL.md or profile", async () => {
-    expect((await run(["--skill-dir", join(root, "nope"), "--out", out])).code).toBe(1);
+    expect((await run(["--skill-dir", join(root, "nope"), "--out", out])).code).toBe(2);
     rmSync(join(skill, "SKILL.md"));
     expect((await run(["--skill-dir", skill, "--out", out])).err).toContain("SKILL.md not found");
     writeFileSync(join(skill, "SKILL.md"), GOOD);
-    expect((await run(["--skill-dir", skill, "--profile", join(root, "none.md"), "--out", out])).code).toBe(1);
+    expect((await run(["--skill-dir", skill, "--profile", join(root, "none.md"), "--out", out])).code).toBe(2);
   });
 });
 
@@ -238,7 +238,7 @@ describe("frontmatter", () => {
     it(`rejects ${label}`, async () => {
       writeFileSync(join(skill, "SKILL.md"), md);
       const r = await run(["--skill-dir", skill, "--out", out]);
-      expect(r.code).toBe(1);
+      expect(r.code).toBe(2);
       expect(r.err).toContain(msg);
     });
   }

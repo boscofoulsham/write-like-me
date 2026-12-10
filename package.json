@@ -1,6 +1,6 @@
 {
   "name": "write-like-me",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "An Agent Skill that makes anything an agent writes as you sound like you wrote it, with a tell checker, a fact checker and blind-judged evals.",
   "license": "MIT",
   "author": "Bosco Foulsham",

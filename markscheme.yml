@@ -66,8 +66,9 @@ cases:
         value: '/\nRESULT: PASS 84548c43\n?$/'
       - type: not-contains
         value: "RESULT: FAIL"
-  # README.md's results table holds the style and ai won, lost, tied recomputed from every run file named in
-  # evals/claims.yml, written "<won>, <lost>, <tied>", style then ai in one table row.
+  # README.md's results tables hold the key numbers recomputed from every run file named in evals/claims.yml:
+  # style and ai won, lost, tied with the style interval in one row, and the audited invented, gap-task and
+  # required-fact counts.
   - id: readme-numbers
     input: readme-numbers
     assert:

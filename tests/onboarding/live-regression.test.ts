@@ -94,16 +94,9 @@ describe("live-run regressions (fictional mail)", () => {
     expect(words.slice(0, -1).every((w) => w <= 200)).toBe(true);
   });
 
-  it("drops a health business sample by default and keeps it with keepTopics", () => {
+  it("drops a health business sample (there is no option to keep it)", () => {
     const r = build();
     expect(r.dropped).toEqual([{ id: "gmail-lr06", reason: "health" }]);
     expect(allText(r)).not.toContain("blood pressure");
-    const kept = build({ keepTopics: ["health"] });
-    expect(kept.dropped).toEqual([]);
-    expect(kept.keptTopics).toEqual({ health: 1 });
-    expect(allText(kept)).toContain("blood pressure monitor");
-    expect(kept.review).toContain("Kept 1 sample about health because you asked to (--keep-topic health). Check it before saving.");
-    // Kept samples are still anonymised.
-    expect(allText(kept)).not.toMatch(/Hi Sam\b/);
   });
 });

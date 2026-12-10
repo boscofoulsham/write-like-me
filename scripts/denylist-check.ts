@@ -16,7 +16,6 @@ export const ALLOWED_EMAIL_DOMAINS: readonly string[] = [
   "example.com",
   "example.org",
   "example.net",
-  "anthropic.com",
   "users.noreply.github.com",
 ];
 /** The built-in patterns skip these folders (fixtures and tests use example domains). Denylist terms never skip. */

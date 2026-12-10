@@ -310,8 +310,8 @@ Per draft, then averaged per condition:
 
 - tell findings by severity from `checkText` with generic rules only (no profile), and with the persona's profile loaded;
 - drafts with at least one generic error-level tell;
-- unsupported claims from `checkFacts`, with sources `facts.md`, the task facts, the thread, the request and the voice
-  profile file;
+- unsupported claims from `checkFacts`, with sources `facts.md`, the task facts and the recipient line (trusted, as
+  `facts`, `facts-task` and `facts-recipient`), the request, the thread (untrusted) and the voice profile file;
 - first-person rate (`stats.firstPersonRate` from the tell checker);
 - words (whitespace-separated tokens with a letter or digit) against the channel's `max_words` in the profile, where it
   sets one;
@@ -421,8 +421,10 @@ to the test.) The test also checks every other profiles folder recorded in a run
   at most 0.05, and the share with at least one generic warning finding is at most 0.08, with the share per rule
   printed for both levels. The thresholds are provisional;
 - `readme-numbers`: the README's key numbers match the run files. For every run file named in `evals/claims.yml` it
-  recomputes style and ai won, lost and tied from the stored verdicts, and requires one README table row per run (a line starting with `|`) that holds the style numbers and,
-  after them, the ai numbers, each written `<won>, <lost>, <tied>`;
+  recomputes the numbers from the stored verdicts, drafts and faith audit, and requires README table rows (lines
+  starting with `|`) holding: style won, lost, tied, then the style win rate with its interval (`0.94 (0.84 to 1.00)`),
+  then ai won, lost, tied, in one row; and `| <baseline> | <skill> |` in the "Drafts inventing" row (audited counts
+  when the run has an audit), the "Gap-task drafts" row and the "Required facts" row;
 - `runs-fresh`: every run file named in `evals/claims.yml` is fresh;
 - `claims-gate`: every claim holds.
 

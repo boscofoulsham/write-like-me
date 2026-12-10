@@ -48,7 +48,24 @@ const GmailMessage = z.object({
   date: z.string().max(200).optional(),
   subject: z.string().optional(),
   body: z.string(),
+  /** Gmail's own labels (the API calls them labelIds). When either is there, it must include SENT. */
+  labels: z.unknown().optional(),
+  labelIds: z.unknown().optional(),
 });
+
+/**
+ * True when the message has no labels field, or when its labels include SENT. Labels may be an array of strings or
+ * one comma-separated string, in any case. A labels field of any other shape (null, a number, an object) does not
+ * show the message was sent, so it is false.
+ */
+export function gmailLabelsAllowSent(msg: { labels?: unknown; labelIds?: unknown }): boolean {
+  for (const field of [msg.labels, msg.labelIds]) {
+    if (field === undefined) continue;
+    const list = Array.isArray(field) ? field.slice(0, 500) : typeof field === "string" ? field.slice(0, 10_000).split(",") : [];
+    if (!list.some((l) => typeof l === "string" && l.trim().replace(/^"|"$/g, "").toLowerCase() === "sent")) return false;
+  }
+  return true;
+}
 
 /** A Gmail JSON file that cannot be read at all. The CLI shows the message and exits with code 2. */
 export class GmailJsonError extends Error {
@@ -90,7 +107,9 @@ export function readGmailJsonReport(json: string, me: string[]): ReadReport {
       report.dropped.push({ id, reason: "too-long" });
       return;
     }
-    if (!mine.has(extractAddress(msg.from))) {
+    // From can be forged. Gmail's labels cannot be set by a sender: when the export carries them (labels or
+    // labelIds), the message must be labelled SENT to count as the person's writing.
+    if (!mine.has(extractAddress(msg.from)) || !gmailLabelsAllowSent(msg)) {
       report.dropped.push({ id, reason: "not-authored-by-person" });
       return;
     }

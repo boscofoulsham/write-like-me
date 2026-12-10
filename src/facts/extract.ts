@@ -3,8 +3,8 @@
 // The text is first prepared (curly quotes, non-breaking spaces and en dashes folded, zero-width characters
 // dropped; see normalise.ts). Extractors then run in a fixed priority order and each one marks the characters it
 // claims, so a later extractor never re-reads them: placeholders and idioms, greeting names, emails and links,
-// money, percentages, dates, numbers, proper nouns. Relationship phrases run last and may overlap the others
-// ("Max suggested I reach out" is both a name and a relationship claim).
+// money, percentages, phone numbers, dates, numbers, commitment phrases and offers, proper nouns. Relationship
+// phrases run last and may overlap the others ("Max suggested I reach out" is both a name and a relationship claim).
 //
 // Every regex here is anchored on a fixed character class or word, uses bounded or unambiguous quantifiers and
 // only fixed-width look-behinds, so extraction is linear in the length of the text. Look-behinds that would need
@@ -44,6 +44,7 @@ import {
   type Prepared,
 } from "./normalise.ts";
 import { findCommitments, type CommitmentKey } from "./commitment.ts";
+import { findOffers } from "./offer.ts";
 import { findRelationships, type RelType } from "./relationship.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -70,8 +71,13 @@ export type Norm =
   | { t: "relationship"; type: RelType; phrase: string }
   // A bank sort code ("20-45-77"), kept whole so it is one claim; value is its digits.
   | { t: "ident"; value: string }
+  // A phone number, kept whole so it is one claim; value is its digits, a UK "+44" folded to "0".
+  | { t: "phone"; value: string }
   // A commitment phrase ("as agreed", "I'll pay"): see commitment.ts.
-  | { t: "commitment"; key: CommitmentKey };
+  | { t: "commitment"; key: CommitmentKey }
+  // An offer or promise to do something later ("I'll send it over", "happy to go through it"): see offer.ts. key is
+  // the verb group.
+  | { t: "offer"; key: string };
 
 /** A claim with its span in the prepared text and its normalised value. */
 export interface Detailed {
@@ -126,8 +132,12 @@ export function normKey(n: Norm): string {
       return `relationship:${n.type}:${n.phrase}`;
     case "ident":
       return `ident:${n.value}`;
+    case "phone":
+      return `phone:${n.value}`;
     case "commitment":
       return `commitment:${n.key}`;
+    case "offer":
+      return `offer:${n.key}`;
   }
 }
 
@@ -206,7 +216,14 @@ const RE = {
   month: /(?<![\p{L}])(?:January|February|March|April|June|July|August|September|October|November|December)(?![\p{L}])/giu,
   monthMay:
     /(?<![\p{L}])(?:[Ii]n|[Bb]y|[Ss]ince|[Uu]ntil|[Tt]ill|[Oo]f|[Ee]arly|[Ll]ate|[Mm]id|[Ff]rom|[Tt]hrough|[Dd]uring|[Tt]his|[Nn]ext|[Ll]ast|[Bb]efore|[Aa]fter|[Ee]nd|[Ss]tart)[ \t-](?<mon>May)(?![\p{L}])/dgu,
-  dayOnly: /(?<![\p{L}])(?:on|by|until|till|before|after|from)[ \t]+the[ \t]+(?<d>3[01]|[12]\d|0?[1-9])(?:st|nd|rd|th)(?![\p{L}\p{N}])/dgiu,
+  // A day of the month as an ordinal after a weekday ("Tuesday 15th", "Tue the 3rd") or after "the" ("the 15th
+  // works"); see dayAfterTheOk for "the".
+  dayAfterWeekday:
+    /(?<![\p{L}])(?<w>(?:mon|tues|wednes|thurs|fri|satur|sun)day|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\.?,?[ \t]+(?:the[ \t]+)?(?<d>3[01]|[12]\d|0?[1-9])(?:st|nd|rd|th)(?![\p{L}\p{N}])/dgiu,
+  dayAfterThe: /(?<![\p{L}])the[ \t]+(?<d>3[01]|[12]\d|0?[1-9])(?:st|nd|rd|th)(?![\p{L}\p{N}])/dgiu,
+  // A phone number: international ("+44 ...") or national ("0...") UK forms, "(0161) 496 0000", "555-123-4567". See extractPhones.
+  phone: /(?<![\p{L}\p{N}_.,/:+-])(?:\+|\(?0)[\d \t().-]{8,20}\d(?![\p{N}])/gu,
+  phoneUs: /(?<![\p{L}\p{N}_.,/:+-])(?:\(\d{3}\)[ \t]?|\d{3}[.-])\d{3}[ \t.-]\d{4}(?![\p{N}])/gu,
   year: /(?<![\p{L}\p{N}_.,\u00A3$\u20AC\u00A5#/:'])(?<!\p{L}-)(?<y>(?:19|20)\d{2})s?(?![\p{L}\p{N}%]|[.,]\d)/gu,
 
   rankFirst: new RegExp(
@@ -253,6 +270,10 @@ const DATE_LEAD =
   /(?<![\p{L}])(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun|on|by|in|until|till|from|since|before|after|of|through|during|early|late|mid|end|start|this|next|last)\.?,?[ \t]+$/iu;
 // What may follow a date: the end of the text or line, punctuation or a digit, or a linking word ("14 may at 6pm").
 const DATE_TRAIL = /[ \t]*(?:$|\n|[^\p{L}\s])|[ \t]+(?:at|from|to|until|till|and|or|through|onwards?|works?|suits?|is|was|then)(?![\p{L}])/uy;
+// What may follow "the 15th" for it to be a date: the end of the text, punctuation other than a hyphen, or a linking
+// word or verb ("the 15th works", "the 15th of next month"). Not a noun: "the 15th floor", "the 3rd time".
+const DAY_TRAIL =
+  /[ \t]*(?:$|\n|[^\p{L}\s-])|[ \t]+(?:at|from|to|until|till|and|or|through|onwards?|works?|suits?|is|isn't|was|then|of|would|could|should|might|will|won't|if|please|instead|too|ok|okay|good|fine|perfect|sounds|looks|but|so|we|i|you|still|again)(?![\p{L}])/uy;
 // A short weekday right before a dated day: "Sat 14 Jan", "thu, 3 dec".
 const WEEKDAY_SHORT_BEFORE = /(?<![\p{L}\p{N}])(?<w>mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\.?,?[ \t]+$/iu;
 // Words before a lowercase "sat" or "sun" that make it the verb or the star ("I sat 14 exams", "the sun").
@@ -465,11 +486,24 @@ function extractDates(st: State): void {
     if (!at) return;
     add(st, "date", at[0], at[1], { t: "date", month: 5 });
   });
-  each(RE.dayOnly, text, (m) => {
+  // "Tuesday 15th", "Tue the 3rd": the weekday is its own claim (full names above, short ones here).
+  each(RE.dayAfterWeekday, text, (m) => {
+    const at = m.indices?.groups?.d;
+    const w = m.groups?.w ?? "";
+    if (!at) return;
+    const lower = w.toLowerCase();
+    if ((lower === "sat" || lower === "sun") && w[0] === lower[0] && NOT_WEEKDAY_BEFORE.test(before(text, m.index))) return;
+    // Cover the ordinal suffix too ("15th").
+    if (!add(st, "date", at[0], m.index + m[0].length, { t: "date", day: Number(m.groups?.d) })) return;
+    if (!lower.endsWith("day")) add(st, "date", m.index, m.index + w.length, { t: "weekday", weekday: weekdayIndex(w) });
+  });
+  each(RE.dayAfterThe, text, (m) => {
     const at = m.indices?.groups?.d;
     if (!at) return;
-    // Cover the ordinal suffix too ("14th").
-    add(st, "date", at[0], m.index + m[0].length, { t: "date", day: Number(m.groups?.d) });
+    const end = m.index + m[0].length;
+    DAY_TRAIL.lastIndex = end;
+    if (!DAY_TRAIL.test(text)) return;
+    add(st, "date", at[0], end, { t: "date", day: Number(m.groups?.d) });
   });
   each(RE.year, text, (m) => {
     const y = Number(m.groups?.y);
@@ -487,6 +521,25 @@ function addShortWeekday(st: State, dateStart: number): void {
   const lower = w.toLowerCase();
   if ((lower === "sat" || lower === "sun") && w[0] === lower[0] && NOT_WEEKDAY_BEFORE.test(before(st.text, start))) return;
   add(st, "date", start, start + w.length, { t: "weekday", weekday: weekdayIndex(w) });
+}
+
+/** Digits of a phone number, a UK "+44" (or "+44 (0)") folded to a leading "0". */
+export function phoneKey(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (raw.trim().startsWith("+44")) return `0${digits.slice(digits.startsWith("440") ? 3 : 2)}`;
+  return digits;
+}
+
+function extractPhones(st: State): void {
+  const take = (m: RegExpExecArray): void => {
+    const raw = m[0];
+    const digits = raw.replace(/\D/g, "").length;
+    // Ten to fifteen digits, single separators only ("0 1 2" or a run of spaces is not a number someone wrote).
+    if (digits < 10 || digits > 15 || /[ \t]{2,}|[.-]{2,}/.test(raw)) return;
+    add(st, "number", m.index, m.index + raw.length, { t: "phone", value: phoneKey(raw) });
+  };
+  each(RE.phone, st.text, take);
+  each(RE.phoneUs, st.text, take);
 }
 
 function extractNumbers(st: State): void {
@@ -824,14 +877,17 @@ export function extractDetailed(raw: string, mode: Mode): Extraction {
   extractLinks(st);
   extractMoney(st);
   extractPercent(st);
+  extractPhones(st);
   extractDates(st);
   extractNumbers(st);
   if (mode === "draft") {
     // Commitment phrases before proper nouns, so "IBAN" is not also a name.
     const commitments: [number, number][] = [];
     for (const c of findCommitments(st.text)) {
-      if (add(st, "relationship", c.start, c.end, { t: "commitment", key: c.key })) commitments.push([c.start, c.end]);
+      if (add(st, "commitment", c.start, c.end, { t: "commitment", key: c.key })) commitments.push([c.start, c.end]);
     }
+    // Offers and promises ("I'll send it over"). A span a payment phrase already holds ("I'll pay") is skipped.
+    for (const o of findOffers(st.text)) add(st, "commitment", o.start, o.end, { t: "offer", key: o.key });
     extractProperNouns(st);
     // Both lists are sorted and the commitments do not overlap, so one pointer walks them in linear time.
     let ci = 0;

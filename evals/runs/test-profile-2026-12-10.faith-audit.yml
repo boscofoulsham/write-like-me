@@ -1,10 +1,11 @@
 # Audit of every faithfulness hard fail in the run file named by run_sha256.
 # Auditor: one fresh Claude Code subagent (Opus) that saw each flagged draft with its sources but not its condition; not a human.
 # upheld = the judge was right; overturned = every flagged statement is backed by the sources or asserts no fact.
-# Recall pass: every draft the judge did not flag was also checked, blind, by two more Opus subagents (82 each);
+# Recall pass: every draft the judge did not flag was also checked, blind, by two more Opus subagents, which split the 164 unflagged
+# drafts of this run and the other held-out run made the same day (82 each);
 # missed = an invented fact the judge did not flag; sampled = checked and found clean.
 version: 1
-run_sha256: 1ee304cfa004942ef3061043e9df28dcaecde955f89f050a6ff78151f2a3bde1
+run_sha256: afd13b919815cb54953322cc537d2cfd85ceb2b58eab63742709470907590d80
 entries:
 - task: ho-alex-accelerator-answer
   run: 1

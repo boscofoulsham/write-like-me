@@ -20,6 +20,8 @@ export async function runCheck(argv: string[], ctx: Ctx): Promise<number> {
       profile: { type: "string" },
       channel: { type: "string" },
       format: { type: "string" },
+      json: { type: "boolean" },
+      sarif: { type: "boolean" },
       "fail-on": { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -30,7 +32,9 @@ export async function runCheck(argv: string[], ctx: Ctx): Promise<number> {
     return 0;
   }
   if (positionals.length === 0) throw new UsageError("check needs at least one file (use - for stdin)", HINT);
-  const format = oneOf("format", values.format, FORMATS, "text", HINT);
+  const shortcuts = [values.json ? "json" : undefined, values.sarif ? "sarif" : undefined].filter((f) => f !== undefined);
+  if (shortcuts.length + (values.format === undefined ? 0 : 1) > 1) throw new UsageError("use only one of --format, --json and --sarif", HINT);
+  const format = oneOf("format", values.format ?? shortcuts[0], FORMATS, "text", HINT);
   const failOn = oneOf("fail-on", values["fail-on"], FAIL_ON, "error", HINT);
   const channelValue = values.channel === undefined ? undefined : oneOf("channel", values.channel, CHANNELS, "other", HINT);
 

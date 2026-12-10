@@ -14,38 +14,54 @@
 //   amount ("170k" backs "£170k").
 // - percent: the same value as a percentage.
 // - date: day and month equal, and the year too when both have one; a month or year alone needs that month or
-//   year; a weekday needs that weekday (or a full date that falls on it); a relative date ("next week") needs the
-//   same relative phrase or any concrete date in a source; times compare on the clock face.
+//   year; a day of the month alone ("Tuesday 15th", "the 15th works") needs a source date on that day of the month;
+//   a weekday needs that weekday (or a full date that falls on it); a relative date ("tomorrow", "next week", "this
+//   Friday") needs the same relative phrase in a source (case folded, "this Friday" and "next Friday" kept apart): a
+//   concrete date never backs one; times compare on the clock face.
+// - phone number: the same digits (an international "+44" form equals the same number written from "0").
 // - url and email: equal after normalising (no scheme, no "www.", no trailing slash, lowercase).
 // - proper noun: a case-insensitive whole-word occurrence, possessives stripped and a trailing plural "s"
 //   tolerated. A multiword name must appear in sequence, or reordered around connectors only ("Oxford
 //   University" is backed by "University of Oxford").
 // - relationship: see relationship.ts. Some source shows that this kind of contact happened.
+// - commitment: a payment or agreement phrase ("as agreed", "I'll pay", "sort code"; see commitment.ts) is backed by
+//   the same phrase in the request only. An offer or promise ("I'll send it over", "happy to go through it"; see
+//   offer.ts) is backed by an offer with the same verb group in the request, the facts or memory.
 //
 // The profile is a limited source. A source named "profile" (see profile-source.ts, which builds it from the
 // person's name, approved templates, greetings, sign-offs and own phrases) may back who the person is and wording
 // they approved, never facts about this message. So it never backs a relationship claim ("as we discussed") or a
 // relative date ("last week", "yesterday", "next Tuesday", or a bare weekday such as "on Tuesday"): those say
 // something about this sender and this reader, and only the request, the thread or the user's facts can show it.
+// Nor does it back a link, an email address, a phone number, an amount of money, a sort code or an account-like
+// number, or a commitment, even when a template holds one: a profile can never add a link or a payment detail.
 // Such a claim is backed by another source or reported as unsupported.
 //
-// The thread is a limited source too. A source named "thread" (the message being replied to, see isThreadSource)
-// is written by someone else, and a scam thread says exactly what it wants the reply to agree to ("As agreed, pay
-// £4,850 to our new account, sort code 20-45-77"). A claim only the thread backs is still supported (a reply may
-// quote the sender's meeting date), but it is also listed in `threadOnly`, and riskyThreadOnly picks out the ones
-// to confirm with the person before sending. Commitment phrases ("as agreed", "I'll pay", "sort code"; see
-// commitment.ts) are only ever backed by the request, so a thread can never back one.
+// Only the person's own sources are trusted: request, facts, memory and the profile (see sources.ts). Any other
+// source ("thread", "email", "reply", ...) is written by someone else, and a scam thread says exactly what it
+// wants the reply to agree to ("As agreed, pay £4,850 to our new account, sort code 20-45-77"). So is a message
+// pasted into the request (quoted lines, an "On ... wrote:" line, a "From:" header block, "reply to this:"), which
+// is split off as an untrusted source named "<request> (pasted message)". A claim only untrusted sources back is
+// still supported (a reply may quote the sender's meeting date), but it is also listed in `threadOnly`, and
+// riskyThreadOnly picks out the ones to confirm with the person before sending. Commitments (see above) are never
+// backed by an untrusted source.
 
 import type { Claim, ClaimKind, FactCheckResult, FactSource, SupportedClaim } from "../types.ts";
 import { commitmentKeys, type CommitmentKey } from "./commitment.ts";
 import { claimsWithNorms, extractDetailed, type Norm } from "./extract.ts";
 import { NAME_CONNECTORS } from "./lexicon.ts";
 import { WORD_RE, normaliseNameToken, numberKey, originalSlice, singular, vagueRange, weekdayOf } from "./normalise.ts";
+import { offerKeys } from "./offer.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 import { relationshipEvidence, type RelType } from "./relationship.ts";
+import { isRequestSource, isTrustedSource, splitPasted } from "./sources.ts";
+
+export { isTrustedSource, pastedMessageWarning, splitPasted } from "./sources.ts";
 
 interface SourceIndex {
   name: string;
+  /** The person's own source (request, facts, memory, profile), not a thread or a pasted message. */
+  trusted: boolean;
   /** Plain numbers only (no currency, not a percentage). */
   plain: Set<string>;
   /** Plain numbers, money amounts and years. */
@@ -62,7 +78,6 @@ interface SourceIndex {
   dates: Set<string>;
   weekdays: Set<number>;
   relDates: Set<string>;
-  hasConcreteDate: boolean;
   times: Set<string>;
   /** "Q4|2026", "Q4|" (no year) and "Q4|*" (any year). */
   quarters: Set<string>;
@@ -74,8 +89,11 @@ interface SourceIndex {
   relEvidence: Set<RelType>;
   /** Sort codes, as digits. */
   idents: Set<string>;
+  phones: Set<string>;
   /** Commitment phrases in this source. Filled for the request only: no other source backs one. */
   commitments: Set<CommitmentKey>;
+  /** Offer verb groups in this source. Filled for the request, facts and memory only. */
+  offers: Set<string>;
 }
 
 /** The name of the source that holds the user's own request: the only source that backs a commitment phrase. */
@@ -83,14 +101,10 @@ export const REQUEST_SOURCE_NAME = "request";
 /** The name of the source that holds the message being replied to. */
 export const THREAD_SOURCE_NAME = "thread";
 
-function isRequestSource(name: string): boolean {
-  return name.trim().toLowerCase() === REQUEST_SOURCE_NAME;
-}
-
 /**
- * True for a source holding the message being replied to: "thread", in any case, alone or followed by a separator
- * or a number ("thread-2", "thread_1", "thread.prev", "thread2") so that a thread split over several sources is
- * still the thread.
+ * True for a source named as the message being replied to: "thread", in any case, alone or followed by a separator
+ * or a number ("thread-2", "thread_1", "thread.prev", "thread2"). The checker itself goes by isTrustedSource: every
+ * untrusted source, whatever its name, is treated like the thread.
  */
 export function isThreadSource(name: string): boolean {
   return /^thread(?:$|[-_.:]|\d)/i.test(name.trim());
@@ -101,10 +115,19 @@ function addValue(idx: SourceIndex, value: number): void {
   if (Number.isInteger(value) && value >= 1900 && value <= 2099) idx.years.add(value);
 }
 
-function buildIndex(source: FactSource): SourceIndex {
+interface SourceSpec {
+  source: FactSource;
+  trusted: boolean;
+  /** The request's own words: the only text that backs a payment or agreement phrase. */
+  request: boolean;
+}
+
+function buildIndex({ source, trusted, request }: SourceSpec): SourceIndex {
   const ex = extractDetailed(source.text, "source");
+  const own = trusted && source.name.trim().toLowerCase() !== PROFILE_SOURCE_NAME;
   const idx: SourceIndex = {
     name: source.name,
+    trusted,
     plain: new Set(),
     numbers: new Set(),
     plainValues: [],
@@ -116,7 +139,6 @@ function buildIndex(source: FactSource): SourceIndex {
     dates: new Set(),
     weekdays: new Set(),
     relDates: new Set(),
-    hasConcreteDate: false,
     times: new Set(),
     quarters: new Set(),
     years: new Set(),
@@ -126,7 +148,9 @@ function buildIndex(source: FactSource): SourceIndex {
     positions: new Map(),
     relEvidence: relationshipEvidence(ex.prepared.text),
     idents: new Set(),
-    commitments: isRequestSource(source.name) ? commitmentKeys(ex.prepared.text) : new Set(),
+    phones: new Set(),
+    commitments: request ? commitmentKeys(ex.prepared.text) : new Set(),
+    offers: own ? offerKeys(ex.prepared.text) : new Set(),
   };
 
   for (const { norm: n } of ex.items) {
@@ -164,12 +188,9 @@ function buildIndex(source: FactSource): SourceIndex {
         const m = month ?? "";
         const y = year ?? "";
         for (const key of [`${d}|${m}|${y}`, `${d}|${m}|*`, `*|${m}|${y}`, `*|${m}|*`, `${d}|*|*`]) idx.dates.add(key);
-        if (day !== undefined && month !== undefined) {
-          idx.hasConcreteDate = true;
-          if (year !== undefined) {
-            const wd = weekdayOf(year, month, day);
-            if (wd >= 0) idx.weekdays.add(wd);
-          }
+        if (day !== undefined && month !== undefined && year !== undefined) {
+          const wd = weekdayOf(year, month, day);
+          if (wd >= 0) idx.weekdays.add(wd);
         }
         break;
       }
@@ -199,9 +220,13 @@ function buildIndex(source: FactSource): SourceIndex {
       case "ident":
         idx.idents.add(n.value);
         break;
+      case "phone":
+        idx.phones.add(n.value);
+        break;
       case "name":
       case "relationship":
       case "commitment":
+      case "offer":
         break;
     }
   }
@@ -322,9 +347,8 @@ function supports(idx: SourceIndex, n: Norm): boolean {
     case "weekday":
       return idx.weekdays.has(n.weekday);
     case "rel-date":
-      return (
-        idx.relDates.has(n.phrase) || idx.hasConcreteDate || (n.weekday !== undefined && idx.weekdays.has(n.weekday))
-      );
+      // Only the same relative phrase: "3 March" says nothing about what "tomorrow" is.
+      return idx.relDates.has(n.phrase);
     case "time":
       return idx.times.has(n.key);
     case "quarter":
@@ -343,9 +367,14 @@ function supports(idx: SourceIndex, n: Norm): boolean {
       return idx.relEvidence.has(n.type);
     case "ident":
       return idx.idents.has(n.value);
+    case "phone":
+      return idx.phones.has(n.value);
     case "commitment":
       // Filled for the request only (see buildIndex).
       return idx.commitments.has(n.key);
+    case "offer":
+      // Filled for the request, facts and memory only (see buildIndex).
+      return idx.offers.has(n.key);
   }
 }
 
@@ -358,37 +387,81 @@ function aboutThisMessage(n: Norm): boolean {
 }
 
 /**
+ * True for a claim the profile may never back: one about this message, a link, an email address, a phone number, an
+ * amount of money, a sort code, an account-like number or a commitment. A profile can never add a link or a payment
+ * detail, even when a template holds one.
+ */
+function profileMayNotBack(n: Norm, claimText: string): boolean {
+  switch (n.t) {
+    case "url":
+    case "email":
+    case "phone":
+    case "money":
+    case "ident":
+    case "commitment":
+    case "offer":
+      return true;
+    case "num":
+      return accountLike(claimText);
+    default:
+      return aboutThisMessage(n);
+  }
+}
+
+/**
+ * The sources as the checker sees them, in the order given: each with its trust, and a request split into the
+ * person's own words and, right after it, any message pasted into it (untrusted).
+ */
+function sourceSpecs(sources: FactSource[]): SourceSpec[] {
+  const out: SourceSpec[] = [];
+  for (const source of sources) {
+    const trusted = isTrustedSource(source.name);
+    if (!trusted || !isRequestSource(source.name)) {
+      out.push({ source, trusted, request: false });
+      continue;
+    }
+    const { own, pasted } = splitPasted(source.text);
+    out.push({ source: { name: source.name, text: own }, trusted: true, request: true });
+    if (pasted.trim() !== "") {
+      out.push({ source: { name: `${source.name} (pasted message)`, text: pasted }, trusted: false, request: false });
+    }
+  }
+  return out;
+}
+
+/**
  * Extracts every claim from the draft and looks for support in each source, in the order given. A claim is
  * supported by the first source that backs it. Repeated claims (same kind and normalised value) are reported once,
  * at their first position.
  *
- * A source named "profile" never backs a relationship claim or a relative date (see the header comment): such a
- * claim lands in `supported` only when another source backs it, and otherwise in `unsupported`, whatever the
- * profile text says. A commitment phrase is backed by the request alone.
+ * A source named "profile" never backs a relationship claim, a relative date, a link, an email address, a phone
+ * number, money, an account-like number or a commitment (see the header comment): such a claim lands in `supported`
+ * only when another source backs it, and otherwise in `unsupported`, whatever the profile text says. A payment or
+ * agreement phrase is backed by the request alone, an offer by the request, facts or memory.
  *
- * A supported claim that no source other than the thread backs (whichever source was first) is also listed in
- * `threadOnly`, with source "thread"'s name. Use riskyThreadOnly to pick the ones to confirm before sending.
+ * A supported claim that no trusted source backs (whichever source was first) is also listed in `threadOnly`, with
+ * the name of the untrusted source that backs it. Use riskyThreadOnly to pick the ones to confirm before sending.
  */
 export function checkFacts(draft: string, sources: FactSource[]): FactCheckResult {
   const extracted = claimsWithNorms(extractDetailed(draft, "draft"));
-  const indexes = sources.map(buildIndex);
-  const otherIdx = indexes.filter((idx) => !isThreadSource(idx.name));
+  const indexes = sourceSpecs(sources).map(buildIndex);
+  const trustedIdx = indexes.filter((idx) => idx.trusted);
   const claims: Claim[] = [];
   const supported: SupportedClaim[] = [];
   const unsupported: Claim[] = [];
   const threadOnly: SupportedClaim[] = [];
-  const backs = (idx: SourceIndex, norm: Norm): boolean =>
-    !(idx.name === PROFILE_SOURCE_NAME && aboutThisMessage(norm)) && supports(idx, norm);
+  const backs = (idx: SourceIndex, norm: Norm, text: string): boolean =>
+    !(idx.name === PROFILE_SOURCE_NAME && profileMayNotBack(norm, text)) && supports(idx, norm);
   for (const { claim, norm } of extracted) {
     claims.push(claim);
-    const backer = indexes.find((idx) => backs(idx, norm));
+    const backer = indexes.find((idx) => backs(idx, norm, claim.text));
     if (!backer) {
       unsupported.push(claim);
       continue;
     }
     supported.push({ claim, source: backer.name });
-    if (!isThreadSource(backer.name)) continue;
-    if (otherIdx.some((idx) => backs(idx, norm))) continue;
+    if (backer.trusted) continue;
+    if (trustedIdx.some((idx) => backs(idx, norm, claim.text))) continue;
     threadOnly.push({ claim, source: backer.name });
   }
   return { claims, supported, unsupported, threadOnly };
@@ -399,7 +472,15 @@ export function checkFacts(draft: string, sources: FactSource[]): FactCheckResul
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Kinds that are risky whenever only the thread backs them. */
-const RISKY_KINDS: ReadonlySet<ClaimKind> = new Set<ClaimKind>(["relationship", "money", "number", "date", "url", "email"]);
+const RISKY_KINDS: ReadonlySet<ClaimKind> = new Set<ClaimKind>([
+  "relationship",
+  "commitment",
+  "money",
+  "number",
+  "date",
+  "url",
+  "email",
+]);
 
 const LIST_ITEM = /^\s*(?:[-*\u2022\u2013]|\d+[.)])\s+\S/;
 const SENTENCE_END = /[.!?]+["'\u201d\u2019)\]]*(?=\s|$)/g;
@@ -450,11 +531,13 @@ function accountLike(text: string): boolean {
 /**
  * The thread-only claims to confirm with the person before the draft is sent, in draft order.
  *
- * Rule: a thread-only claim of kind relationship, money, number, date, url or email is always risky; these are what
- * a reply agrees to (who, how much, which account, by when, where). A thread-only percent is not. A thread-only
+ * Rule: a thread-only claim of kind relationship, commitment, money, number (phone numbers too), date, url or email is
+ * always risky; these are what a reply agrees to (who, how much, which account, by when, where). (A commitment is
+ * never thread-only today, since only trusted sources back one; it is listed in case that changes.) A thread-only
+ * percent is not. A thread-only
  * proper noun is usually just the sender's own name or company ("Hi Lena", "Northwind") and is risky only when its
  * sentence in the draft also holds an amount of money, an account-like number (a sort code, or 6 or more digits
- * written without separators), a link or email address, a commitment phrase (commitment.ts) or an "as agreed" /
+ * written without separators), a phone number, a link or email address, a commitment phrase (commitment.ts) or an "as agreed" /
  * "as discussed" style phrase ("as we agreed"): "pay Northwind Payments Ltd at the new account 41558812".
  *
  * `draft` must be the text checkFacts was given: claim offsets point into it.
@@ -482,6 +565,7 @@ export function riskyThreadOnly(result: FactCheckResult, draft: string): Support
         d.kind === "url" ||
         d.kind === "email" ||
         n.t === "ident" ||
+        n.t === "phone" ||
         n.t === "commitment" ||
         (n.t === "relationship" && /^as\b/.test(n.phrase)) ||
         (n.t === "num" && accountLike(originalSlice(ex.prepared, d.start, d.end)));

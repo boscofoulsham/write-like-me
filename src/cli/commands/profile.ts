@@ -3,6 +3,7 @@ import { readTextFile, UsageError, println } from "../io.ts";
 import type { Ctx } from "../io.ts";
 import { PROFILE_USAGE, VALIDATE_USAGE } from "../usage.ts";
 import { parseProfile } from "../../profile/load.ts";
+import { riskWarnings } from "../../profile/risks.ts";
 import { runApprove } from "./approve.ts";
 import { runBuild } from "./build.ts";
 
@@ -33,8 +34,10 @@ async function runValidate(argv: string[], ctx: Ctx): Promise<number> {
   for (const file of positionals) {
     const text = await readTextFile(file);
     try {
-      parseProfile(text, file);
+      const parsed = parseProfile(text, file);
       println(ctx.io, `OK ${file}`);
+      // Valid, but holding something an agent could copy or obey: say so, without failing the file.
+      for (const w of riskWarnings(text, parsed)) ctx.io.err(`warning: ${file}: ${w}\n`);
     } catch (e) {
       const issues = issuesOf(e);
       if (issues === undefined) throw e;

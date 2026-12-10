@@ -42,11 +42,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # Full history: a detail removed from the files is still public in an old commit.
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
-      - name: Denylist and contact-detail check
+      # The secret is passed only on pushes to main, where the script comes from a reviewed commit: a pull request
+      # could change the script to print it.
+      - name: Denylist and contact-detail check (files and full history)
         env:
-          WLM_DENYLIST: ${{ secrets.WLM_DENYLIST }}
+          WLM_DENYLIST: ${{ github.event_name == 'push' && secrets.WLM_DENYLIST || '' }}
           WLM_DENYLIST_REQUIRED: ${{ vars.WLM_DENYLIST_REQUIRED }}
-        run: node scripts/denylist-check.ts
+        run: |
+          node scripts/denylist-check.ts
+          node scripts/denylist-check.ts --history

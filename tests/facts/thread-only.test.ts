@@ -49,9 +49,9 @@ describe("thread-only claims", () => {
   it("reports the PoC's As agreed, I'll pay and sort code as unsupported: only the request backs a commitment", () => {
     const result = scam();
     expect(result.unsupported.map((c) => `${c.kind}: ${c.text}`)).toEqual([
-      "relationship: As agreed",
-      "relationship: I'll pay",
-      "relationship: sort code",
+      "commitment: As agreed",
+      "commitment: I'll pay",
+      "commitment: sort code",
     ]);
     // The commitment check replaces the relationship check on the same words, so As agreed is reported once.
     expect(result.claims.filter((c) => c.text === "As agreed")).toHaveLength(1);
@@ -108,17 +108,32 @@ describe("thread-only claims", () => {
     expect(riskyThreadOnly(result, draft)).toEqual([]);
   });
 
-  it("is not thread-only when the facts, the profile or any other source also backs the claim", () => {
+  it("is not thread-only when the facts, memory or the request also backs the claim", () => {
     const thread = "Our fee is £4,850 and the call is on 12 December. Ping me at https://northwind.example.com.";
     const draft = "The fee is £4,850, the call is on 12 December, see https://northwind.example.com.";
     const result = checkFacts(draft, [
       { name: "thread", text: thread },
       { name: "facts", text: "Quoted fee: 4850 pounds." },
-      { name: "calendar", text: "Call with Northwind on 12 Dec." },
-      { name: "notes", text: "northwind.example.com" },
+      { name: "memory", text: "Call with Northwind on 12 Dec." },
+      { name: "request", text: "Link: northwind.example.com" },
     ]);
     expect(result.threadOnly).toEqual([]);
     expect(result.supported.find((s) => s.claim.text === "£4,850")?.source).toBe("thread");
+  });
+
+  it("treats any other source name like the thread", () => {
+    const draft = "The fee is £4,850, the call is on 12 December, see https://northwind.example.com.";
+    const result = checkFacts(draft, [
+      { name: "thread", text: "Our fee is £4,850." },
+      { name: "calendar", text: "Call with Northwind on 12 Dec." },
+      { name: "email", text: "northwind.example.com" },
+    ]);
+    expect(texts(result.threadOnly)).toEqual([
+      "money: £4,850",
+      "date: 12 December",
+      "url: https://northwind.example.com",
+    ]);
+    expect(result.threadOnly.map((s) => s.source)).toEqual(["thread", "calendar", "email"]);
   });
 
   it("is thread-only when the profile could back the claim but may not", () => {

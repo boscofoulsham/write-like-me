@@ -160,6 +160,38 @@ describe("dates", () => {
   it("finds a day on its own after on/by", () => {
     expect(texts("Can we speak on the 14th?", "date")).toEqual(["14th"]);
   });
+
+  it("reads an ordinal next to a weekday or after the as a day of the month, not a number", () => {
+    expect(pairs("Tuesday 15th works well for me.")).toEqual(["date:Tuesday", "date:15th"]);
+    expect(pairs("Tue the 3rd?")).toEqual(["date:Tue", "date:3rd"]);
+    expect(pairs("Friday, 21st at 3pm")).toEqual(["date:Friday", "date:21st", "date:3pm"]);
+    expect(pairs("The 15th works.")).toEqual(["date:15th"]);
+    expect(pairs("How about the 2nd?")).toEqual(["date:2nd"]);
+    expect(pairs("Is the 15th of next month ok?")).toEqual(["date:15th", "date:next month"]);
+  });
+
+  it("leaves an ordinal before a noun as a number", () => {
+    expect(pairs("It is on the 15th floor.")).toEqual(["number:15th"]);
+    expect(pairs("For the 3rd time, in the 21st century.")).toEqual(["number:3rd", "number:21st"]);
+    expect(pairs("It is the 2nd-largest app.")).toEqual(["number:2nd"]);
+    expect(pairs("I sat the 3rd exam.")).toEqual(["number:3rd"]);
+  });
+});
+
+describe("phone numbers", () => {
+  it("keeps a phone number whole", () => {
+    for (const phone of ["+44 7700 900123", "07700 900123", "07700900123", "(0161) 496 0000", "+44 (0)20 7946 0958", "555-123-4567", "(555) 123-4567"]) {
+      expect(pairs(`Call me on ${phone} please.`), phone).toEqual([`number:${phone}`]);
+    }
+  });
+
+  it("does not take dates, sort codes or short numbers", () => {
+    expect(pairs("On 04.12.2026 we sold 0800 units, code 02-45-77.")).toEqual([
+      "date:04.12.2026",
+      "number:0800",
+      "number:02-45-77",
+    ]);
+  });
 });
 
 describe("links and emails", () => {

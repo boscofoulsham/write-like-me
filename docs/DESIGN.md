@@ -25,18 +25,23 @@ worse than sounding like AI, because the person is the one who sends it.
    `skills/write-like-me/references/tells.md` is generated from the same source, so the skill (which may run
    with no code) and the CLI never drift apart.
 4. **The fact checker** (`write-like-me facts`). Pulls every checkable claim out of a draft (numbers, money,
-   percentages, dates, links, emails, proper nouns, relationship claims such as "as we discussed") and reports the
-   ones no source backs. The rule it enforces: a gap becomes a question to the user, never a guess. The profile
+   percentages, dates, links, emails, proper nouns, relationship claims such as "as we discussed", and first-person
+   promises and offers such as "I'll send it over") and reports the ones no trusted source backs. Only sources named
+   `request`, `facts` or `memory` (and `facts-...`, `memory-...`) are trusted. Any other source, and any message
+   pasted into the request (quoted lines, an "On ... wrote:" line, a header block), is treated like the thread: it
+   shows where a claim came from but never backs a payment, account, link or promise (`src/facts/sources.ts`). A
+   relative date ("tomorrow") needs the same phrase in a source; a concrete date never backs it. The rule it enforces: a gap becomes a question to the user, never a guess. The profile
    may only back the person's identity and approved wording, never facts about this message: as a source it holds
    only the name, template text, greetings, sign-offs and own phrases (`src/facts/profile-source.ts`), never the
    samples, pairs, notes, body or provenance, because samples are other messages and their facts belong to those
-   messages. A source named "profile" never backs a relationship claim or a relative date ("last week", "next
-   Tuesday"). The CLI's `--profile` and the eval metrics both use this.
+   messages. The profile never backs a relationship claim, a relative date ("last week", "next Tuesday"), a promise,
+   a link, an email, a phone number, a sum of money or an account number. The CLI's `--profile` and the eval metrics both use this.
 5. **Onboarding** (`write-like-me profile build`). A ladder the person picks from: (a) automated, from their own
    sent mail (via whatever Gmail MCP the agent has, saved as JSON or an mbox) and their LinkedIn data export;
    (b) approved drafts from a memory store (mcp-commonplace compatible); (c) pasted samples. Only text the person
    wrote is kept (quoted replies, forwards and signatures are stripped). Everything is anonymised (names,
-   companies, emails, phone numbers, links, figures), samples touching health, money or ID are dropped, and the
+   companies, emails, phone numbers, links, figures), samples touching health, money, ID, credentials, abuse,
+   politics, union membership, ethnicity or sex life are dropped, and the
    draft profile is shown to the person before anything is saved.
 
 ## Contracts
@@ -99,6 +104,7 @@ with the same agent given the profile but not the skill.
   dropped, not redacted.
 - Nothing is saved until the person has seen the draft profile (`profile build` prints it; `--write` saves it).
 - The public repo carries only anonymised samples. A denylist check keeps the maintainer's personal details out:
-  locally it reads a git-ignored file and runs before every commit; in CI it runs only when the `WLM_DENYLIST`
+  locally it reads a git-ignored file and runs when you call `node scripts/denylist-check.ts` (there is no commit
+  hook); in CI it runs only when the `WLM_DENYLIST`
   secret is set, and warns on pushes to main when it is not. A built-in check for phone numbers and email
   addresses runs everywhere with no secret.

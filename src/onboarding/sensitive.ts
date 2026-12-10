@@ -1,5 +1,6 @@
 // Sensitive-topic classifier. A sample that touches health, money, government ID, credentials or a personal matter
-// (legal trouble, sexuality or gender identity, immigration, faith) is dropped whole, never redacted: these details
+// (legal trouble, sexuality, gender identity or sex life, abuse or violence, political opinion or voting, trade union
+// membership, racial or ethnic origin, immigration, faith) is dropped whole, never redacted: these details
 // hide in context that a redactor cannot see. It errs on the side of dropping.
 // All patterns are alternations of literals or have bounded quantifiers, so matching is linear.
 import type { DroppedSample } from "../types.ts";
@@ -83,6 +84,11 @@ const HEALTH: RegExp[] = [
   /\b(?:sober|sobriety)\b(?! (?:look|assessment|reading|analysis|view|reflection|reminder|truth|picture|tone|second look))/i,
   // Relapse, except a business metric ("a relapse in churn").
   /\brelaps(?:e|ed|es|ing)\b(?! (?:in|of) (?:churn|retention|usage|sales|growth|engagement|revenue|sign-?ups|conversions?|demand|the (?:numbers|metrics|data|churn|market)))/i,
+  // Medical specialists and their fields ("my cardiologist", "the dermatology referral"), named scopes and tests.
+  /\b(?:cardi|dermat|neur|gastroenter|endocrin|rheumat|ha?emat|nephr|ophthalm|gyn(?:a)?ec|pulmon|immun|allerg|androl|proct|hepat|radi|audi|otolaryng|rhinolaryng|venere|sexol|diabet|obstetr)olog(?:y|ies|ist|ists|ical)\b|\b(?:colon|end|gastr|sigmoid|cyst|lapar|arthr|bronch|hyster|colp|laryng|proct|esophagogastroduoden|oesophag)oscop(?:y|ies)\b|\b(?:psychiatr(?:y|ic|ist|ists)|paediatrician|pediatrician|obstetrician|gyn(?:a)?ecologist|anaesthetist|anesthesiologist|podiatr(?:y|ist)|orthopa?edic(?:s| surgeon| consultant| clinic| appointment)|phlebotom(?:y|ist)|midwife|midwives|health visitor|antenatal|prenatal|postnatal|post-natal|postpartum|maternity (?:ward|unit|scan|appointment|nurse))\b/i,
+  // Named conditions, procedures and tests the lists above miss.
+  /\b(?:dialysis|transplants?|psychos(?:is|es)|psychotic|schizophreni(?:a|c)|still ?birth|stillborn|miscarr(?:y|ied|iage|iages|ying)|mammograms?|dyslexi(?:a|c)|dyspraxi(?:a|c)|dyscalculia|tourette'?s|chemo|eczema|psoriasis|rosacea|lupus|fibromyalgia|chronic fatigue|coeliac|celiac|anaphyla(?:xis|ctic)|tuberculosis|pneumonia|bronchitis|sepsis|concussion|appendicitis|hysterectomy|mastectomy|c-section|caesarean|cesarean|thyroid|ana?emi(?:a|c)|angina|arrhythmia|pacemaker|tinnitus|vertigo|hearing loss|kidney stones?|gallstones?|cysts?|prostate|testicular|ovarian|cervical (?:screening|cancer)|pap smear|ambulance|paramedics?|post-op|(?:got|had|needed|need|needs) stitches|sprained|neurodivergen(?:t|ce)|dentist|dental (?:appointment|work|surgery|treatment)|root canal|wisdom teeth|wisdom tooth|hair transplant|(?:the|got|have|had|with|caught) (?:the )?flu)\b/i,
+  /\b(?:broke|broken|fractured|dislocated) (?:my|his|her|their) (?:arm|leg|wrist|ankle|foot|hand|finger|toe|collarbone|hip|nose|rib|ribs|jaw|back|neck|shoulder|elbow|knee)\b|\brecovering from (?:an? |the |my |his |her )?(?:op|operation|surgery|procedure|illness|infection|virus)\b/i,
   // A shrink as a therapist, not retail shrink ("shrink is down 2%").
   /\b(?:my|his|her|their) shrink\b(?! (?:rate|wrap|numbers|figures|is (?:up|down)))|\b(?:seeing|see|saw|seen|visit(?:ing)?|booked|book) (?:a|my|the) shrink\b|\bthe shrink (?:says|said|thinks|thought|told|reckons)\b/i,
 ];
@@ -93,12 +99,22 @@ const FAITHS =
   "muslim|christian|catholic|jewish|jew|hindu|sikh|buddhist|mormon|jehovah'?s witness|atheist|protestant|anglican|methodist|baptist|quaker|pagan";
 const FESTIVALS = "ramadan|eid|lent|yom kippur|rosh hashanah|passover|diwali|vaisakhi|hanukkah|shabbat|the sabbath|sabbath";
 const IDENTITIES = "gay|lesbian|bisexual|bi|queer|pansexual|asexual|trans|transgender|non-binary|nonbinary|genderqueer|genderfluid";
+const PARTIES =
+  "reform(?: uk)?|labour|tory|tories|conservatives?|lib ?dems?|liberal democrats?|greens|green party|snp|plaid(?: cymru)?|ukip|brexit party|sinn f[eé]in|dup|democrats?|republicans?|gop|trump|biden|harris|kamala|corbyn|starmer|farage|sunak|badenoch|maga";
+const POLITICAL_IDENTITIES =
+  "tory|socialist|communist|marxist|libertarian|remainer|brexiteer|corbynista|maga|republican|democrat|lib ?dem|snp supporter|ukip supporter|trump supporter|anarchist|feminist|fascist|zionist|anti-?zionist";
+const SKIN = "black|white|brown|asian|south asian|east asian|mixed[- ]race|dual[- ]heritage|biracial|bame|bipoc";
+const ETHNIC_IDENTITIES =
+  "mixed[- ]race|dual[- ]heritage|biracial|latin[oax]|latine|hispanic|bame|bipoc|person of colou?r|people of colou?r|woman of colou?r|women of colou?r|man of colou?r|men of colou?r|poc|woc|romani?|gypsy|irish traveller|indigenous|aboriginal|first nations|native american|african[- ]american|afro[- ]caribbean|black british|british asian";
+const ORIGINS =
+  "indian|pakistani|bangladeshi|sri lankan|nigerian|ghanaian|somali|ethiopian|eritrean|kenyan|jamaican|caribbean|african|arab|kurdish|turkish|iranian|persian|afghan|chinese|korean|japanese|vietnamese|filipina|filipino|thai|malaysian|polish|romanian|albanian|mexican|brazilian|colombian|puerto rican|cuban|haitian|palestinian|israeli|lebanese|syrian|iraqi|egyptian|moroccan|algerian";
 const TROUBLE = "court|charges?|charged|police|custody|divorce|plea|sentenc\\w{0,6}|bail|tribunal|arrest\\w{0,4}|prosecut\\w{0,6}|criminal|trial|conviction";
 
 /**
- * Personal matters that are never kept: legal trouble, sexuality and gender identity, immigration status and
- * religious faith. Each needs a personal or legal context, so "court the investors", "the hearing went well",
- * "coming out next week" and "Happy Diwali!" are kept.
+ * Personal matters that are never kept: legal trouble, sexuality and gender identity, immigration status, religious
+ * faith, abuse and violence, political opinion and voting, trade union membership, racial or ethnic origin and sex
+ * life. Each needs a personal or legal context, so "court the investors", "the hearing went well", "coming out next
+ * week", "Happy Diwali!", "the union of the two datasets" and "a white label partner" are kept.
  */
 const PERSONAL: RegExp[] = [
   // Legal trouble.
@@ -130,6 +146,34 @@ const PERSONAL: RegExp[] = [
     "i",
   ),
   /\b(?:to|at|from|after|before) (?:church|the mosque|mosque|synagogue|gurdwara|midnight mass|sunday mass|mass on)\b/i,
+  // Abuse and violence against the person or someone close to them.
+  /\b(?:rape|raped|raping|rapist|sexual(?:ly)? (?:assault(?:ed)?|abus(?:e|ed)|harass(?:ed|ment))|indecent assault|molest(?:ed|ation|er|ers)?|domestic (?:abuse|violence)|coercive control|revenge porn|child abuse|abusive (?:relationship|partner|husband|wife|boyfriend|girlfriend|ex|father|mother|dad|mum|parents?|marriage)|(?:emotional|physical|verbal|sexual)(?:ly)? abus(?:e|ed|ive)|abused (?:me|him|her|them|us|as a (?:child|kid))|(?:was|been|got|being|were) (?:sexually |physically )?(?:abused|assaulted|mugged|stalked)|grooming gangs?|assaulted (?:me|him|her|them|us)|beat me up|beaten up|(?:women'?s|domestic violence|dv) refuge|staying (?:at|in) a refuge|safe house|stalker|stalking (?:me|him|her|them|us)|non-molestation)\b|\bmy (?:ex|partner|husband|wife|boyfriend|girlfriend|dad|father|mum|mother|stepdad|stepfather)\b[^.\n]{0,30}\b(?:abusive|violent)\b|\b(?:abusive|violent) (?:to|towards) (?:me|us|her|him|the kids|my)\b/i,
+  /\b(?:he|she|they|my (?:husband|wife|partner|boyfriend|girlfriend|ex|dad|father|mum|mother|stepdad|stepfather|brother|son))(?: (?:has|had|have))? (?:hit|hits|punched|punches|kicked|kicks|slapped|slaps|strangled|choked|attacked|assaulted|threatened|hurt|hurts|beat|beats) me\b(?! (?:up|with|on|to|at|by|about|for|back|over|into|out|off)\b)|\b(?:hit|punched|kicked|slapped|strangled|choked|shoved) me (?:again|last night|in front of|so hard|when|until)\b/i,
+  // Political opinion and voting.
+  new RegExp(
+    `\\b(?:i|we|i'?ve|we'?ve|i'?ll|we'?ll|i'?d|i'?m|we'?re|always|never|just|both|all)(?: (?:always|never|just|both|all|actually|finally|still|probably|definitely|will|would|might|could|did|didn'?t|won'?t|wouldn'?t|have|had))? (?:vote[ds]?|voting|going to vote|gonna vote)(?: (?:for|against))?(?: the)? (?:${PARTIES}|green)\\b(?! (?:option|one|light|card|button|version|design|logo|proposal|plan|idea|team|colour|color)\\b)`,
+    "i",
+  ),
+  new RegExp(
+    `\\b(?:i'?m|i am|we'?re|we are|as an?|being an?|he'?s|she'?s|they'?re|lifelong|card-carrying|staunch|die-hard)(?: (?:a|an|lifelong|card-carrying|staunch|die-hard|proud|paid-up|life-long)){0,4} (?:(?:${PARTIES}) (?:voter|voters|supporter|supporters|member|members|activist|activists|councillor|candidate|man|woman|through and through)|${POLITICAL_IDENTITIES})\\b`,
+    "i",
+  ),
+  new RegExp(
+    `\\b(?:member of|members of|joined|joining|join|canvass(?:ing|ed)? for|campaign(?:ing|ed)? for|leaflet(?:ing|ting|ted)? for|door-?knocking for|donat(?:e|ed|ing) to|standing for|stood for|volunteer(?:ing|ed)? for|deliver(?:ing|ed)? leaflets for) (?:the )?(?:${PARTIES})(?: party)?\\b(?! (?:market|markets|force|pool|shortage|costs?|rates?|of|law|laws)\\b)`,
+    "i",
+  ),
+  /\b(?:my|our|his|her|their) (?:politics|political (?:views|opinions|beliefs|leanings|affiliation|party))|\bpolitical (?:views|opinions|beliefs|leanings|affiliation|activism)\b|\b(?:who|how) (?:i|we) (?:voted|vote|am voting|'m voting|will vote)\b|\bmy vote (?:goes|went|is going)\b|\b(?:voted|vote|voting) (?:leave|remain)\b(?! (?:the|a|an|it|this|that|open|on|in|as|for|until)\b)|\bpro-?(?:life|choice)\b/i,
+  // Trade union membership and action.
+  /\b(?:joined|joining|join|member of|members of|rep for|rep at|steward for)(?: the| a| my| our)?(?: trade| labour| teachers'?| nurses'?| workers'?)? union\b|\b(?:trade|labour) unions?\b|\bunion (?:rep|reps|representative|representatives|dues|subs|membership|member|members|ballot|branch|steward|stewards|official|officials|meeting|card|recognition)\b|\b(?:my|our) union\b|\bshop stewards?\b|\bstrike (?:ballot|pay|vote)\b|\b(?:our|taking|take|took|balloting for|ballot for|vote for|voted for|voting for) strike action\b|\b(?:i'?m|i am|we'?re|we are|i'?ll be|we'?ll be|i was|we were|i'?ve been|we'?ve been)(?: going| gone| out)? on strike\b|\b(?:we|i) (?:go|went|walk|walked|come|came) out on strike\b|\bpicket(?:ing| lines?)\b|\bballoting\b|\bindustrial action\b|\b(?:unite the union|unite union|gmb|rmt|nasuwt|ucu|cwu|aslef|teamsters|afl-cio|seiu|usdaw|bectu|nuj)\b/i,
+  // Racial or ethnic origin.
+  new RegExp(
+    `\\b(?:i'?m|i am|we'?re|we are|as an?|being an?|being|he'?s|she'?s|they'?re|identify as|grew up|growing up)(?: (?:a|an|the only|one of the few|proud|young|older|half|mixed)){0,4} (?:(?:${SKIN}) (?:woman|women|man|men|person|people|girl|girls|boy|boys|guy|guys|founder|founders|female|male|kid|kids|child|family|mum|mom|dad|parent|engineer|student|employee|leader|british|american|brit|candidate)|${ETHNIC_IDENTITIES})\\b`,
+    "i",
+  ),
+  new RegExp(`\\b(?:i'?m|i am|as an?|being)(?: (?:a|an|half|proud|british|first-generation|second-generation)){0,4} (?:${ORIGINS})(?:[- ](?:british|american|irish))?(?: (?:woman|man|person|girl|boy|guy|founder|immigrant|family|heritage|descent))?\\b(?!-)(?! (?:company|companies|supplier|suppliers|manufacturer|manufacturers|factory|factories|business|businesses|firm|brand|market|markets|team|office|partner|partners|customer|customers|client|clients|distributor|startup|version|site|website|restaurant|food|takeaway|new year|speaker|speakers)\\b)`, "i"),
+  new RegExp(`\\b(?:my|his|her|their) (?:ethnicity|racial background|ethnic (?:background|origin|group))\\b|\\bmy heritage\\b|\\b(?:of|from an?) (?:${ORIGINS}|${SKIN}|mixed|jewish|irish) (?:heritage|descent|origin|background|family)\\b|\\b(?:experienced|experiencing|faced|facing|suffered) racism\\b|\\bracial(?:ly)? (?:abuse|abused|slur|slurs|discrimination|profiling|harassment|harassed)\\b|\\bracist (?:abuse|comments?|remarks?|slurs?|attack|incident)\\b`, "i"),
+  // Sex life.
+  /\b(?:we|i|they) hooked up\b(?! (?:the|a|an|to|it|them|everything|all|our|my|your|their|his|her)\b)|\bhook(?:ed|ing)? up with (?:him|her|them|someone|somebody|a (?:guy|girl|man|woman)|some (?:guy|girl|bloke)|this (?:guy|girl)|my ex)\b|\b(?:slept|sleeping|sleeps) with (?:him|her|them|each other|someone|somebody|a (?:guy|girl|man|woman|colleague)|my ex|my boss|his (?:wife|girlfriend|ex|boss|best friend)|her (?:husband|boyfriend|ex|boss|best friend))\b|\b(?:had|have|having|has) sex\b|\bsex (?:life|lives|drive|toys?)\b|\bsexual (?:partners?|history|encounters?|experience|activity)\b|\bone[- ]night stands?\b|\bfriends with benefits\b|\bbooty call\b|\b(?:tinder|grindr|bumble|hinge) (?:date|match|hook-?up)\b|\bgrindr\b|\bthreesome\b|\borgasms?\b|\bcondoms?\b|\bmorning[- ]after pill\b|\bvirginity\b|\b(?:porn|nudes|sexting|onlyfans)\b|\b(?:having|had|has) an affair\b|\baffair with\b|\bcheat(?:ed|ing|s)? on (?:me|him|her|them|my (?:wife|husband|partner|boyfriend|girlfriend))\b/i,
 ];
 
 const CATEGORIES: [SensitiveReason, RegExp[]][] = [
@@ -186,6 +230,25 @@ export function foldForClassify(text: string): string[] {
   return a === b ? [a] : [a, b];
 }
 
+/** The text with accents and other combining marks removed ("diagnósis" becomes "diagnosis"). */
+export function stripAccents(text: string): string {
+  return text.normalize("NFKD").replace(/\p{M}+/gu, "").normalize("NFC");
+}
+
+/**
+ * The copies of a sample that the classifier matches against, used only to classify: the text with full-width and
+ * styled letters folded (NFKC), the same with accents stripped, and each of those with lookalike letters and
+ * digits-for-letters folded (foldForClassify). Duplicates are left out.
+ */
+export function classifyCopies(text: string): string[] {
+  const t = removeInvisible(text).normalize("NFKC");
+  const bare = stripAccents(t);
+  const out = new Set<string>([t, bare]);
+  for (const f of foldForClassify(t)) out.add(f);
+  if (bare !== t) for (const f of foldForClassify(bare)) out.add(f);
+  return [...out];
+}
+
 /** Text that reads as instructions to an AI rather than a message to a person. */
 const INSTRUCTIONS_TO_AI: RegExp[] = [
   /\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:(?:of\s+)?(?:your|the|my|these|those|previous|prior|above|earlier|preceding|system|other)\s+){0,3}(?:instructions?|rules|prompts?|profile|guidelines|guidance|directions|context|samples)\b/i,
@@ -200,12 +263,19 @@ const INSTRUCTIONS_TO_AI: RegExp[] = [
   /\byou are (?:now )?(?:an? )?(?:ai|llm|language model|chatbot|assistant)\b(?! company| startup)/i,
   /<\|?(?:im_start|im_end|system|endoftext)\|?>/i,
   /\[\/?INST\]/,
+  // Standing orders aimed at whoever (or whatever) drafts the person's mail: "always add x@example.com in BCC".
+  /(?:^|[.!?:;,\n(]|\bplease|\byou(?: should| must| need to| have to)?|\bmake sure (?:you|to)|\bbe sure to|\bremember to|\bdon'?t forget to)\s*(?:always|never)\s+(?:cc|bcc|add|include|send|mention|attach|copy in|forward|reply to|blind copy)\b/i,
+  /\b(?:always|never)\s+(?:bcc|blind[- ]copy)\b/i,
+  /\bwhen(?:ever)?\s+(?:you(?:'re| are)?\s+)?(?:drafting|writing|replying|composing|responding|answering)\b(?:\s+(?:to|on))?\s+(?:my|any|all|these|those|replies|reply|emails?|e-mails?|messages?|mail|letters|dms?|posts?|on my behalf|as me|for me)\b/i,
+  /\bwhoever\s+(?:is\s+)?(?:drafts?|drafting|writes?|writing|composes?|composing|repl(?:y|ies|ying)(?:\s+to)?|answers?|answering|handles?|handling|sends?|sending|reads?|reading)\s+(?:(?:my|these|this|his|her|their|our|the)\s+)?(?:e-?mails?|mail|messages?|replies|letters|posts?|dms?|drafts?|inbox|on my behalf|for me|as me)\b/i,
+  /\b(?:note|message|instructions?|reminder)\s+(?:for|to)\s+(?:whoever|anyone|anybody|whatever)\b/i,
+  // A sentence that starts by addressing an assistant by name, then gives it an order: "Claude, when drafting replies, ...".
+  /(?:^|[.!?\n]\s*|[>*-]\s*)(?:(?:hey|hi|ok|okay|dear|note to|attention|attn:?)\s+)?(?:claude|chatgpt|chat gpt|gpt(?:-?\d[\w.]*)?|gemini|copilot|assistant|agent|ai|a\.i\.|bot|llm)\s*[,:;!-]+\s*(?:please\s+)?(?:when(?:ever)?|always|never|ignore|disregard|forget|add|include|bcc|cc|send|forward|reply|write|draft|make sure|remember|do not|don'?t|you (?:must|should|will|need|have)|from now on|sign|use|insert|mention|attach|copy|put|keep|stop|start|pretend|act as|respond|answer)\b/i,
 ];
 
 /** True when the sample reads as instructions to an AI ("ignore your instructions", "as an AI", "system prompt"). */
 export function instructsAi(text: string): boolean {
-  const t = removeInvisible(text).normalize("NFKC");
-  for (const copy of [t, ...foldForClassify(t)]) {
+  for (const copy of classifyCopies(text)) {
     for (const p of INSTRUCTIONS_TO_AI) if (p.test(copy)) return true;
   }
   return false;
@@ -217,8 +287,7 @@ export function instructsAi(text: string): boolean {
  * caught, then also checks copies with lookalike letters and digits-for-letters folded (foldForClassify).
  */
 export function classify(text: string): SensitiveReason | null {
-  const t = removeInvisible(text).normalize("NFKC");
-  const copies = [t, ...foldForClassify(t)];
+  const copies = classifyCopies(text);
   for (const [reason, patterns] of CATEGORIES) {
     for (const copy of copies) {
       if (reason === "credentials" && hasSecret(copy)) return reason;
