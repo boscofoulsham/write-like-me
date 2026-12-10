@@ -2,12 +2,37 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { parseDocument } from "yaml";
 import type { ZodIssue } from "zod";
+import { recordRawFrontmatter } from "./raw.ts";
 import { VoiceProfile } from "./schema.ts";
+
+export { rawFrontmatterOf } from "./raw.ts";
 
 export interface ParsedProfile {
   profile: VoiceProfile;
   /** Markdown after the frontmatter. */
   body: string;
+}
+
+/** Keys that name parts of a JavaScript object's prototype chain. A profile never needs them, at any depth. */
+const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * Issues for each key named __proto__, constructor or prototype anywhere in the parsed frontmatter. The schema would
+ * drop such a key without a word (a record schema skips "__proto__"), so its text would reach no check. The walk
+ * keeps the path to the current value, so an alias that points back at its own parent cannot loop.
+ */
+function forbiddenKeys(value: unknown, path: string, onPath: Set<object>, out: string[]): void {
+  if (value === null || typeof value !== "object" || onPath.has(value)) return;
+  onPath.add(value);
+  if (Array.isArray(value)) value.forEach((v, i) => forbiddenKeys(v, `${path}[${i}]`, onPath, out));
+  else {
+    for (const k of Object.keys(value)) {
+      const p = path === "" ? k : `${path}.${k}`;
+      if (FORBIDDEN_KEYS.has(k)) out.push(`${p}: the key "${k}" is not allowed in a profile`);
+      forbiddenKeys((value as Record<string, unknown>)[k], p, onPath, out);
+    }
+  }
+  onPath.delete(value);
 }
 
 export class ProfileError extends Error {
@@ -131,9 +156,14 @@ export function parseProfile(markdown: string, source = "<profile>"): ParsedProf
   }
   if (data === null || data === undefined) fail(source, ["frontmatter is empty"]);
   if (typeof data !== "object" || Array.isArray(data)) fail(source, ["frontmatter must be a list of settings (key: value)"]);
+  const frontmatter = data as Record<string, unknown>;
+  const forbidden: string[] = [];
+  forbiddenKeys(frontmatter, "", new Set(), forbidden);
+  if (forbidden.length > 0) fail(source, forbidden);
 
-  const result = VoiceProfile.safeParse(data);
+  const result = VoiceProfile.safeParse(frontmatter);
   if (!result.success) fail(source, result.error.issues.flatMap(describeIssue));
+  recordRawFrontmatter(result.data, frontmatter);
   return { profile: result.data, body: parts.body };
 }
 

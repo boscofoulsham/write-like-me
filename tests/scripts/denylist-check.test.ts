@@ -238,6 +238,20 @@ describe("denylist-check --history", () => {
     expect(r.out).not.toContain("email address");
   });
 
+  it("passes GitHub's own merge commits (committer noreply@github.com)", async () => {
+    await repo.add({ "a.md": "x\n" });
+    commit(repo.dir, "first");
+    execFileSync("git", ["checkout", "-q", "-b", "feature"], { cwd: repo.dir });
+    await repo.add({ "b.md": "y\n" });
+    commit(repo.dir, "feature work");
+    execFileSync("git", ["checkout", "-q", "-"], { cwd: repo.dir });
+    const env = { ...process.env, GIT_COMMITTER_NAME: "GitHub", GIT_COMMITTER_EMAIL: "noreply@github.com", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com" };
+    execFileSync("git", ["-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "-m", "Merge feature", "feature"], { cwd: repo.dir, env });
+    const r = runScript("denylist-check.ts", repo.dir, {}, ["--history"]);
+    expect(r.out).not.toContain("email address");
+    expect(r.code).toBe(0);
+  });
+
   it("flags a personal author email in the history", async () => {
     await repo.add({ "a.md": "x\n" });
     execFileSync("git", ["-c", "user.name=Someone", "-c", "user.email=someone@mail.test", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "work"], { cwd: repo.dir });

@@ -145,7 +145,7 @@ export function judgeCorpusFalsePositives(root: string, errorThreshold: number, 
  * - the rows "Drafts inventing", "Gap-task drafts", "Required facts" and "Drafts over" each holding exactly one
  *   "<baseline> | <skill>" column pair per run, in claims order (audited invented counts where a run has an audit;
  *   "n/a" for the length row when a run has no channel norms);
- * - the first run's headline sentences: "<won> times out of <pairs>" and "Only <skill> of its <drafts> drafts invented
+ * - the first run's headline sentences: "<won> times out of <pairs>" and "<skill> of its <drafts> drafts invented
  *   something, against <baseline>";
  * - the audit totals over all runs: "<overturned> of <hard fails> overturned" and "<missed> misses found".
  */
@@ -206,7 +206,7 @@ export function judgeReadmeNumbers(root: string, claimsPath = join(root, "evals"
     cols.facts.push(String(passed("baseline", "mentions")), String(passed("skill", "mentions")));
     cols.length.push(over("baseline"), over("skill"));
     if (headline.length === 0) {
-      headline.push(`${j.style.overall.wins} times out of ${j.style.overall.n}`, `Only ${faith.skill.invented} of its ${results.faith.skill.drafts} drafts invented something, against ${faith.baseline.invented}`);
+      headline.push(`${j.style.overall.wins} times out of ${j.style.overall.n}`, `${faith.skill.invented} of its ${results.faith.skill.drafts} drafts invented something, against ${faith.baseline.invented}`);
     }
     const ok = rows.some((r) => inOrder(r, [style, rate, ai]));
     if (!ok) bad++;

@@ -370,6 +370,14 @@ and checks nothing against the repository.
 
 ## Claims and the gate
 
+The level names and their bars (`uplift`: task-clustered bootstrap lower bound of the tie-excluded win rate above 0.5;
+`no-harm`: win rate at least 0.4 and deterministic checks not worse) are the same as in
+[operator-skills](https://github.com/boscofoulsham/operator-skills/blob/main/evals/claims.yml). The file shape differs
+on purpose: operator-skills holds each skill to one level on its newest run, so it is a map from skill to level, while
+here one skill is measured against two baselines on four questions, so each claim names its run file, question and
+baseline. Both pin the runs per task (operator-skills with `runs: 3`, here through each run file's `runs` and the
+completeness check, which fails a run file missing any task's run).
+
 `evals/claims.yml` lists claims: `id`, `run`, `question` (`style`, `ai`, `faith` or `deterministic`), `level`,
 optional `persona` (only that persona's tasks), optional `baseline` (`plain` or `profile`: the run must compare skill
 with that baseline, or the claim fails), optional `audited: true` (faith only: use the counts after the faith audit
@@ -425,8 +433,8 @@ to the test.) The test also checks every other profiles folder recorded in a run
   requires: per run, one table row (a line starting with `|`) holding style won, lost, tied, then the style win rate
   with its interval (`0.94 (0.84 to 1.00)`), then ai won, lost, tied; the "Drafts inventing" (audited), "Gap-task
   drafts", "Required facts" and "Drafts over" rows holding exactly one `<baseline> | <skill>` column pair per run, in
-  claims order (`n/a` where a run has no channel norms); the first run's headline ("50 times out of 54", "Only 3 of
-  its 54 drafts invented something, against 28"); and the audit totals ("9 of 77 overturned", "19 misses found");
+  claims order (`n/a` where a run has no channel norms); the first run's headline ("50 times out of 54", "3 of its
+  54 drafts invented something, against 28"); and the audit totals ("9 of 77 overturned", "19 misses found");
 - `runs-fresh`: every run file named in `evals/claims.yml` is fresh;
 - `claims-gate`: every claim holds.
 

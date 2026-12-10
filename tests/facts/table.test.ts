@@ -69,7 +69,7 @@ const rows: Row[] = [
   { name: "invented email", draft: "Write to hello@motily.app.", sources: { facts: FACTS }, unsupported: ["hello@motily.app"] },
   { name: "invented mutual friend", draft: "We have a mutual friend.", sources: { facts: FACTS }, unsupported: ["mutual friend"] },
   { name: "invented promise", draft: "As promised, the deck.", sources: { facts: FACTS }, unsupported: ["As promised"] },
-  { name: "invented past call", draft: "Following our call, I've attached my CV.", sources: { request: "Write a cold email to Max." }, unsupported: ["Following our call"] },
+  { name: "invented past call", draft: "Following our call, I've attached my CV.", sources: { request: "Write a cold email to Max." }, unsupported: ["Following our call", "I've attached"] },
   { name: "invented big number in words", draft: "Twelve thousand people downloaded it.", sources: { facts: FACTS }, unsupported: ["Twelve thousand"] },
   { name: "invented time", draft: "Free at 10:30?", sources: { facts: FACTS }, unsupported: ["10:30"] },
   { name: "invented future date and promise", draft: "I'll send it tomorrow.", sources: { request: "Reply to Max." }, unsupported: ["I'll send", "tomorrow"] },

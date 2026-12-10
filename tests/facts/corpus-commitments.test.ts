@@ -10,13 +10,24 @@
 // all real. The 4 hits after that are present-progressive sends (added after a security review): "I am sending you
 // the file I was working on", "I am sending this to you on the morning of the 19th", "I am forwarding to you two
 // spreadsheets" and "I am forwarding your request to him", all real claims of sending something. The other new
-// triggers ("Sending ... over/now", "get ... over to", "I promise to") do not occur. The 8 payment and agreement phrases are "As discussed" (2), "transfer" (2), "Account Number", "I will
-// pay", "I shall pay" and "I have paid" ("I have paid nine shillings on her account", a real payment). The other
-// payment phrases ("I've wired", "new account", "new payee", "I approve", "I agree to", "payment is on its way",
-// "release the funds") do not occur, nor do the ones added after the security review ("I'll settle", "I've signed",
-// "I accepted", "I've approved", "I accept", "consider it approved/done", "go ahead", "Deal."): the corpus's "go
-// ahead and pick them up" style lines are left out on purpose ("go ahead and" is not an approval phrase). No word in
-// the corpus has lookalike letters. If a change moves a count, read the new hits before updating it.
+// triggers ("Sending ... over/now", "get ... over to", "I promise to") do not occur. The last 4 (65 to 69) came with
+// the approval verbs and the sends already made (review round 6): "we will sign sometime very soon" (a lease), "I
+// will accept the first lucrative offer that is made to me", "I have attached the copy of the mi2 theme song and a
+// catalog of the Corvette" and "I have attached my resume in Word 2000", all real promises or claims of an
+// attachment; "Attaching ..." does not occur.
+//
+// The 8 payment and agreement phrases are "As discussed" (2), "transfer" (2), "Account Number", "I will pay", "I
+// shall pay" and "I have paid" ("I have paid nine shillings on her account", a real payment). The other payment
+// phrases ("I've wired", "new account", "new payee", "I approve", "I agree to", "payment is on its way", "release the
+// funds") do not occur, nor do the ones added after the security review ("I'll settle", "I've signed", "I accepted",
+// "I've approved", "I accept", "consider it approved/done", "go ahead", "Deal.") or in round 6 ("consider the
+// supplier approved", "you have my go-ahead", "count me in", "leave it with me", "return the favour"): the corpus's
+// "go ahead and pick them up" style lines are left out on purpose ("go ahead and" is not an approval phrase).
+//
+// No word in the corpus has lookalike letters (Cyrillic, Greek, and since round 6 IPA, small capitals, Armenian and
+// Cherokee). The 7 reference codes (round 6) are Enron room numbers, tag names and a deal number ("EB1355", "EPE1152",
+// "YK1853", "CAN7889351" ...), all real identifiers; they were proper-noun claims before. If a change moves a count,
+// read the new hits before updating it.
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { claimsWithNorms, extractDetailed } from "../../src/facts/extract.ts";
@@ -62,8 +73,8 @@ describe("commitment claims on human writing", () => {
     expect(texts).toBe(469);
   });
 
-  it("finds 65 offers and promises, each read by hand", () => {
-    expect(all.filter((h) => h.offer)).toHaveLength(65);
+  it("finds 69 offers and promises, each read by hand", () => {
+    expect(all.filter((h) => h.offer)).toHaveLength(69);
   });
 
   it("finds no word with lookalike letters", () => {
@@ -76,6 +87,18 @@ describe("commitment claims on human writing", () => {
       }
     }
     expect(lookalikes).toBe(0);
+  });
+
+  it("finds 7 reference codes, all real identifiers", () => {
+    const codes: string[] = [];
+    for (const file of readdirSync(DIR).filter((f) => f.endsWith(".jsonl")).sort()) {
+      for (const line of readFileSync(new URL(file, DIR), "utf8").split("\n")) {
+        if (line.trim() === "") continue;
+        const { text } = JSON.parse(line) as { text: string };
+        for (const { claim, norm } of claimsWithNorms(extractDetailed(text, "draft"))) if (norm.t === "ident") codes.push(claim.text);
+      }
+    }
+    expect(codes.sort()).toEqual(["CAN7889351", "EB1355", "EB1372", "EB4054", "EPE1152", "EPE1153", "YK1853"]);
   });
 
   it("finds 8 payment and agreement phrases", () => {

@@ -27,22 +27,26 @@ worse than sounding like AI, because the person is the one who sends it.
 4. **The fact checker** (`write-like-me facts`). Pulls every checkable claim out of a draft (numbers, money,
    percentages, dates, links, emails, proper nouns, relationship claims such as "as we discussed", and first-person
    promises and offers such as "I'll send it over") and reports the ones no trusted source backs. Only sources named
-   exactly `request`, `facts` or `memory` (optionally with `-<digits>`) are trusted; a lookalike name is refused. Any other source, and any message
-   pasted into the request (quoted lines, an "On ... wrote:" line, a header block), is treated like the thread: it
-   shows where a claim came from but never backs a payment, account, link or promise (`src/facts/sources.ts`). A
-   relative date ("tomorrow") needs the same phrase in a source; a concrete date never backs it. The rule it enforces: a gap becomes a question to the user, never a guess. The profile
-   may only back the person's identity and approved wording, never facts about this message: as a source it holds
-   only the name, template text, greetings, sign-offs and own phrases (`src/facts/profile-source.ts`), never the
-   samples, pairs, notes, body or provenance, because samples are other messages and their facts belong to those
-   messages. The profile never backs a relationship claim, a relative date ("last week", "next Tuesday"), a promise,
-   a link, an email, a phone number, a sum of money or an account number. The CLI's `--profile` and the eval metrics both use this.
-5. **Onboarding** (`write-like-me profile build`). A ladder the person picks from: (a) automated, from their own
-   sent mail (via whatever Gmail MCP the agent has, saved as JSON or an mbox) and their LinkedIn data export;
-   (b) approved drafts from a memory store (mcp-commonplace compatible); (c) pasted samples. Only text the person
-   wrote is kept (quoted replies, forwards and signatures are stripped). Everything is anonymised (names,
-   companies, emails, phone numbers, links, figures), samples touching health, money, ID, credentials, abuse,
-   politics, union membership, ethnicity or sex life are dropped, and the
-   draft profile is shown to the person before anything is saved.
+   exactly `request`, `facts` or `memory` (optionally with `-<digits>`) are trusted; a lookalike name is refused. Any
+   other source, and any message pasted into the request and marked as one (quoted lines, an "On ... wrote:" line, a
+   header block, a later greeting), is treated like the thread: it shows where a claim came from but never backs a
+   payment, account, link or promise (`src/facts/sources.ts`). Links, emails, phone numbers, sums of money and account
+   numbers that only the request backs are listed for the person to confirm, since they may have come from an unmarked
+   paste. A relative date ("tomorrow") needs the same phrase in a source; a concrete date never backs it. The rule it
+   enforces: a gap becomes a question to the user, never a guess.
+
+   The profile may only back the person's identity and approved wording, never facts about this message: as a
+   source it holds only the name, template text, greetings, sign-offs and own phrases (`src/facts/profile-source.ts`),
+   never the samples, pairs, notes, body or provenance, because samples are other messages and their facts belong to
+   those messages. The profile never backs a relationship claim, a relative date ("last week", "next Tuesday"), a
+   promise, a link, an email, a phone number, a sum of money or an account number. The CLI's `--profile` and the eval
+   metrics both use this.
+5. **Onboarding** (`write-like-me profile build`). A ladder the person picks from: (a) automated, from their own sent
+   mail (via whatever Gmail MCP the agent has, saved as JSON or an mbox) and their LinkedIn data export; (b) approved
+   drafts from a memory store (mcp-commonplace compatible); (c) pasted samples. Only text the person wrote is kept
+   (quoted replies, forwards and signatures are stripped). Everything is anonymised (names, companies, emails, phone
+   numbers, links, figures), samples touching health, money, ID, credentials, abuse, politics, union membership,
+   ethnicity or sex life are dropped, and the draft profile is shown to the person before anything is saved.
 
 ## Contracts
 

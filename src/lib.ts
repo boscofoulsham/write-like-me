@@ -5,7 +5,8 @@
 export { activeRules, checkText } from "./tells/check.ts";
 export { formatJson, formatSarif, formatText } from "./tells/report.ts";
 export type { FileResult } from "./tells/report.ts";
-export { checkFacts, riskyThreadOnly, threadOnlyMessage } from "./facts/check.ts";
+export { checkFacts, riskyThreadOnly, threadOnlyMessage, unsupportedMessage, verifyDraft } from "./facts/check.ts";
+export type { DraftVerdict, OfferGap, VerifyOptions } from "./facts/check.ts";
 export { requestOnlyClaims, requestOnlyMessage } from "./facts/request-only.ts";
 export { pastedMessageWarning } from "./facts/sources.ts";
 export { profileFactSource } from "./facts/profile-source.ts";

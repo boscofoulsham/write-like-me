@@ -189,7 +189,7 @@ describe("an offer is backed only for the same object", () => {
     expect(objects("I'll put you in touch with Priya next week.")).toEqual([["intro", "priya"]]);
     expect(objects("I'll send it over when I'm back from Leeds.")).toEqual([["send"]]);
     expect(objects("I owe you a coffee!")).toEqual([["buy", "coffee"]]);
-    expect(sourceOffers("Say I'll send Rhea the range once it is signed off.")).toEqual([{ key: "send", object: ["rhea", "range"] }]);
+    expect(sourceOffers("Say I'll send Rhea the range once it is signed off.")).toEqual([{ key: "send", object: ["rhea", "range"], partTexts: ["Rhea the range"] }]);
     expect(offerBacked({ key: "send", object: [] }, [{ key: "send", object: ["deck"] }])).toBe(true);
     expect(offerBacked({ key: "send", object: ["deck"] }, [{ key: "send", object: [] }])).toBe(false);
     expect(offerBacked({ key: "send", object: ["deck"] }, [{ key: "intro", object: ["deck"] }])).toBe(false);

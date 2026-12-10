@@ -24,3 +24,8 @@ skills/write-like-me/profile.md
 private/
 # The synthetic onboarding fixtures (fictional people, example domains) are meant to be committed.
 !/fixtures/onboarding/**
+
+# The skill's check loop writes these when run from a clone: they hold real messages.
+/draft*.txt
+/request*.txt
+/thread*.txt

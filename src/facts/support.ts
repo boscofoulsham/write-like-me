@@ -5,7 +5,7 @@ import { commitmentKeys, type CommitmentKey } from "./commitment.ts";
 import { extractDetailed, type Norm } from "./extract.ts";
 import { NAME_CONNECTORS } from "./lexicon.ts";
 import { WORD_RE, normaliseNameToken, numberKey, singular, vagueRange, weekdayOf } from "./normalise.ts";
-import { offerBacked, sourceOffers, type OfferObject } from "./offer.ts";
+import { indexOffers, offerBacked, sourceOffers, type OfferIndex, type OfferObject } from "./offer.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 import { relationshipEvidence, type RelType } from "./relationship.ts";
 import { isRequestSource, isTrustedSource, splitPasted } from "./sources.ts";
@@ -50,6 +50,8 @@ export interface SourceIndex {
   commitments: Set<CommitmentKey>;
   /** Offers in this source (verb group and object). Filled for the request, facts and memory only. */
   offers: OfferObject[];
+  /** The same offers indexed by verb group (indexOffers in offer.ts). */
+  offerIndex: OfferIndex;
 }
 
 function addValue(idx: SourceIndex, value: number): void {
@@ -96,7 +98,9 @@ export function buildIndex({ source, trusted, request }: SourceSpec): SourceInde
     phones: new Set(),
     commitments: request ? commitmentKeys(ex.prepared.text) : new Set(),
     offers: own ? sourceOffers(ex.prepared.text) : [],
+    offerIndex: new Map(),
   };
+  idx.offerIndex = indexOffers(idx.offers);
 
   for (const { norm: n } of ex.items) {
     switch (n.t) {
@@ -320,7 +324,7 @@ export function supports(idx: SourceIndex, n: Norm): boolean {
       return idx.commitments.has(n.key);
     case "offer":
       // Filled for the request, facts and memory only (see buildIndex).
-      return offerBacked(n, idx.offers);
+      return offerBacked(n, idx.offerIndex);
     case "lookalike":
       // Nobody types a word with letters from another alphabet in it: retype it, whatever the sources say.
       return false;

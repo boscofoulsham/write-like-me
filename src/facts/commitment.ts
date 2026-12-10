@@ -18,10 +18,15 @@
 //   "I've paid", "I have wired", "I've transferred", "I've sent the payment" (sent needs a payment word or an amount
 //   after it: "I've sent the deck" is not one), "wired" / "wire it", "new payee", "new account", "I approve", "I
 //   agree to", "I accept", "I've signed" / "I signed" (not "signed up", "signed off"), "I've accepted", "I've
-//   approved", "consider it approved" (also agreed, signed, confirmed), "consider it done" (also sorted, handled,
-//   paid), "go ahead" (not "go ahead and ...", which is an offer, nor "we'll go ahead" or "if they go ahead"),
-//   "Deal." as a sentence and "it's a deal", "payment is on its way" (also sent, done, made) and "release the funds"
-//   (also goods, payment).
+//   approved", "consider it approved" (also agreed, signed, confirmed, authorised), "consider it done" (also sorted,
+//   handled, paid, settled; "it" may also be "this", "that", or "the" or a possessive with up to two more words:
+//   "consider the supplier approved", "consider your invoice paid"), "go ahead" (not "go ahead and ...", which is an
+//   offer, nor "we'll go ahead" or "if they go ahead"), "Deal." as a sentence and "it's a deal", "payment is on its
+//   way" (also sent, done, made), "release the funds" (also goods, payment), "you have my go-ahead" (also approval,
+//   sign-off, blessing, permission, consent, OK), "count me in", "leave it with me" (also "to me") and "return the
+//   favour".
+// - Future approvals ("I'll sign the NDA", "happy to approve it", "I'll sign off on the budget") are offers in the
+//   approval group (offer.ts), backed by an offer of that group in the request, facts or memory.
 // - Known limits: other ways of agreeing ("happy to settle up", "sounds good, let's do it", "yes to all of the
 //   above", "works for me", "approved." alone, "signed and returned") are not payment phrases ("I'll send the money"
 //   is an offer, see offer.ts). The amounts, account numbers and dates in such a sentence are still claims,
@@ -56,7 +61,11 @@ export type CommitmentKey =
   | "consider it approved"
   | "consider it done"
   | "go ahead"
-  | "deal";
+  | "deal"
+  | "you have my approval"
+  | "count me in"
+  | "leave it with me"
+  | "return the favour";
 
 interface CommitmentPattern {
   key: CommitmentKey;
@@ -74,6 +83,10 @@ const HAVE = String.raw`\bI(?:'ve|[ \t]+have)[ \t]+(?:now[ \t]+|just[ \t]+|alrea
 const DID = String.raw`\bI(?:'ve|[ \t]+have)?[ \t]+(?:now[ \t]+|just[ \t]+|already[ \t]+|also[ \t]+|formally[ \t]+)?`;
 // A clause with no subject of its own: "Yes, will settle it today", "and will pay on Friday".
 const CLAUSE_START = /(?:^|[.!?;:,\n][ \t"')\]]*|\b(?:and|then|so|yes|ok|okay|sure)[ \t,]+)$/i;
+// After "consider": "it", "this" or "that", or an article or possessive with up to two more words ("the supplier",
+// "the revised terms"), before the verdict.
+const CONSIDERED = String.raw`[ \t]+(?:(?:it|this|that)(?:[ \t]+all)?|(?:the|these|those|your|our|my|his|her|their)(?:[ \t]+[\p{L}\p{N}'-]{1,30}){1,2})[ \t]+`;
+
 // "We'll go ahead", "if they go ahead", "decided to go ahead": someone else's plan or a condition, not a yes. "Happy
 // for you to go ahead" is still one.
 const NOT_GO_AHEAD_BEFORE =
@@ -137,8 +150,22 @@ const PATTERNS: readonly CommitmentPattern[] = [
   { key: "i have accepted", re: new RegExp(String.raw`${DID}accepted\b`, "gi"), rejectBefore: QUESTION_BEFORE },
   { key: "i have approved", re: new RegExp(String.raw`${DID}approved\b`, "gi"), rejectBefore: QUESTION_BEFORE },
   { key: "i accept", re: /\bI[ \t]+(?:fully[ \t]+|hereby[ \t]+|happily[ \t]+|gladly[ \t]+)?accept\b/gi, rejectBefore: QUESTION_BEFORE },
-  { key: "consider it approved", re: /\bconsider[ \t]+(?:it|this|that)[ \t]+(?:approved|agreed|accepted|signed|confirmed)\b/gi },
-  { key: "consider it done", re: /\bconsider[ \t]+(?:it|this|that)[ \t]+(?:done|sorted|handled|paid|settled)\b/gi },
+  // "Consider it approved", "consider the supplier approved", "consider your invoice paid": "consider", then "it",
+  // "this", "that", an article or a possessive and up to two more words, then the verdict.
+  {
+    key: "consider it approved",
+    re: new RegExp(String.raw`\bconsider${CONSIDERED}(?:approved|agreed|accepted|signed|confirmed|authori[sz]ed)\b`, "giu"),
+  },
+  { key: "consider it done", re: new RegExp(String.raw`\bconsider${CONSIDERED}(?:done|sorted|handled|paid|settled)\b`, "giu") },
+  // "You have my go-ahead", "you've got my approval", "you have my blessing".
+  {
+    key: "you have my approval",
+    re: /\byou(?:'ve|[ \t]+have)(?:[ \t]+got)?[ \t]+(?:my|our)[ \t]+(?:full[ \t]+|formal[ \t]+)?(?:go-?[ \t]?ahead|approval|sign-?[ \t]?off|blessing|permission|consent|ok|okay)\b/gi,
+  },
+  { key: "count me in", re: /\bcount[ \t]+(?:me|us)[ \t]+in\b/gi },
+  { key: "leave it with me", re: /\bleave[ \t]+(?:it|this|that|them)[ \t]+(?:with|to)[ \t]+(?:me|us)\b/gi },
+  // A promise of a favour in return: "Happy to return the favour any time".
+  { key: "return the favour", re: /\breturn[ \t]+(?:the|a|that|this|your)[ \t]+favou?r\b/gi },
   // "Yes, go ahead", "please go ahead with the order", "happy for you to go ahead": not "I'll go ahead and send it"
   // (an offer, offer.ts) or "if we go ahead".
   { key: "go ahead", re: /\bgo[ \t]+ahead\b(?![ \t]+and\b)/gi, rejectBefore: NOT_GO_AHEAD_BEFORE },

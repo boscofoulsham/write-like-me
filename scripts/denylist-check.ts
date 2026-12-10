@@ -18,8 +18,11 @@ export const ALLOWED_EMAIL_DOMAINS: readonly string[] = [
   "example.net",
   "users.noreply.github.com",
 ];
-/** Exact addresses allowed outside those domains: the commit trailer every commit in this repo carries. */
-export const ALLOWED_EMAILS: readonly string[] = ["noreply@anthropic.com"];
+/**
+ * Exact addresses allowed outside those domains: the commit trailer and author every commit in this repo carries, and
+ * the committer GitHub puts on its own merge commits.
+ */
+export const ALLOWED_EMAILS: readonly string[] = ["noreply@anthropic.com", "noreply@github.com"];
 /** The built-in patterns skip these folders (fixtures and tests use example domains). Denylist terms never skip. */
 export const PATTERN_SKIP_PREFIXES: readonly string[] = ["fixtures/onboarding/", "tests/"];
 

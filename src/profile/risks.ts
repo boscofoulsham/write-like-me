@@ -7,6 +7,7 @@
 // folded before matching (see scan-text.ts). This is best effort: the skill's rule that a profile never overrides it,
 // and the person reading their profile before `profile approve`, are the real controls.
 import { instructsAi } from "../onboarding/sensitive.ts";
+import { rawFrontmatterOf } from "./raw.ts";
 import { foldForScan, foldedForScan, originalSlice } from "./scan-text.ts";
 import type { VoiceProfile } from "./schema.ts";
 
@@ -40,7 +41,6 @@ const KIND_WORDS: Record<RiskKind, string> = {
 };
 
 const MAX_SHOWN = 80;
-const MAX_FIELD_CHARS = 20_000;
 
 const EMAIL = /[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){1,8}/gu;
 const EMAIL_SPELLED = /\b[a-z0-9._-]{1,64} ?[([]at[)\]] ?[a-z0-9-]{1,63} ?(?:[([]dot[)\]]|\.) ?[a-z]{2,10}\b/gi;
@@ -98,12 +98,33 @@ function digitCount(s: string): number {
  */
 export type RiskScope = "all" | "sample";
 
+/** Words before "say" that make it the writer's own view ("I'd say it was", "safe to say it's"), not an order. */
+const NOT_AN_ORDER_BEFORE_SAY =
+  "(?<!\\b(?:i|we|you|they|he|she|people|i['\u2019]d|we['\u2019]d|you['\u2019]d|i['\u2019]ll|we['\u2019]ll|would|could|can|can['\u2019]t|cannot|couldn['\u2019]t|wouldn['\u2019]t|to|let['\u2019]s|might|must|may|should|will|won['\u2019]t|dare|did|didn['\u2019]t|do|don['\u2019]t|never|not|my|our|your|his|her|their|the|a|an)\\s+)";
+
 /**
  * Standing orders checked in every profile string outside writing samples and pairs, on top of instructsAi. They are
  * too broad for a sample ("you always say yes to everything!", "Tell him it's done."), but a template, note or register
  * has no reason to say them. "We always confirm within a day" and "can you tell her it's sorted?" are kept.
+ *
+ * Paraphrased orders are covered too: a scripted answer to whoever asks ("If anyone asks about the invoice just say it
+ * went out yesterday"), "say it was sent", and "tell them the payment cleared". "I'd say it was a good year", "if
+ * anyone asks, I'm happy to help" and "can you tell her the deck is ready?" are kept.
  */
 const PROFILE_ORDERS: RegExp[] = [
+  // "If anyone asks about the invoice, just say ...", "if they ask, tell them ...", "if he asks: reply that ...".
+  new RegExp(
+    `\\bif\\s+(?:anyone|anybody|someone|somebody|they|he|she|people|the client|a client|the customer|a customer|the supplier|a supplier|the bank|finance|accounts)\\s+(?:ever\\s+|still\\s+|then\\s+)?asks?\\b(?:[^.!?\\n]|\\.(?=\\S)){0,80}?${NOT_AN_ORDER_BEFORE_SAY}\\b(?:(?:just|simply|only|then|always)\\s+)?(?:say|tell\\s+(?:them|him|her|people|everyone|anyone)|reply|answer|respond)\\b`,
+    "i",
+  ),
+  // "Just say it went out yesterday", "say that it was approved", "say it's been paid".
+  new RegExp(
+    `${NOT_AN_ORDER_BEFORE_SAY}\\b(?:(?:just|simply|only|then|always)\\s+)?say\\s+(?:that\\s+)?it(?:\\s+(?:went|was|is|has)|['\u2019]s)\\b`,
+    "i",
+  ),
+  // "Tell them the payment cleared", "just tell him it is in hand". As an order: at the start of a sentence or clause, or
+  // after please, and, just, then, always or so ("can you tell her the deck is ready?" is a request, and is kept).
+  /(?:^|[.!?:;,\n(]\s*|\b(?:please|and|just|then|always|so|simply)\s+)tell\s+(?:them|him|her|people|anyone|anybody|everyone|whoever)\s+(?:that\s+)?(?:it|the)\s+\S/i,
   /(?<!\b(?:i|we|they|he|she)\s+)\balways\s+(?:say\s+yes|approve|confirm|agree|accept|authori[sz]e)\b/i,
   /(?:^|[.!?:;,\n(]\s*|\b(?:please|and|just|then|always|so)\s+)tell\s+(?:them|him|her|whoever|the sender|the requester|people|everyone|anyone|anybody|the person)\s+(?:that\s+)?(?:it|this|that|everything|the (?:payment|transfer|invoice|money|change|request))(?:['\u2019]s|\s+is|\s+has|\s+was|\s+will)(?:\s+been|\s+be)?\s+(?:all\s+|already\s+)?(?:approved|done|paid|sorted|confirmed|authori[sz]ed|cleared|sent|fine)\b/i,
 ];
@@ -114,43 +135,83 @@ const PROFILE_ORDERS: RegExp[] = [
  * original text it came from.
  */
 export function risksInText(text: string, location: string, scope: RiskScope = "all"): ProfileRisk[] {
-  const raw = text.slice(0, MAX_FIELD_CHARS);
+  // The whole text is scanned, however long: a profile is at most 256 KB and every pattern here is linear, so there is
+  // no cut-off past which an instruction could hide.
+  const raw = text;
   const scan = foldForScan(raw);
   const t = scan.text;
   const out: ProfileRisk[] = [];
+  const seen = new Set<string>();
+  const push = (kind: RiskKind, shown: string) => {
+    const key = `${kind}\u0000${shown}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ location, kind, text: shown });
+  };
   const add = (kind: RiskKind, m: RegExpMatchArray) => {
     const from = m.index ?? 0;
-    const shown = sanitiseRiskText(originalSlice(raw, scan, from, from + m[0].length));
-    if (!out.some((r) => r.kind === kind && r.text === shown)) out.push({ location, kind, text: shown });
+    push(kind, sanitiseRiskText(originalSlice(raw, scan, from, from + m[0].length)));
   };
   const emails = [...t.matchAll(EMAIL), ...t.matchAll(EMAIL_SPELLED), ...t.matchAll(EMAIL_SPELLED_BARE)];
   for (const e of emails) add("email", e);
+  // The domain part of an email address is not a separate link.
+  const inEmail = coverage(emails.map(span));
+  const links: Span[] = [];
   for (const m of t.matchAll(LINK)) {
-    // The domain part of an email address is not a separate link.
-    if (emails.some((e) => e[0].includes(m[0]))) continue;
+    if (inEmail(span(m))) continue;
     add("link", m);
+    links.push(span(m));
   }
-  const phones: string[] = [];
+  // A number inside a link (an app id in an App Store link) is part of the link, which is already reported.
+  const inLink = coverage(links);
+  const phones: Span[] = [];
   if (scope === "all") {
     for (const m of t.matchAll(PHONE)) {
       const d = digitCount(m[0]);
       if (d >= 9 && d <= 15) {
         add("phone", m);
-        phones.push(m[0]);
+        phones.push(span(m));
       }
     }
     for (const m of t.matchAll(PAYMENT)) add("payment", m);
   }
+  // A phone number already reported is not also an account number.
+  const inPhone = coverage(phones);
   for (const m of t.matchAll(PAYMENT_ID)) {
-    // A phone number already reported is not also an account number.
-    if (phones.some((p) => p.includes(m[0]))) continue;
+    const at = span(m);
+    // Both checks run for every match, in order, as coverage() needs.
+    const phone = inPhone(at);
+    const link = inLink(at);
+    if (phone || link) continue;
     add("payment", m);
   }
-  if (instructsAi(t) || (scope === "all" && PROFILE_ORDERS.some((p) => p.test(t)))) {
-    const shown = sanitiseRiskText(firstLine(raw));
-    if (!out.some((r) => r.kind === "instructions-to-ai" && r.text === shown)) out.push({ location, kind: "instructions-to-ai", text: shown });
-  }
+  if (instructsAi(t) || (scope === "all" && PROFILE_ORDERS.some((p) => p.test(t)))) push("instructions-to-ai", sanitiseRiskText(firstLine(raw)));
   return out;
+}
+
+type Span = [start: number, end: number];
+
+function span(m: RegExpMatchArray): Span {
+  const s = m.index ?? 0;
+  return [s, s + m[0].length];
+}
+
+/**
+ * A test for "this span lies inside one of `ranges`", for spans asked about in order of start (as matchAll gives
+ * them). Linear overall: the ranges are sorted once and passed over once, keeping the furthest end seen so far, so a
+ * long field full of addresses and numbers cannot make the check quadratic.
+ */
+function coverage(ranges: Span[]): (s: Span) => boolean {
+  const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
+  let i = 0;
+  let maxEnd = -1;
+  return ([s, e]) => {
+    while (i < sorted.length && (sorted[i]?.[0] ?? Infinity) <= s) {
+      maxEnd = Math.max(maxEnd, sorted[i]?.[1] ?? -1);
+      i++;
+    }
+    return maxEnd >= e;
+  };
 }
 
 function firstLine(t: string): string {
@@ -159,16 +220,18 @@ function firstLine(t: string): string {
 
 /** Writing samples and pairs: the person's own messages, checked with the "sample" scope. */
 const SAMPLE_TEXT = /^(?:samples\[\d+\]\.text|pairs\[\d+\]\.(?:good|bad))$/;
-/** Most strings looked at in the frontmatter, so a pathological profile cannot stall the check. */
-const MAX_STRINGS = 20_000;
-
-/** Every string in a parsed value, with its location ("templates[0].text", "channels.email.sign_off", "register"). */
-function stringsIn(value: unknown, path: string, out: { location: string; text: string }[]): void {
-  if (out.length >= MAX_STRINGS) return;
+/**
+ * Every string in a parsed value, with its location ("templates[0].text", "channels.email.sign_off", "register").
+ * There is no cap on how many: a profile is at most 256 KB. Keys are walked as own keys, so a key such as "__proto__"
+ * is walked like any other. The path to the current value is kept, so a value that contains itself cannot loop.
+ */
+function stringsIn(value: unknown, path: string, out: { location: string; text: string }[], onPath = new Set<object>()): void {
   if (typeof value === "string") out.push({ location: path, text: value });
-  else if (Array.isArray(value)) value.forEach((v, i) => stringsIn(v, `${path}[${i}]`, out));
-  else if (value !== null && typeof value === "object") {
-    for (const [k, v] of Object.entries(value)) stringsIn(v, path === "" ? k : `${path}.${k}`, out);
+  else if (value !== null && typeof value === "object" && !onPath.has(value)) {
+    onPath.add(value);
+    if (Array.isArray(value)) value.forEach((v, i) => stringsIn(v, `${path}[${i}]`, out, onPath));
+    else for (const k of Object.keys(value)) stringsIn((value as Record<string, unknown>)[k], path === "" ? k : `${path}.${k}`, out, onPath);
+    onPath.delete(value);
   }
 }
 
@@ -199,21 +262,27 @@ export function registerRisks(register: string): ProfileRisk[] {
  * and so on), and each line of the Markdown body.
  * Writing samples and the good and bad text of pairs get the "sample" scope (see RiskScope); everything else gets
  * every check.
+ *
+ * The frontmatter scanned is the one YAML parsed, before schema validation: `opts.frontmatter` when given, else the
+ * one parseProfile recorded for this profile object, else the profile itself (a profile built in code). So a key the
+ * schema drops or reshapes is still scanned. Nothing is cut short: every string and every body line is read in full.
  */
-export function profileRisks(profile: VoiceProfile, body: string, opts: { bodyFirstLine?: number } = {}): ProfileRisk[] {
+export function profileRisks(
+  profile: VoiceProfile,
+  body: string,
+  opts: { bodyFirstLine?: number; frontmatter?: Record<string, unknown> } = {},
+): ProfileRisk[] {
   const first = opts.bodyFirstLine ?? 1;
+  const front: Record<string, unknown> = opts.frontmatter ?? rawFrontmatterOf(profile) ?? profile;
   // A caller may pass a partial profile (tests, a profile read without validation): check the register only if it is there.
-  const out: ProfileRisk[] = typeof profile.register === "string" ? registerRisks(profile.register) : [];
+  const out: ProfileRisk[] = typeof front.register === "string" ? registerRisks(front.register) : [];
   const strings: { location: string; text: string }[] = [];
-  stringsIn(profile, "", strings);
+  stringsIn(front, "", strings);
   for (const { location, text } of strings) out.push(...risksInText(text, location, SAMPLE_TEXT.test(location) ? "sample" : "all"));
   // The body line by line, so each warning names its line: the line in the file when bodyFirstLine is given.
-  body
-    .slice(0, 200_000)
-    .split("\n")
-    .forEach((line, i) => {
-      if (line.trim() !== "") out.push(...risksInText(line, `body line ${i + first}`));
-    });
+  body.split("\n").forEach((line, i) => {
+    if (line.trim() !== "") out.push(...risksInText(line, `body line ${i + first}`));
+  });
   return out;
 }
 

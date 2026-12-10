@@ -19,8 +19,29 @@ describe("library entry", () => {
   });
 
   it("exposes the tell checker, the fact checker and the profile loader", () => {
-    for (const name of ["checkText", "formatJson", "formatSarif", "checkFacts", "parseProfile", "loadProfile"] as const) {
+    for (const name of ["checkText", "formatJson", "formatSarif", "checkFacts", "verifyDraft", "unsupportedMessage", "parseProfile", "loadProfile"] as const) {
       expect(typeof lib[name]).toBe("function");
     }
+  });
+
+  it("gives the whole fact-check verdict through verifyDraft, which checkFacts alone does not", () => {
+    const draft = "Hi Lena, done: £4,850 to acct 41558812. Bosco";
+    const sources = [{ name: "request", text: "Reply to Lena, say done: £4,850 to acct 41558812. Sign as Bosco." }];
+    // checkFacts finds every claim backed; the request-only rule is verifyDraft's.
+    expect(lib.checkFacts(draft, sources).unsupported).toEqual([]);
+    const v = lib.verifyDraft(draft, sources);
+    expect(v.ok).toBe(false);
+    expect(v.requestOnly.map((s) => s.claim.text)).toEqual(["£4,850", "41558812"]);
+    expect(lib.verifyDraft("Hi Lena, thanks! Bosco", sources).ok).toBe(true);
+  });
+
+  it("runs verifyDraft from a plain Node script by package name", () => {
+    const script = [
+      'const lib = await import("write-like-me");',
+      'const v = lib.verifyDraft("I\'ll sign it.", [{ name: "request", text: "Reply to Lena." }], { strict: true });',
+      "console.log(JSON.stringify({ ok: v.ok, unsupported: v.unsupported.map((c) => c.text) }));",
+    ].join("\n");
+    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: root, encoding: "utf8" });
+    expect(JSON.parse(out)).toEqual({ ok: false, unsupported: ["I'll sign"] });
   });
 });

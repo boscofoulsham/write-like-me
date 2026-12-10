@@ -95,6 +95,9 @@ export function splitPasted(text: string): SplitText {
   const lines = text.split("\n");
   const own: string[] = [];
   const pasted: string[] = [];
+  // Whether any line kept so far holds the person's own words. Kept as a running flag: recomputing it for every line
+  // was quadratic in the number of blank lines before the first word.
+  let hasOwn = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
     const rest = (fromLine: number, firstLineOwn = ""): SplitText => {
@@ -115,7 +118,6 @@ export function splitPasted(text: string): SplitText {
     if (ORIGINAL.test(read) || WROTE.test(read)) return rest(i);
     if (NAME_ADDRESS_LINE.test(read)) return rest(i);
     // "Hi Bosco, quick one ..." after the person's own first line (or after a blank line): the pasted message starts.
-    const hasOwn = own.some((l) => l.trim() !== "");
     if (hasOwn && GREETING_LINE.test(read)) return rest(i);
     // An "On ... at 10:02, Lena <lena@example.com>" line wrapped before "wrote:".
     if (ON_LINE.test(read) && /^[ \t]*wrote[ \t]*:/i.test(prepare(lines[i + 1] ?? "").text)) return rest(i);
@@ -133,6 +135,7 @@ export function splitPasted(text: string): SplitText {
       return rest(i + 1, line.slice(0, cut));
     }
     own.push(line);
+    if (line.trim() !== "") hasOwn = true;
   }
   return { own: own.join("\n"), pasted: pasted.join("\n") };
 }

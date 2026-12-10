@@ -12,9 +12,12 @@ import { MAGNITUDE_WORDS, NUMBER_WORDS, WEEKDAYS } from "./lexicon.ts";
 
 /**
  * A copy of the text with typographic variants folded to ASCII (curly quotes, non-breaking and thin spaces, en
- * dashes, minus signs), invisible characters removed (zero-width and bidi controls), compatibility forms folded by
+ * dashes, minus signs), invisible characters removed (every format character, Unicode category Cf, which covers the
+ * zero-width and bidi controls, the soft hyphen and the tag characters U+E0000-E007F; also the variation selectors
+ * U+FE00-FE0F and U+E0100-E01EF, the Mongolian ones and the combining grapheme joiner), compatibility forms folded by
  * NFKC (full-width "\uFF14\uFF18\uFF15\uFF10" is "4850", styled and ligature letters are plain ones), and lookalike
- * Cyrillic and Greek letters folded to Latin in the words that qualify (see confusables.ts). `map[i]` is the offset
+ * letters (Cyrillic, Greek, IPA, small capitals, Armenian, Cherokee) folded to Latin in the words that qualify (see
+ * confusables.ts). `map[i]` is the offset
  * in the original text of prepared character i, and `map[text.length]` is the original length, so spans found in the
  * prepared text can be reported against the original. `lookalikes` holds the [start, end) spans, in the prepared
  * text, of the words whose lookalike letters were folded.
@@ -35,10 +38,23 @@ const FOLD: ReadonlyMap<string, string> = new Map([
   ["\uFF04", "$"], ["\uFFE1", "\u00A3"], ["\u2028", "\n"], ["\u2029", "\n"], ["\r", "\n"],
 ]);
 
-const DROP: ReadonlySet<string> = new Set([
-  "\u200B", "\u200C", "\u200D", "\u2060", "\uFEFF", "\u00AD", "\u034F", "\u180E", "\u2061", "\u2062", "\u2063",
-  "\u2064", "\u202A", "\u202B", "\u202C", "\u202D", "\u202E", "\u2066", "\u2067", "\u2068", "\u2069",
-]);
+// Removed before anything is matched: every format character (Cf: zero-width and bidi controls, the soft hyphen,
+// U+E0001 and the tag characters U+E0020-E007F), the rest of the tag block (U+E0000-E007F), the variation selectors
+// (U+FE00-FE0F, U+E0100-E01EF, and the Mongolian U+180B-180F) and the combining grapheme joiner U+034F. None of them
+// changes how a word reads, so "ap\uFE0Fprove" or "ap\u{E0041}prove" is "approve".
+const DROP_RE = /^(?:\p{Cf}|\u034F|[\u180B-\u180F]|[\uFE00-\uFE0F]|[\u{E0000}-\u{E007F}]|[\u{E0100}-\u{E01EF}])$/u;
+const dropCache = new Map<number, boolean>();
+
+/** True for a code point prepare removes (see DROP_RE). */
+function dropped(code: number): boolean {
+  if (code < 0xad) return false;
+  let out = dropCache.get(code);
+  if (out === undefined) {
+    out = DROP_RE.test(String.fromCodePoint(code));
+    if (dropCache.size < 4096) dropCache.set(code, out);
+  }
+  return out;
+}
 
 // Kept as written rather than folded by NFKC: an ellipsis would become three full stops (a sentence end), and a
 // fraction, superscript or subscript ("\u00BD", "m\u00B2") would become digits that read as numbers.
@@ -61,7 +77,12 @@ export function prepare(original: string): Prepared {
   const map: number[] = [];
   for (let i = 0; i < original.length; i++) {
     const ch = original[i] as string;
-    if (DROP.has(ch)) continue;
+    // One code point: a surrogate pair is read whole, so a tag character or a supplementary variation selector goes too.
+    const code = original.codePointAt(i) as number;
+    if (dropped(code)) {
+      if (code > 0xffff) i++;
+      continue;
+    }
     // "\r\n" becomes a single "\n" mapped to the "\r".
     if (ch === "\r" && original[i + 1] === "\n") {
       out.push("\n");
@@ -76,7 +97,6 @@ export function prepare(original: string): Prepared {
       continue;
     }
     // One code point (a surrogate pair is read whole), folded by NFKC; every character it becomes maps to its start.
-    const code = original.codePointAt(i) as number;
     const point = code > 0xffff ? original.slice(i, i + 2) : ch;
     const norm = nfkc(point);
     if (norm === point) {

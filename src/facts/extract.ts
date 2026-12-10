@@ -1,10 +1,11 @@
 // Claim extraction: pulls every checkable claim out of a piece of text.
 //
-// The text is first prepared (curly quotes, non-breaking spaces and en dashes folded, zero-width characters
-// dropped; see normalise.ts). Extractors then run in a fixed priority order and each one marks the characters it
-// claims, so a later extractor never re-reads them: placeholders and idioms, greeting names, emails and links,
-// money, percentages, phone numbers, dates, numbers, commitment phrases and offers, proper nouns. Relationship
-// phrases run last and may overlap the others ("Max suggested I reach out" is both a name and a relationship claim).
+// The text is first prepared (curly quotes, non-breaking spaces and en dashes folded, format characters and
+// variation selectors dropped, lookalike letters folded; see normalise.ts). Extractors then run in a fixed priority
+// order and each one marks the characters it claims, so a later extractor never re-reads them: placeholders and
+// idioms, greeting names, emails and links, money, percentages, phone numbers, dates, reference codes
+// ("PAYREF-77812"), numbers, commitment phrases and offers, proper nouns. Relationship phrases run last and may
+// overlap the others ("Max suggested I reach out" is both a name and a relationship claim).
 // In a draft, every word prepare folded from lookalike letters ("pаy" with a Cyrillic "а") is also a claim of kind
 // "lookalike" that no source backs: a person does not type one, so it is reported.
 //
@@ -79,8 +80,9 @@ export type Norm =
   // A commitment phrase ("as agreed", "I'll pay"): see commitment.ts.
   | { t: "commitment"; key: CommitmentKey }
   // An offer or promise to do something later ("I'll send it over", "happy to go through it"): see offer.ts. key is
-  // the verb group, object the content words after the verb ([] for "it" or nothing).
-  | { t: "offer"; key: string; object: string[] }
+  // the verb group, object the content words after the verb ([] for "it" or nothing). partTexts and partIndexes
+  // say where each listed part of the object is written in the original text ("the cap table"), for messages only.
+  | { t: "offer"; key: string; object: string[]; partTexts?: string[]; partIndexes?: number[] }
   // A word written with lookalike letters from another alphabet ("pаy" with a Cyrillic "а"): see confusables.ts.
   // word is the word as folded to Latin. No source ever backs one.
   | { t: "lookalike"; word: string };
@@ -257,6 +259,9 @@ const RE = {
   sortCode: /(?<![\p{L}\p{N}_.,/:-])\d{2}-\d{2}-\d{2}(?![\p{L}\p{N}]|-\d)/gu,
   // An IBAN, written whole or in groups of four: "GB29 NWBK 6016 1331 9268 19". See extractIbans for the checks.
   iban: /(?<![\p{L}\p{N}_.@/-])[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?(?![\p{L}\p{N}_@])/gu,
+  // A reference code: capital letters and digits, in up to five parts joined by "-" or "/" ("PAYREF-77812",
+  // "INV/2026/0042", "BA2490"). See extractRefCodes for the checks.
+  refCode: /(?<![\p{L}\p{N}_.@/-])[A-Z0-9]{1,24}(?:[-/][A-Z0-9]{1,24}){0,4}(?![\p{L}\p{N}_@]|[-/][\p{L}\p{N}])/gu,
   numWords: new RegExp(String.raw`(?<![\p{L}\p{N}])${PHRASE}`, "giu"),
   numDigits: new RegExp(
     String.raw`(?<![\p{L}\p{N}_.,#\u00A3$\u20AC\u00A5/:@'])(?<!\p{L}-)(?<num>${NUM})(?<suf>\p{L}{1,6})?(?<plus>\+)?(?![\p{L}\p{N}])`,
@@ -379,6 +384,23 @@ function extractIbans(st: State): void {
   each(RE.iban, st.text, (m) => {
     const compact = m[0].replace(/ /g, "");
     if (compact.length < 15 || compact.length > 34 || (compact.match(/\d/g)?.length ?? 0) < 8) return;
+    add(st, "number", m.index, m.index + m[0].length, { t: "ident", value: compact });
+  });
+}
+
+// Codes that mix capitals and digits but name a period or a thing everyone knows, not a reference.
+const NOT_REF_CODE = /^(?:(?:FY|CY|Q[1-4]|H[12])[-/]?\d{2,4}|COVID-?19|SARS-?COV-?2)$/;
+
+/**
+ * Reference codes: 6 or more capital letters and digits, with at least one of each, written as one word or joined
+ * by "-" or "/" ("PAYREF-77812", "INV-2026-0042"). Kept whole as an identifier (compared without separators), so
+ * the digits are not also a number and the letters not a name. A payment reference is a detail a pasted request
+ * carries (request-only.ts). Runs after dates, so "Q4/2026" or "10-DEC-2026" is not one.
+ */
+function extractRefCodes(st: State): void {
+  each(RE.refCode, st.text, (m) => {
+    const compact = m[0].replace(/[-/]/g, "");
+    if (compact.length < 6 || !/[A-Z]/.test(compact) || !/\d/.test(compact) || NOT_REF_CODE.test(m[0])) return;
     add(st, "number", m.index, m.index + m[0].length, { t: "ident", value: compact });
   });
 }
@@ -903,6 +925,7 @@ export function extractDetailed(raw: string, mode: Mode): Extraction {
   extractPercent(st);
   extractPhones(st);
   extractDates(st);
+  extractRefCodes(st);
   extractNumbers(st);
   if (mode === "draft") {
     // Commitment phrases before proper nouns, so "IBAN" is not also a name.
@@ -911,7 +934,11 @@ export function extractDetailed(raw: string, mode: Mode): Extraction {
       if (add(st, "commitment", c.start, c.end, { t: "commitment", key: c.key })) commitments.push([c.start, c.end]);
     }
     // Offers and promises ("I'll send it over"). A span a payment phrase already holds ("I'll pay") is skipped.
-    for (const o of findOffers(st.text)) add(st, "commitment", o.start, o.end, { t: "offer", key: o.key, object: o.object });
+    for (const o of findOffers(st.text)) {
+      const partTexts = o.parts.map(([s, e]) => originalSlice(prepared, s, e));
+      const partIndexes = o.parts.map(([s]) => prepared.map[s] ?? 0);
+      add(st, "commitment", o.start, o.end, { t: "offer", key: o.key, object: o.object, partTexts, partIndexes });
+    }
     extractProperNouns(st);
     // Both lists are sorted and the commitments do not overlap, so one pointer walks them in linear time.
     let ci = 0;

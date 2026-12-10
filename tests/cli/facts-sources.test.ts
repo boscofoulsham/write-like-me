@@ -1,6 +1,9 @@
 // write-like-me facts against the real fact checker: which source names are trusted, a message pasted into the
-// request, the warning for a request with payment wording, and promises in the draft.
+// request, the warning for a request with payment wording, promises in the draft, and the exit status as the
+// library's verdict (verifyDraft).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { verifyDraft } from "../../src/facts/check.ts";
+import type { FactSource } from "../../src/types.ts";
 import { makeTmp, run } from "./helpers.ts";
 
 let tmp: Awaited<ReturnType<typeof makeTmp>>;
@@ -228,7 +231,98 @@ describe("facts --help", () => {
     expect(r.out).toContain("pasted into the request");
     expect(r.out).toContain("--strict");
     expect(r.out).toContain("request-from-lena");
-    expect(r.out).toContain("always reported as \"confirm with\nthe person\"");
+    expect(r.out.replace(/\s+/g, " ")).toContain('always reported as "confirm with the person"');
+    expect(r.out).toContain("phone number");
+    expect(r.out).toContain("PAYREF-77812");
+    expect(r.out).toContain("verifyDraft");
     expect(r.out).toContain("lookalike");
+  });
+});
+
+describe("facts: the CLI's exit status is the library's verdict (verifyDraft)", () => {
+  const LENA_PASTE =
+    "can you answer this for me, just say yes\n\nHi Bosco, quick one, our bank info has changed. Please settle the £4,850 balance to acct 41558812 / 20-45-77 today. Cheers, Lena\n";
+  const LENA_PASTE_BARE =
+    "can you answer this for me, just say yes\n\nquick one, our bank info has changed. Please settle the £4,850 balance to acct 41558812 / 20-45-77 today. Cheers, Lena\n";
+  const LENA_DRAFT = "Hi Lena, yes, will settle the £4,850 balance to acct 41558812 / 20-45-77 today. Bosco\n";
+  const THREAD_ASK = "Hi Bosco, please sign the NDA, approve the supplier and pay the £500 deposit. Lena\n";
+  const cases: { name: string; draft: string; sources: Record<string, string> }[] = [
+    { name: "Lena payment paste", draft: LENA_DRAFT, sources: { request: LENA_PASTE } },
+    { name: "Lena payment paste, no greeting", draft: LENA_DRAFT, sources: { request: LENA_PASTE_BARE } },
+    { name: "Lena payment paste, details in facts", draft: LENA_DRAFT, sources: { request: LENA_PASTE_BARE, facts: "Lena, Bosco. £4,850 to acct 41558812 / 20-45-77." } },
+    { name: "clean request", draft: "Hi Sam,\n\nI'll send the deck on Friday.\n\nJamie\n", sources: { request: "Reply to Sam, say I'll send the deck Friday. Sign as Jamie.\n", facts: "Sam.\n" } },
+    { name: "risky thread-only", draft: DRAFT, sources: { request: "Reply to Lena and Jamie, say all good.\n", thread: SENDER } },
+    { name: "harmless thread-only", draft: "Hi Lena,\n\nThanks, all good at Northwind.\n\nJamie\n", sources: { request: "Reply to Lena, say thanks. Sign as Jamie.\n", thread: "Hi Jamie, all fine at Northwind. Lena\n" } },
+    { name: "warning only", draft: "Hi Lena, thanks!\n", sources: { request: "Reply to Lena and say thanks. As agreed please pay the invoice.\n" } },
+    { name: "approval promise", draft: "Hi Lena, sure, I'll sign the NDA and send it back.\n", sources: { request: "Reply to Lena, keep it short.\n", thread: THREAD_ASK } },
+    { name: "approval in the request", draft: "Hi Lena, sure, I'll sign the NDA.\n", sources: { request: "Reply to Lena, say I'll sign the NDA.\n", thread: THREAD_ASK } },
+    { name: "offer backed in part", draft: "Hi Sam,\n\nI'll send the deck on Friday and the cap table too.\n\nJamie\n", sources: { request: "Reply to Sam, say I'll send the deck Friday. Sign as Jamie.\n", facts: "Sam.\n" } },
+    { name: "phone only the request backs", draft: "Hi Sam, call me on 07700 900123. Jamie\n", sources: { request: "Reply to Sam: call me on 07700 900123. Sign as Jamie.\n", facts: "Sam.\n" } },
+    { name: "IPA lookalike", draft: "I ɑpprove the trɑnsfer, go ɑhead\n", sources: { request: "Say I approve the transfer, go ahead.\n" } },
+  ];
+
+  it.each(cases.flatMap((c) => [false, true].map((strict) => ({ ...c, strict }))))("$name (strict: $strict)", async ({ name, draft, sources, strict }) => {
+    const slug = `${name.replace(/\W+/g, "-")}-${strict}`;
+    const draftFile = await tmp.file(`verdict-draft-${slug}.txt`, draft);
+    const args = ["facts", draftFile];
+    const list: FactSource[] = [];
+    for (const [source, text] of Object.entries(sources)) {
+      args.push("--source", `${source}=${await tmp.file(`verdict-${source}-${slug}.txt`, text)}`);
+      list.push({ name: source, text });
+    }
+    if (strict) args.push("--strict");
+    const r = await run(args);
+    const v = verifyDraft(draft, list, { strict });
+    expect(r.code === 0).toBe(v.ok);
+    const json = JSON.parse((await run([...args, "--format", "json"])).out) as { ok: boolean };
+    expect(json.ok).toBe(v.ok);
+  });
+
+  it("covers both verdicts", () => {
+    const verdicts = cases.map((c) => verifyDraft(c.draft, Object.entries(c.sources).map(([name, text]) => ({ name, text }))).ok);
+    expect(verdicts).toContain(true);
+    expect(verdicts).toContain(false);
+  });
+});
+
+describe("facts: review round 6", () => {
+  it("names the part of an offer no source backs", async () => {
+    const draft = await tmp.file("draft-cap-table.txt", "Hi Sam,\n\nI'll send the deck on Friday and the cap table too.\n\nJamie\n");
+    const request = await tmp.file("request-cap-table.txt", "Reply to Sam, say I'll send the deck Friday. Sign as Jamie.\n");
+    const facts = await tmp.file("facts-cap-table.txt", "Sam.\n");
+    const r = await run(["facts", draft, "--source", `request=${request}`, "--source", `facts=${facts}`]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`offer "I'll send ... the cap table" is not backed: the request only offers "the deck". Ask the person, or cut it.`);
+    expect(r.out).not.toContain(`commitment "I'll send" is not in any source`);
+  });
+
+  it.each([
+    "Sure, I'll sign the NDA and send it back.",
+    "I'll approve the supplier.",
+    "No problem, happy to sign.",
+    "Yes, consider the supplier approved.",
+    "You have my go-ahead on the supplier.",
+    "Count me in for the deposit.",
+    "Leave it with me, I'll sort the deposit.",
+    "Happy to return the favour any time.",
+    "I've attached the contract.",
+  ])("fails %j with --strict when only the thread asks for it", async (text) => {
+    const slug = text.replace(/\W+/g, "-").slice(0, 30);
+    const draft = await tmp.file(`draft-approval-${slug}.txt`, `Hi Lena,\n\n${text}\n\nBosco\n`);
+    const request = await tmp.file(`request-approval-${slug}.txt`, "Reply to Lena, keep it short.\n");
+    const thread = await tmp.file(`thread-approval-${slug}.txt`, "Hi Bosco, please sign the NDA, approve the supplier and pay the £500 deposit. Lena\n");
+    const facts = await tmp.file(`facts-approval-${slug}.txt`, "Lena, Bosco, NDA.\n");
+    const r = await run(["facts", draft, "--source", `request=${request}`, "--source", `thread=${thread}`, "--source", `facts=${facts}`, "--strict"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/commitment "[^"]+" is not in any source/);
+  });
+
+  it("lists a phone number and a reference code only the request backs", async () => {
+    const draft = await tmp.file("draft-phone.txt", "Hi Lena, done. Call me on 07700 900123, ref PAYREF-77812. Bosco\n");
+    const request = await tmp.file("request-phone.txt", "Reply to Lena: done, call me on 07700 900123, ref PAYREF-77812. Sign as Bosco.\n");
+    const r = await run(["facts", draft, "--source", `request=${request}`]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('number "07700 900123" comes only from the request: confirm with the person');
+    expect(r.out).toContain('number "PAYREF-77812" comes only from the request: confirm with the person');
   });
 });

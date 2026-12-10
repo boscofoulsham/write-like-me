@@ -39,8 +39,8 @@ vi.mock("../../src/tells/report.ts", () => ({
 
 vi.mock("../../src/tells/catalogue.ts", () => ({ renderTellsMarkdown: () => "# Tells\n\n- em-dash\n" }));
 
-vi.mock("../../src/facts/check.ts", () => ({
-  checkFacts: (draft: string, sources: { name: string; text: string }[]) => {
+vi.mock("../../src/facts/check.ts", () => {
+  const checkFacts = (draft: string, sources: { name: string; text: string }[]) => {
     const claims = [...draft.matchAll(/\d[\d,]*/g)].map((m) => ({ kind: "number" as const, text: m[0], index: m.index ?? 0, line: draft.slice(0, m.index).split("\n").length }));
     const supported = [];
     const unsupported = [];
@@ -50,10 +50,19 @@ vi.mock("../../src/facts/check.ts", () => ({
       else unsupported.push(claim);
     }
     return { claims, supported, unsupported, threadOnly: [] };
-  },
-  riskyThreadOnly: (r: { threadOnly: unknown[] }) => r.threadOnly,
-  threadOnlyMessage: (c: { kind: string; text: string }) => `${c.kind} "${c.text}" comes only from the message being replied to: confirm with the person before agreeing to it.`,
-}));
+  };
+  return {
+    checkFacts,
+    // The CLI takes its verdict from verifyDraft: here, checkFacts with no request-only or thread rule.
+    verifyDraft: (draft: string, sources: { name: string; text: string }[]) => {
+      const r = checkFacts(draft, sources);
+      return { ...r, riskyThreadOnly: [], requestOnly: [], warnings: [], offerGaps: [], ok: r.unsupported.length === 0 };
+    },
+    unsupportedMessage: (c: { kind: string; text: string }) => `${c.kind} "${c.text}" is not in any source. Ask the person, or cut it.`,
+    riskyThreadOnly: (r: { threadOnly: unknown[] }) => r.threadOnly,
+    threadOnlyMessage: (c: { kind: string; text: string }) => `${c.kind} "${c.text}" comes only from the message being replied to: confirm with the person before agreeing to it.`,
+  };
+});
 
 vi.mock("../../src/facts/profile-source.ts", () => ({
   PROFILE_SOURCE_NAME: "profile",

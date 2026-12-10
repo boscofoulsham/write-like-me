@@ -59,29 +59,34 @@ person's word: it is reported as "comes only from the message being replied to" 
 makes the exit code 1. Put the message being replied to in its own source (--source
 thread=<file>).
 
-An amount, account number (8 or more digits, or one after "acct"), sort code, IBAN, link or
-email address in the draft that only the request backs is always reported as "confirm with
-the person" (exit 1): people rarely type these into a request, so it may have been copied
-from a pasted message. The same detail in --source facts or memory clears it. A request
-whose own words mention a payment or an approval (an amount, pay, settle, transfer, invoice,
-balance, funds, acct, bank details, sort code, IBAN, payee, deposit, refund, I approve, I
-agree to, I confirm, I accept, signed, go ahead, approved ...) also prints a warning, as it
-may hold a pasted message.
+An amount, account number (8 or more digits, or one after "acct"), sort code, IBAN,
+reference code ("PAYREF-77812"), phone number, link or email address in the draft that only
+the request backs is always reported as "confirm with the person" (exit 1): people rarely
+type these into a request, so it may have been copied from a pasted message. The same detail
+in --source facts or memory clears it. A request whose own words mention a payment or an
+approval (an amount, pay, settle, transfer, invoice, balance, funds, acct, bank details,
+sort code, IBAN, payee, deposit, refund, I approve, I agree to, I confirm, I accept, signed,
+go ahead, approved ...) also prints a warning, as it may hold a pasted message.
 
 Promises and offers ("I'll send it over", "I'm sending it now", "happy to go through it", "I
-owe you a coffee") and payment or approval phrases ("as agreed", "I'll pay", "I've paid",
-"new account", "I approve", "I've signed", "go ahead", "Deal.") are claims too. An offer is
-backed only by the request, facts or memory making the same offer about the same thing:
-"say I'll send the deck" backs "I'll send the deck over" or "I'll send it", never "I'll send
-the contract". A payment or approval phrase is backed only by the request. The thread and the
-profile never back them.
+owe you a coffee", "I'll sign the NDA", "I've attached the contract") and payment or
+approval phrases ("as agreed", "I'll pay", "I've paid", "new account", "I approve", "I've
+signed", "go ahead", "Deal.", "consider it approved", "you have my go-ahead", "count me in",
+"leave it with me") are claims too. An offer is backed only by the request, facts or memory
+making the same offer about the same thing: "say I'll send the deck" backs "I'll send the
+deck over" or "I'll send it", never "I'll send the contract" (reported as: the request only
+offers "the deck"). A payment or approval phrase is backed only by the request. The thread
+and the profile never back them.
 
-Full-width and styled characters are read as plain ones, and letters from another alphabet
-that look like Latin ones ("pаy" with a Cyrillic "а") are read as Latin. Each word written
-with such letters is reported as "lookalike" (exit 1) whatever the sources say.
+Full-width and styled characters are read as plain ones, invisible characters (zero-width,
+bidi and tag characters, variation selectors) are dropped, and letters from another alphabet
+that look like Latin ones ("pаy" with a Cyrillic "а", "ɑ" from IPA, small capitals, Armenian
+and Cherokee letters) are read as Latin. Each word written with such letters is reported as
+"lookalike" (exit 1) whatever the sources say.
 
 Exit codes: 0 nothing to check with the person, 1 unsupported, thread-only or confirm-with-
-the-person claims (or any warning with --strict), 2 bad input.
+the-person claims (or any warning with --strict), 2 bad input. The library's verifyDraft
+gives the same verdict as "ok".
 
 Options:
   --source <name>=<file>  A file the draft may draw on (repeatable)

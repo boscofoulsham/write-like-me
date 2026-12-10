@@ -112,6 +112,22 @@ function isQuoteIntro(lower: string): boolean {
   );
 }
 
+/** The longest line read as a short quote header ("Sam said:", "Quoting Sam:", "Priya wrote on Monday:"). */
+export const MAX_QUOTE_HEADER_CHARS = 80;
+
+/**
+ * A short line that introduces someone else's words, as people type it by hand or as some mail and forum software
+ * writes it: "Priya Natarajan wrote on Monday:", "Sam wrote on 3 Dec 2026, 09:14:", "Sam said:", "Quoting Sam:" (with
+ * or without the quote after the colon). At most MAX_QUOTE_HEADER_CHARS characters (for "Quoting", the part up to the
+ * colon), so a long sentence of the person's own that happens to end in "said:" is not read as one. Expects lower case.
+ */
+export function isQuoteHeader(lower: string): boolean {
+  // "Quoting Sam: ..." may carry the quote on the same line: only the header part is bounded.
+  if (/^quoting\s+[^:\s][^:]{0,60}:/.test(lower)) return true;
+  if (lower.length > MAX_QUOTE_HEADER_CHARS) return false;
+  return /\bwrote:$/.test(lower) || /\bwrote on\b.{1,60}:$/.test(lower) || /^\S.{0,70}\bsaid:$/.test(lower);
+}
+
 /**
  * Cut quoted replies, forwarded messages and signatures. Lines starting with ">" are removed (the person's own lines
  * between them, as in an inline reply, are kept). Expects "\n" line endings.
@@ -128,7 +144,7 @@ export function stripQuotedAndSignature(text: string): string {
     if (lower.startsWith("-") && lower.includes("forwarded message")) break;
     if (lower.startsWith("begin forwarded message")) break;
     if (/^_{5,}$/.test(t.slice(0, 200)) && t.length <= 200) break;
-    if (isQuoteIntro(lower)) break;
+    if (isQuoteIntro(lower) || isQuoteHeader(lower)) break;
     if (lower.startsWith("on ") && lower.length <= 400) {
       // Gmail wraps a long "On <date>, <name> <addr> wrote:" over two lines.
       const next = (lines[i + 1] ?? "").trim().toLowerCase();

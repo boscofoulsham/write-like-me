@@ -19,14 +19,16 @@
 //   Friday") needs the same relative phrase in a source (case folded, "this Friday" and "next Friday" kept apart): a
 //   concrete date never backs one; times compare on the clock face.
 // - phone number: the same digits (an international "+44" form equals the same number written from "0").
+// - sort code, IBAN and reference code ("PAYREF-77812", "INV/2026/0042": 6 or more capitals and digits with both):
+//   the same characters, separators ignored.
 // - url and email: equal after normalising (no scheme, no "www.", no trailing slash, lowercase).
 // - proper noun: a case-insensitive whole-word occurrence, possessives stripped and a trailing plural "s"
 //   tolerated. A multiword name must appear in sequence, or reordered around connectors only ("Oxford
 //   University" is backed by "University of Oxford").
 // - relationship: see relationship.ts. Some source shows that this kind of contact happened.
-// - commitment: a payment or agreement phrase ("as agreed", "I'll pay", "I've paid", "new account", "I approve";
-//   see commitment.ts) is backed by the same phrase in the request only. An offer or promise ("I'll send it over",
-//   "happy to go through it"; see offer.ts) is backed by an offer in the request, the facts or memory with the same
+// - commitment: a payment or agreement phrase ("as agreed", "I'll pay", "I've paid", "new account", "I approve",
+//   "consider it approved", "count me in"; see commitment.ts) is backed by the same phrase in the request only. An offer or promise ("I'll send it over",
+//   "happy to go through it", "I'll sign the NDA", "I've attached the contract"; see offer.ts) is backed by an offer in the request, the facts or memory with the same
 //   verb group and a fitting object: "say I'll send the deck" backs "I'll send the deck over" or "I'll send it", not
 //   "I'll send the contract". Every offer in a draft is checked on its own.
 //
@@ -50,20 +52,26 @@
 //
 // The split of a pasted message is a heuristic (a later greeting line such as "Hi Bosco," and a "Name <address> date"
 // line count as marks too; see sources.ts), so an amount of money, an account-like number (8 or more digits, or one
-// written after "acct"), a sort code, an IBAN, a link or an email address in the draft that the request backs and no
-// other trusted source does is always listed by requestOnlyClaims (request-only.ts): people rarely type these into a
-// request, and it may have been copied from a pasted message, so it is confirmed with the person. A request whose own
-// words mention a payment or an approval also gets a warning (pastedMessageWarning in sources.ts).
+// written after "acct"), a sort code, an IBAN, a reference code ("PAYREF-77812"), a phone number, a link or an email
+// address in the draft that the request backs and no other trusted source does is always listed by requestOnlyClaims
+// (request-only.ts): people rarely type these into a request, and it may have been copied from a pasted message, so
+// it is confirmed with the person. A request whose own words mention a payment or an approval also gets a warning
+// (pastedMessageWarning in sources.ts). verifyDraft applies all of this at once and says whether the draft may go out;
+// checkFacts alone does not.
 //
-// Text is prepared before anything is matched (normalise.ts): compatibility forms are folded (full-width digits,
-// styled letters), and Cyrillic and Greek lookalike letters inside Latin words are folded to Latin, so "As аgreed"
-// with a Cyrillic "а" is still the commitment "As agreed". Each word in the draft written with lookalike letters is
+// Text is prepared before anything is matched (normalise.ts): format characters (zero-width, bidi, tag characters)
+// and variation selectors are removed, compatibility forms are folded (full-width digits, styled letters), and
+// lookalike letters inside Latin words (Cyrillic, Greek, IPA such as "ɑ", small capitals, Armenian, Cherokee) are
+// folded to Latin, so "As аgreed" with a Cyrillic "а" is still the commitment "As agreed". Each word in the draft written with lookalike letters is
 // also a claim of kind "lookalike" that no source backs: nobody types one, so it is always reported.
 
 import type { Claim, ClaimKind, FactCheckResult, FactSource, SupportedClaim } from "../types.ts";
-import { claimsWithNorms, extractDetailed } from "./extract.ts";
+import { claimsWithNorms, extractDetailed, type Norm } from "./extract.ts";
 import { originalSlice } from "./normalise.ts";
-import { accountLike, backs, indexSources } from "./support.ts";
+import { indexOffers, unbackedParts, type OfferIndex } from "./offer.ts";
+import { requestOnlyClaims } from "./request-only.ts";
+import { pastedMessageWarning } from "./sources.ts";
+import { accountLike, backs, indexSources, type SourceIndex } from "./support.ts";
 
 export { isTrustedSource, pastedMessageWarning, splitPasted } from "./sources.ts";
 export { requestOnlyClaims, requestOnlyMessage } from "./request-only.ts";
@@ -93,10 +101,31 @@ export function isThreadSource(name: string): boolean {
  * agreement phrase is backed by the request alone, an offer by the request, facts or memory.
  *
  * A supported claim that no trusted source backs (whichever source was first) is also listed in `threadOnly`, with
- * the name of the untrusted source that backs it. Use riskyThreadOnly to pick the ones to confirm before sending,
- * and requestOnlyClaims for the payment details, links and addresses only the request backs.
+ * the name of the untrusted source that backs it.
+ *
+ * This is the lower-level call: it does not apply the request-only rule or the thread rule, and it gives no warning.
+ * An amount, account number, phone number or link that only the request backs is in `supported` here, and so is a
+ * risky claim only the thread backs. To decide whether a draft may go out, use verifyDraft, which applies them all
+ * (as the CLI does); or call requestOnlyClaims, riskyThreadOnly and pastedMessageWarning yourself.
  */
 export function checkFacts(draft: string, sources: FactSource[]): FactCheckResult {
+  return checkDetailed(draft, sources).result;
+}
+
+/** Why a draft offer is not backed when a trusted source does offer something of the same kind. */
+export interface OfferGap {
+  /** The offer claim, as listed in `unsupported`. */
+  claim: Claim;
+  /** The listed parts of the draft offer's object that no source backs, as written ("the cap table"). */
+  unbacked: string[];
+  /** The parts of the same kind of offer that the trusted sources make, as written ("the deck"), with their source. */
+  offered: { source: string; parts: string[] }[];
+  /** The offer with its first unbacked part, as the message shows it: "I'll send ... the cap table". */
+  shown: string;
+}
+
+/** checkFacts, plus why each unbacked offer is not backed (see OfferGap). */
+function checkDetailed(draft: string, sources: FactSource[]): { result: FactCheckResult; offerGaps: OfferGap[] } {
   const extracted = claimsWithNorms(extractDetailed(draft, "draft"));
   const indexes = indexSources(sources);
   const trustedIdx = indexes.filter((idx) => idx.trusted);
@@ -104,11 +133,18 @@ export function checkFacts(draft: string, sources: FactSource[]): FactCheckResul
   const supported: SupportedClaim[] = [];
   const unsupported: Claim[] = [];
   const threadOnly: SupportedClaim[] = [];
+  const offerGaps: OfferGap[] = [];
+  let offers: TrustedOffers | undefined;
   for (const { claim, norm } of extracted) {
     claims.push(claim);
     const backer = indexes.find((idx) => backs(idx, norm, claim.text));
     if (!backer) {
       unsupported.push(claim);
+      if (norm.t === "offer") {
+        offers ??= trustedOffers(trustedIdx);
+        const gap = offerGap(draft, claim, norm, offers);
+        if (gap) offerGaps.push(gap);
+      }
       continue;
     }
     supported.push({ claim, source: backer.name });
@@ -116,7 +152,110 @@ export function checkFacts(draft: string, sources: FactSource[]): FactCheckResul
     if (trustedIdx.some((idx) => backs(idx, norm, claim.text))) continue;
     threadOnly.push({ claim, source: backer.name });
   }
-  return { claims, supported, unsupported, threadOnly };
+  return { result: { claims, supported, unsupported, threadOnly }, offerGaps };
+}
+
+/** What the trusted sources offer: every offer indexed by verb group, and per group the parts each source names. */
+interface TrustedOffers {
+  index: OfferIndex;
+  byKey: Map<string, OfferGap["offered"]>;
+}
+
+function trustedOffers(trusted: SourceIndex[]): TrustedOffers {
+  const byKey = new Map<string, OfferGap["offered"]>();
+  for (const idx of trusted) {
+    const parts = new Map<string, Set<string>>();
+    for (const o of idx.offers) {
+      const set = parts.get(o.key) ?? new Set<string>();
+      for (const t of o.partTexts ?? []) set.add(t);
+      parts.set(o.key, set);
+    }
+    for (const [key, set] of parts) {
+      const list = byKey.get(key) ?? [];
+      list.push({ source: idx.name, parts: [...set] });
+      byKey.set(key, list);
+    }
+  }
+  return { index: indexOffers(trusted.flatMap((idx) => idx.offers)), byKey };
+}
+
+/** The gap for an unbacked draft offer when some trusted source offers something of its kind; null otherwise. */
+function offerGap(draft: string, claim: Claim, norm: Extract<Norm, { t: "offer" }>, offers: TrustedOffers): OfferGap | null {
+  const offered = offers.byKey.get(norm.key);
+  if (!offered) return null;
+  const texts = norm.partTexts ?? [];
+  const missing = unbackedParts(norm, offers.index).filter((i) => texts[i] !== undefined);
+  if (missing.length === 0) return null;
+  const first = missing[0] as number;
+  const at = norm.partIndexes?.[first] ?? claim.index + claim.text.length;
+  const between = draft.slice(claim.index + claim.text.length, at);
+  const shown = `${claim.text}${between.trim() === "" ? " " : " ... "}${texts[first] as string}`;
+  return { claim, unbacked: missing.map((i) => texts[i] as string), offered, shown };
+}
+
+/** The line to show for an unsupported claim, without the file and line prefix. `gap` explains an unbacked offer. */
+export function unsupportedMessage(claim: Claim, gap?: OfferGap): string {
+  if (claim.kind === "lookalike") {
+    return `lookalike "${claim.text}" mixes in letters from another alphabet that look like Latin ones. Retype it in plain letters and check it again.`;
+  }
+  if (!gap) return `${claim.kind} "${claim.text}" is not in any source. Ask the person, or cut it.`;
+  const quote = (xs: readonly string[]) => listed(xs.map((x) => `"${x}"`));
+  const names = [...new Set(gap.offered.map((o) => o.source))];
+  const parts = [...new Set(gap.offered.flatMap((o) => o.parts))];
+  const who = `the ${listed(names)}`;
+  const what =
+    parts.length === 0 ? `${who} ${names.length === 1 ? "offers" : "offer"} this without saying what` : `${who} only ${names.length === 1 ? "offers" : "offer"} ${quote(parts)}`;
+  const head = gap.unbacked.length === 1 ? `offer "${gap.shown}" is not backed` : `offer "${claim.text}" is not backed for ${quote(gap.unbacked)}`;
+  return `${head}: ${what}. Ask the person, or cut it.`;
+}
+
+/** "a", "a and b", "a, b and c". */
+function listed(xs: readonly string[]): string {
+  if (xs.length <= 1) return xs[0] ?? "";
+  return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1] as string}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The whole check
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface VerifyOptions {
+  /** Also fail when the request's own words mention a payment or an approval (the CLI's --strict). */
+  strict?: boolean;
+}
+
+/** Everything the fact checker finds in a draft, and whether it may go out (see verifyDraft). */
+export interface DraftVerdict extends FactCheckResult {
+  /** Payment details, phone numbers, links and addresses only the request backs (requestOnlyClaims). */
+  requestOnly: SupportedClaim[];
+  /** Thread-only claims to confirm with the person before sending (riskyThreadOnly). */
+  riskyThreadOnly: SupportedClaim[];
+  /** The pasted-message warning (pastedMessageWarning), when there is one. */
+  warnings: string[];
+  /** Why each unbacked offer is not backed, when a trusted source offers something of its kind. */
+  offerGaps: OfferGap[];
+  /**
+   * True when nothing needs the person: no unsupported claim, no risky thread-only claim, no request-only detail,
+   * and, with `strict`, no warning. The CLI exits 0 exactly when this is true.
+   */
+  ok: boolean;
+}
+
+/**
+ * The fact checker's whole verdict on a draft: checkFacts, then the request-only rule (requestOnlyClaims), the thread
+ * rule (riskyThreadOnly) and the pasted-message warning (pastedMessageWarning). `ok` is what the CLI's exit status
+ * says (0 when true); with `strict` a warning fails it too. Use this, not checkFacts alone, to decide whether a draft
+ * may go out.
+ */
+export function verifyDraft(draft: string, sources: FactSource[], options: VerifyOptions = {}): DraftVerdict {
+  const { result, offerGaps } = checkDetailed(draft, sources);
+  const requestOnly = requestOnlyClaims(draft, sources);
+  const risky = riskyThreadOnly(result, draft);
+  const warning = pastedMessageWarning(sources);
+  const warnings = warning === null ? [] : [warning];
+  const failed = result.unsupported.length > 0 || risky.length > 0 || requestOnly.length > 0;
+  const ok = !failed && !(options.strict === true && warning !== null);
+  return { ...result, riskyThreadOnly: risky, requestOnly, warnings, offerGaps, ok };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

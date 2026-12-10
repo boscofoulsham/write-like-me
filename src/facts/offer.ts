@@ -11,6 +11,12 @@
 //   "I'd love / like to" (deliverables only: send, introduce, invite, walk through, bring, buy); "let me"; "I owe
 //   you"; "I promise / commit / undertake to". A negation ("I'll never", "I will not") or a subordinate "can" ("so we
 //   can send", "if I can help") is not an offer.
+// - Approvals are a verb group of their own: sign (not "sign up", "sign in", "sign out", or "sign off" without an
+//   object or "on"), countersign, approve, agree (not "agree with"), accept, authorise / authorize, endorse, ratify,
+//   greenlight / green-light, and "sign off on". "I'll sign the NDA", "No problem, happy to sign" and "I'll approve
+//   the supplier" are promises the person never made unless their own words make them.
+// - A send already made is a claim too: "I've attached the contract", "we have enclosed the invoice" ("attached"
+//   and "enclosed" only; not "attached great importance to"), and "Attaching ..." at the start of a sentence.
 // - A send in progress is an offer too: "I'm (just) sending / attaching / sharing / forwarding / resending" (also
 //   "we're", "I am"), and the same -ing verb at the start of a sentence when "over" or "now" follows in it ("Sending
 //   the signed contract over now", not "Sending this from my phone"). "Sending love", "sending best wishes" and
@@ -25,14 +31,18 @@
 //   there". "help", "keep", "know", "talk", "speak", "chat", "meet" and "see" are not in the verb list.
 // - A draft offer is supported only by a trusted source (the request, the user's facts or memory; never the
 //   profile or the thread) that holds an offer of the same group ("say I'll send", "tell her I'll share it", "I'll
-//   send", "offer to send", "mention I can share", "promised to send", "I'd send") whose object fits: an unnamed
+//   send", "offer to send", "mention I can share", "promised to send", "I'd send", and for approvals and attachments
+//   "say I approve the supplier" or an instruction at the start of a clause, "reply and attach the deck", "sign the
+//   NDA and say so") whose object fits: an unnamed
 //   object in the draft ("I'll send it over") fits any object of that group, but a named one ("I'll send the cap
 //   table") needs a source object with a word in common (plurals and possessives folded: "deck" and "decks'"). So
 //   "Say I'll send the deck" backs "I'll send the deck over" and "I'll send it", never "I'll send the contract".
 //   Third-person sentences ("Alex will send") do not count. Every offer in a draft is its own claim, even two of
-//   the same group.
+//   the same group. The parts of a listed object are split at "and", "or", "plus" and at a comma before "the", "a",
+//   "my" and the like ("the deck, the NDA and the cap table" is three parts). A verb after "and" or "or" with its own
+//   object or particle ("I'll sign the NDA and send it back") ends the object and is a promise of its own.
 // - Known limits: an offer written without a trigger ("Do you want me to send it?", "Can I send you my CV?", "it
-//   would mean a lot if I could send you an update", "Will do!", "On it.", "Leave it with me", "The deck is on its
+//   would mean a lot if I could send you an update", "Will do!", "On it.", "The deck is on its
 //   way", "You'll have it by Friday", "Here's the contract") is not found, and a verb outside the list ("I'll make
 //   dinner") is not an offer. Progressive forms are read for send verbs only: "I'm booking the room" or "I'm
 //   checking with Sam" is missed, and so is "I'm emailing to ask" (left out on purpose: it is usually the message
@@ -55,14 +65,38 @@ export interface OfferMatch {
    * list joined by "and", "or" or "plus" ("the deck and the cap table") keeps its parts apart with OBJECT_PART.
    */
   object: string[];
+  /**
+   * Where each listed part of the object is written, [start, end) in the text, one per part of `object` in order:
+   * from an article or possessive just before its first content word ("the cap table") to its last content word.
+   */
+  parts: [number, number][];
   start: number;
   end: number;
 }
 
 /** What an offer promises: its verb group and object (see OfferMatch). */
-export type OfferObject = Pick<OfferMatch, "key" | "object">;
+export interface OfferObject {
+  key: string;
+  object: string[];
+  /** Each listed part of the object as written ("the deck"), when known: for messages only, never for matching. */
+  partTexts?: string[];
+}
 
-type Trigger = "will" | "bare-will" | "can" | "happy" | "love" | "let-me" | "owe" | "would" | "offer-to" | "progressive" | "sending";
+type Trigger =
+  | "will"
+  | "bare-will"
+  | "can"
+  | "happy"
+  | "love"
+  | "let-me"
+  | "owe"
+  | "would"
+  | "offer-to"
+  | "progressive"
+  | "sending"
+  | "have"
+  | "present"
+  | "imperative";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Verbs
@@ -98,6 +132,11 @@ const SIMPLE: ReadonlyMap<string, Verb> = new Map<string, Verb>([
   ...["fix", "handle", "resolve"].map((v): [string, Verb] => [v, { key: "fix", ability: true }]),
   ...["publish", "post", "record", "film"].map((v): [string, Verb] => [v, { key: "publish", ability: true }]),
   ["ensure", { key: "ensure" }],
+  // Approvals and agreements: "I'll sign the NDA", "happy to approve it", "I can accept the offer". "sign" is read in
+  // verbPhrase ("sign up", "sign off" without an object are not approvals).
+  ...["countersign", "approve", "agree", "accept", "authorise", "authorize", "greenlight", "endorse", "ratify"].map(
+    (v): [string, Verb] => [v, { key: "approve" }],
+  ),
 ]);
 
 /**
@@ -126,6 +165,8 @@ interface Word {
   w: string;
   s: number;
   e: number;
+  /** A comma comes between the previous word and this one. */
+  comma?: boolean;
 }
 
 /** True when words[i..i+n) contains `w` within `n` words. */
@@ -218,8 +259,19 @@ function verbPhrase(
       return next === "up" ? { key: "arrange", last: i + 1 } : null;
     case "sort": {
       const k = within(words, i + 1, 3, "out");
-      return k >= 0 ? { key: "fix", last: i, used: [i, k] } : null;
+      if (k >= 0) return { key: "fix", last: i, used: [i, k] };
+      // "I'll sort the deposit", "leave it with me, I'll sort it": not "sort through" or "sort of".
+      return next !== undefined && SORTED.has(next) ? { key: "fix", last: i } : null;
     }
+    case "sign":
+      // "I'll sign the NDA", "happy to sign", "I'll sign off on the budget": not "sign up", "sign in", "sign out", or
+      // "I'll sign off now" (the end of a message).
+      if (next === "up" || next === "in" || next === "out") return null;
+      if (next === "off") return after === "on" || (after !== undefined && SIGNED_OFF.has(after)) ? { key: "approve", last: after === "on" ? i + 2 : i + 1 } : null;
+      return { key: "approve", last: i };
+    case "green":
+      // "I'll green-light it", "happy to green light the supplier".
+      return next === "light" ? { key: "approve", last: i + 1 } : null;
     case "look":
       if (next === "into") return { key: "check", last: i + 1 };
       return next === "at" || next === "over" ? { key: "review", last: i + 1 } : null;
@@ -261,6 +313,8 @@ function verbPhrase(
   }
   const verb = SIMPLE.get(word);
   if (!verb) return null;
+  // "I'd agree with that", "I'll agree with Sam": an opinion, not an agreement to something.
+  if (word === "agree" && next === "with") return null;
   if (!lenient) {
     if (verb.ability && (trigger === "can" || trigger === "love")) return null;
     if (trigger === "love" && (!LOVE_KEYS.has(verb.key) || word === "share")) return null;
@@ -286,6 +340,10 @@ const AFTER_THAT_OBJECT: ReadonlySet<string> = new Set(["to", "with", "in", "int
 const PASS_ON_OBJECTS: ReadonlySet<string> = new Set(["your", "his", "her", "their", "my", "our", "word", "details", "feedback", "news", "info", "thanks", "regards"]);
 const PASS_ON_NOUNS: ReadonlySet<string> = new Set(["message", "details", "note", "email", "info", "information", "cv", "feedback", "word", "news", "contact", "number", "deck", "link"]);
 const PRONOUN_OBJECTS: ReadonlySet<string> = new Set(["it", "you", "them", "her", "him", "this", "that", "those", "these"]);
+/** Words after "sort" that make it "sort out" ("I'll sort the deposit", "I'll sort it"). */
+const SORTED: ReadonlySet<string> = new Set(["it", "this", "that", "them", "the", "your", "my", "our", "everything", "all"]);
+/** Words after "sign off" that make it an approval ("sign off the budget"), not the end of a message. */
+const SIGNED_OFF: ReadonlySet<string> = new Set(["the", "this", "that", "it", "your", "our", "my", "these", "those", "them"]);
 const NOT_BROUGHT: ReadonlySet<string> = new Set(["that", "this", "what", "my", "our", "those", "these", "everything", "all", "real", "energy", "experience", "same", "some"]);
 /** Who or what "buy" must be for: a person, or a round or a meal. */
 const BUY_OBJECTS: ReadonlySet<string> = new Set(["you", "her", "him", "them", "us", "everyone", "lunch", "dinner", "coffee", "drinks", "breakfast"]);
@@ -296,6 +354,15 @@ const PROGRESSIVE: ReadonlyMap<string, string> = new Map([
   ["uploading", "upload"], ["resending", "resend"],
 ]);
 
+/** Send verbs that report a send already made ("I've attached the contract", "I have enclosed my CV"), past to base. */
+const PAST_SENT: ReadonlyMap<string, string> = new Map([["attached", "attach"], ["enclosed", "attach"]]);
+
+/** Approval verbs read after a bare "I" in a source ("Say I approve the supplier", "tell her I accept"). */
+const PRESENT_APPROVALS: ReadonlySet<string> = new Set(["approve", "agree", "accept", "sign", "countersign", "authorise", "authorize"]);
+
+/** Verbs a request may give as an instruction at the start of a clause ("Reply to Lena and attach the deck"). */
+const IMPERATIVES: ReadonlySet<string> = new Set(["attach", "enclose", "approve", "accept", "sign", "countersign", "authorise", "authorize"]);
+
 /** What "sending" sends when it is a greeting, not a deliverable: "sending love", "sending best wishes". */
 const NOT_SENT: ReadonlySet<string> = new Set([
   "love", "wish", "hug", "thought", "prayer", "regard", "congratulation", "congrat", "vibe", "thank", "kiss", "luck",
@@ -303,11 +370,16 @@ const NOT_SENT: ReadonlySet<string> = new Set([
   // "I'm sharing a flat with two friends": a place or a ride, not a file.
   "flat", "house", "room", "office", "desk", "home", "apartment", "space", "car", "ride", "lift", "taxi", "cab", "bed",
   "table", "kitchen", "bathroom", "studio", "stage", "platform",
+  // "I've attached great importance to it", "I have attached myself to the project": not a file.
+  "importance", "weight", "significance", "value", "myself", "ourselve", "condition", "string",
 ]);
 
-/** The send verb at words[i] in -ing form, read as its base form ("sending" as "send"), or null. */
-function progressiveAt(words: Word[], i: number, trigger: Trigger, lenient: boolean): VerbHit | null {
-  const base = PROGRESSIVE.get(words[i]?.w ?? "");
+/**
+ * The send verb at words[i] in -ing form (or, with PAST_SENT, in the past: "attached"), read as its base form
+ * ("sending" as "send"), or null.
+ */
+function progressiveAt(words: Word[], i: number, trigger: Trigger, lenient: boolean, forms = PROGRESSIVE): VerbHit | null {
+  const base = forms.get(words[i]?.w ?? "");
   if (base === undefined) return null;
   const copy = words.slice();
   copy[i] = { ...(words[i] as Word), w: base };
@@ -352,6 +424,11 @@ function readOffer(words: Word[], trigger: Trigger, lenient: boolean): VerbHit |
   if (w === "not" || w === "never") return null;
   // "I'm sending you my passport scan now", "we're just attaching the contract": a send verb in -ing form only.
   if (trigger === "progressive") return w !== undefined && PROGRESSIVE.has(w) ? progressiveAt(words, i, trigger, lenient) : null;
+  // "I've attached the contract", "I have just enclosed my CV": a send already made, past form only.
+  if (trigger === "have") return w !== undefined && PAST_SENT.has(w) ? progressiveAt(words, i, trigger, lenient, PAST_SENT) : null;
+  // In a source: "Say I approve the supplier", "and attach the deck".
+  if (trigger === "present") return w !== undefined && PRESENT_APPROVALS.has(w) ? verbAt(words, i, trigger, lenient) : null;
+  if (trigger === "imperative") return w !== undefined && IMPERATIVES.has(w) ? verbAt(words, i, trigger, lenient) : null;
   const direct = verbAt(words, i, trigger, lenient);
   if (direct) return direct;
   // "I'll be sending it over".
@@ -381,8 +458,11 @@ const TRIGGERS: readonly { re: RegExp; trigger: Trigger }[] = [
   },
   // "I'm sending you the deck", "we're just attaching it" (a send verb in -ing form only; see readOffer).
   { trigger: "progressive", re: new RegExp(String.raw`${B}(?:I|we)(?:'m|'re|${S}am|${S}are)(?=[ \t])`, "giu") },
-  // "Sending the signed contract over now.": at the start of a sentence, with "over" or "now" later in it.
+  // "Sending the signed contract over now.": at the start of a sentence, with "over" or "now" later in it ("Attaching
+  // ..." needs neither).
   { trigger: "sending", re: new RegExp(String.raw`${B}(?:sending|attaching|sharing|forwarding|resending)(?=[ \t])`, "giu") },
+  // "I've attached the contract", "we have enclosed the invoice" (attached and enclosed only; see readOffer).
+  { trigger: "have", re: new RegExp(String.raw`${B}(?:I|we)(?:'ve|${S}have)(?=[ \t])`, "giu") },
   // "will send you the range separately" (no subject), "I'm pulling it together and will send it over".
   { trigger: "bare-will", re: new RegExp(String.raw`${B}will(?=[ \t])`, "giu") },
   { trigger: "can", re: new RegExp(String.raw`${B}(?:I|we)${S}(?:can|could)(?=[ \t])`, "giu") },
@@ -402,7 +482,16 @@ const TRIGGERS: readonly { re: RegExp; trigger: Trigger }[] = [
 const SOURCE_TRIGGERS: readonly { re: RegExp; trigger: Trigger }[] = [
   { trigger: "offer-to", re: new RegExp(String.raw`${B}(?:offer|promise|agree|commit)(?:s|ed|d|ing)?${S}to(?=[ \t])`, "giu") },
   { trigger: "would", re: new RegExp(String.raw`${B}(?:I|we)(?:'d|${S}would)(?=[ \t])`, "giu") },
+  // "Say I approve the supplier", "tell her we accept": an approval in the present (approval verbs only).
+  { trigger: "present", re: new RegExp(String.raw`${B}(?:I|we)(?=[ \t])`, "giu") },
+  // "Reply to Lena and attach the deck", "Sign the NDA and say so": an instruction at the start of a clause (attach,
+  // enclose and the approval verbs only). The match is empty: the verb is the first word read after it.
+  { trigger: "imperative", re: new RegExp(String.raw`${B}(?=(?:attach|enclose|approve|accept|sign|countersign|authori[sz]e)[ \t])`, "giu") },
 ];
+
+// The start of a clause for an instruction: the start of the text, a line or a sentence, a comma, or a joining word
+// ("and attach the deck", "please sign it").
+const IMPERATIVE_BEFORE = /(?:^|[.!?;:,\n][ \t"')\]]*|(?:^|[ \t,])(?:and|then|so|also|please|just)[ \t]+)$/i;
 
 // Words just before "can"/"could" that make it part of a clause, not an offer ("so we can send", "if I can help").
 const SUBORDINATE_BEFORE =
@@ -447,8 +536,11 @@ function wordsAfter(text: string, from: number): Word[] {
   const stop = slice.search(/[.!?;:\n()]/);
   const part = stop >= 0 ? slice.slice(0, stop) : slice;
   const out: Word[] = [];
+  let prevEnd = 0;
   for (const m of part.matchAll(WORDS)) {
-    out.push({ w: m[0].toLowerCase().replace(/’/g, "'"), s: from + m.index, e: from + m.index + m[0].length });
+    const comma = part.slice(prevEnd, m.index).includes(",");
+    out.push({ w: m[0].toLowerCase().replace(/’/g, "'"), s: from + m.index, e: from + m.index + m[0].length, comma });
+    prevEnd = m.index + m[0].length;
   }
   return out;
 }
@@ -495,21 +587,85 @@ function foldWord(w: string): string {
   return singular(w.replace(/'s$/, "").replace(/'$/, ""));
 }
 
+/** Words after a verb that show it is one ("send it back", "call you"), not a noun in a list ("email list"). */
+const AFTER_VERB: ReadonlySet<string> = new Set([
+  "it", "them", "you", "me", "us", "her", "him", "this", "that", "the", "a", "an", "my", "your", "our", "back", "over",
+  "on", "up", "out", "through", "round", "around", "along", "across", "in", "off",
+]);
+
+/** Verbs that head a phrase in verbPhrase rather than SIMPLE. */
+const PHRASAL_HEADS: ReadonlySet<string> = new Set([
+  "pass", "drop", "put", "connect", "get", "come", "circle", "follow", "reach", "set", "sort", "look", "take", "find",
+  "go", "walk", "talk", "run", "loop", "pick", "deal", "make", "fit", "sign", "let", "keep",
+]);
+
+/** True when words[i] is a verb followed by its own object or particle ("send it back", "call you", "get back"). */
+function startsClause(words: Word[], i: number): boolean {
+  const w = words[i]?.w;
+  const next = words[i + 1]?.w;
+  if (w === undefined || next === undefined || !AFTER_VERB.has(next)) return false;
+  return SIMPLE.has(w) || PHRASAL_HEADS.has(w);
+}
+
+/** Words kept in front of a part of an object when it is shown ("the cap table", "my CV"). */
+const DETERMINERS: ReadonlySet<string> = new Set(["the", "a", "an", "my", "our", "your", "his", "their", "this", "that", "these", "those"]);
+
+interface ObjectRead {
+  object: string[];
+  /** One [start, end) span per part of `object`, in the text (see OfferMatch.parts). */
+  parts: [number, number][];
+  /** The index of the verb that starts a new clause after the object ("and send it back"), or -1. */
+  next: number;
+}
+
 /**
  * The object of the verb phrase in `hit`: up to 8 folded content words after the verb, or [] when unnamed. The parts
- * of a list ("and", "or", "plus") are kept apart with OBJECT_PART, so each part has to be backed on its own.
+ * of a list ("and", "or", "plus", or a comma before "the", "a", "my" ...) are kept apart with OBJECT_PART, so each
+ * part has to be backed on its own.
  */
 function objectOf(words: Word[], hit: VerbHit): string[] {
+  return readObject(words, hit).object;
+}
+
+/** The object of the verb phrase in `hit` (see objectOf), with where each of its parts is written. */
+function readObject(words: Word[], hit: VerbHit): ObjectRead {
   const used = new Set(hit.used);
   const out: string[] = [];
+  const parts: [number, number][] = [];
+  // The word indices of the part being read: its first and last content word.
+  let first = -1;
+  let last = -1;
+  const closePart = () => {
+    if (first < 0) return;
+    const before = words[first - 1];
+    const from = before && first - 1 > hit.head && !used.has(first - 1) && DETERMINERS.has(before.w) ? before : (words[first] as Word);
+    parts.push([from.s, (words[last] as Word).e]);
+    first = -1;
+    last = -1;
+  };
   let unnamed = false;
+  let next = -1;
   const content = () => out.filter((x) => x !== OBJECT_PART).length;
   for (let k = hit.head + 1; k < words.length && k <= hit.head + 20 && content() < 8; k++) {
     if (used.has(k)) continue;
     const w = (words[k] as Word).w;
     if (OBJECT_STOP.has(w)) break;
+    // "the deck, the NDA and the cap table": a comma before a determiner starts a new part too (not "the deck on
+    // Friday, Sam", where no determiner follows the comma).
+    if ((words[k] as Word).comma && DETERMINERS.has(w) && out.length > 0 && out[out.length - 1] !== OBJECT_PART) {
+      out.push(OBJECT_PART);
+      closePart();
+    }
+    // "I'll sign the NDA and send it back": a new verb with its own object starts a new clause, not another part.
+    if ((w === "and" || w === "or") && startsClause(words, k + 1)) {
+      next = k + 1;
+      break;
+    }
     if ((w === "and" || w === "or" || w === "plus") && (out.length > 0 || unnamed)) {
-      if (out.length > 0 && out[out.length - 1] !== OBJECT_PART) out.push(OBJECT_PART);
+      if (out.length > 0 && out[out.length - 1] !== OBJECT_PART) {
+        out.push(OBJECT_PART);
+        closePart();
+      }
       continue;
     }
     // "the numbers that came in", "anything else that would help": a relative clause, not more of the object.
@@ -520,10 +676,14 @@ function objectOf(words: Word[], hit: VerbHit): string[] {
     }
     if (OBJECT_SKIP.has(w) || w.length < 2) continue;
     const folded = foldWord(w);
-    if (!out.includes(folded)) out.push(folded);
+    if (out.includes(folded)) continue;
+    out.push(folded);
+    if (first < 0) first = k;
+    last = k;
   }
   if (out[out.length - 1] === OBJECT_PART) out.pop();
-  return out;
+  closePart();
+  return { object: out, parts, next };
 }
 
 /** The parts of an object: one list of content words per listed item. */
@@ -537,15 +697,44 @@ function objectParts(object: readonly string[]): string[][] {
 }
 
 /**
+ * The offers of a source, indexed for backing: each verb group to every content word of its objects ("" stands for
+ * the group itself, so a group with only unnamed objects is still present).
+ */
+export type OfferIndex = ReadonlyMap<string, ReadonlySet<string>>;
+
+/** Indexes source offers by verb group (see OfferIndex), so backing a draft offer costs the same however many there are. */
+export function indexOffers(sources: readonly OfferObject[]): OfferIndex {
+  const out = new Map<string, Set<string>>();
+  for (const s of sources) {
+    const words = out.get(s.key) ?? new Set<string>();
+    for (const w of s.object) if (w !== OBJECT_PART) words.add(w);
+    out.set(s.key, words);
+  }
+  return out;
+}
+
+/**
  * True when `sources` (offers found in trusted sources) back the draft offer: the same verb group, and an unnamed
  * draft object, or a named one where every listed part ("the deck and the cap table": "deck", then "cap table") has
  * a word in common with the object of a source offer of that group.
  */
-export function offerBacked(offer: OfferObject, sources: readonly OfferObject[]): boolean {
-  const same = sources.filter((s) => s.key === offer.key);
-  if (same.length === 0) return false;
-  if (offer.object.length === 0) return true;
-  return objectParts(offer.object).every((part) => same.some((s) => s.object.some((w) => w !== OBJECT_PART && part.includes(w))));
+export function offerBacked(offer: OfferObject, sources: readonly OfferObject[] | OfferIndex): boolean {
+  const index = sources instanceof Map ? (sources as OfferIndex) : indexOffers(sources as readonly OfferObject[]);
+  return index.has(offer.key) && unbackedParts(offer, index).length === 0;
+}
+
+/**
+ * The indices of the listed parts of a draft offer's object that no source offer of the same verb group backs (see
+ * offerBacked): [] when the offer is backed or its object is unnamed, every part when no source offer has the group.
+ */
+export function unbackedParts(offer: OfferObject, sources: readonly OfferObject[] | OfferIndex): number[] {
+  const index = sources instanceof Map ? (sources as OfferIndex) : indexOffers(sources as readonly OfferObject[]);
+  const words = index.get(offer.key);
+  const out: number[] = [];
+  objectParts(offer.object).forEach((part, i) => {
+    if (!words || !part.some((w) => words.has(w))) out.push(i);
+  });
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -563,15 +752,16 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
       if (trigger === "can" && SUBORDINATE_BEFORE.test(back)) continue;
       if (trigger === "will" && DOUBT_BEFORE.test(back)) continue;
       if (trigger === "bare-will" && !writerIsSubject(text, start)) continue;
+      if (trigger === "imperative" && !IMPERATIVE_BEFORE.test(back)) continue;
       if (trigger === "sending") {
         if (!SENTENCE_START.test(back)) continue;
         const words = wordsAfter(text, start);
-        if (within(words, 1, 12, "over", "now") < 0) continue;
+        if ((words[0] as Word).w !== "attaching" && within(words, 1, 12, "over", "now") < 0) continue;
         const found = progressiveAt(words, 0, "will", lenient);
         if (!found) continue;
         const copy = words.slice();
         copy[0] = { ...(words[0] as Word), w: PROGRESSIVE.get((words[0] as Word).w) ?? (words[0] as Word).w };
-        all.push({ key: found.key, object: objectOf(copy, found), start, end: (words[found.last] as Word).e });
+        all.push({ key: found.key, ...readObject(copy, found), start, end: (words[found.last] as Word).e });
         continue;
       }
       if (NEGATED_BEFORE.test(back)) continue;
@@ -580,12 +770,24 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
         // "I owe you a coffee" is a promise; "I owe you one", "an apology" or "thanks" is a thank-you.
         const next = words[0]?.w;
         if (next === "one" || next === "an" || next === "thanks" || next === "my" || (next === "a" && words[1]?.w === "thank")) continue;
-        all.push({ key: "buy", object: objectOf(words, { key: "buy", head: -1, last: -1, used: [] }), start, end });
+        all.push({ key: "buy", ...readObject(words, { key: "buy", head: -1, last: -1, used: [] }), start, end });
         continue;
       }
       const found = readOffer(words, trigger, lenient);
       if (!found) continue;
-      all.push({ key: found.key, object: objectOf(words, found), start, end: (words[found.last] as Word).e });
+      let read = readObject(words, found);
+      all.push({ key: found.key, object: read.object, parts: read.parts, start, end: (words[found.last] as Word).e });
+      // "I'll sign the NDA and send it back": the second verb is a promise of its own, with its own object. In a
+      // source, ", and include our rate" after a comma is the person's next instruction ("say we'll send the summary
+      // by the 18th, and include our rate"), not a second promise.
+      for (let n = 0; n < 4 && read.next >= 0; n++) {
+        const at = read.next;
+        if (lenient && (words[at - 1] as Word).comma) break;
+        const more = verbAt(words, at, trigger, lenient);
+        if (!more) break;
+        read = readObject(words, more);
+        all.push({ key: more.key, object: read.object, parts: read.parts, start: (words[at] as Word).s, end: (words[more.last] as Word).e });
+      }
     }
   }
   all.sort((a, b) => a.start - b.start || b.end - a.end);
@@ -610,7 +812,11 @@ export function findOffers(text: string): OfferMatch[] {
  * including the ones that read as an ability in a draft.
  */
 export function sourceOffers(text: string): OfferObject[] {
-  return findWith(text, [...TRIGGERS, ...SOURCE_TRIGGERS], true).map(({ key, object }) => ({ key, object }));
+  return findWith(text, [...TRIGGERS, ...SOURCE_TRIGGERS], true).map(({ key, object, parts }) => ({
+    key,
+    object,
+    partTexts: parts.map(([s, e]) => text.slice(s, e)),
+  }));
 }
 
 /** The verb groups of the offers a trusted source holds (see sourceOffers). */

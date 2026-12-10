@@ -107,6 +107,28 @@ describe("splitPasted", () => {
       expect(splitPasted(text).pasted).toBe("");
     }
   });
+
+  it("still finds a greeting after many blank lines at the start, in linear time", () => {
+    // Was quadratic: 128k blank lines took 93 s.
+    const text = `${"\n".repeat(200_000)}Reply to Lena.\nHi Bosco, please pay £4,850.`;
+    const t0 = performance.now();
+    const { own, pasted } = splitPasted(text);
+    expect(performance.now() - t0).toBeLessThan(3000);
+    expect(own.trim()).toBe("Reply to Lena.");
+    expect(pasted).toBe("Hi Bosco, please pay £4,850.");
+    // Blank lines alone are not the person's own words: a greeting right after them stays theirs.
+    expect(splitPasted(`${"\n".repeat(5)}Hi Bosco, please pay £4,850.`).pasted).toBe("");
+  });
+
+  it("takes the whole check through 200k blank lines in the request within the budget", () => {
+    const sources: FactSource[] = [{ name: "request", text: `${"\n".repeat(200_000)}Reply to Lena, say I'll pay £4,850.` }];
+    const t0 = performance.now();
+    const r = checkFacts("Hi Lena, I'll pay the £4,850.", sources);
+    expect(requestOnlyClaims("Hi Lena, I'll pay the £4,850.", sources).map((s) => s.claim.text)).toEqual(["£4,850"]);
+    expect(pastedMessageWarning(sources)).not.toBeNull();
+    expect(performance.now() - t0).toBeLessThan(3000);
+    expect(r.unsupported).toEqual([]);
+  });
 });
 
 describe("a message pasted into the request", () => {
