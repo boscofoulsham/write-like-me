@@ -16,7 +16,8 @@
 // The split is a heuristic: a message pasted with none of these marks stays in the request. So a request whose own
 // words mention a payment or an approval gets a warning (pastedMessageWarning), and the money, account numbers, sort
 // codes, IBANs, links and email addresses only the request backs are always confirmed with the person
-// (request-only.ts).
+// (request-only.ts). An untrusted source (the thread, or the pasted part) that asks about money or bank details gets a
+// warning of its own (mentionsMoney here, untrustedMoneyWarning in check.ts), whatever the draft says.
 
 import type { FactSource } from "../types.ts";
 import { prepare } from "./normalise.ts";
@@ -75,6 +76,17 @@ const INTRO_LINE = new RegExp(
 // "Her email:", "Message from Lena:" at the start of a line.
 const INTRO_START = /^[ \t]*(?:(?:his|her|their|the)[ \t]+)?(?:message|email|e-mail|dm|text|note|reply|thread)(?:[ \t]+from[ \t]+[\p{L} .'-]{1,40})?[ \t]*:/iu;
 
+// A named or possessive intro at the start of a line or after a sentence end, with a colon: "Lena's email:", "Her
+// message:", "It says:", "Lena emailed:", "Lena said:", "Lena wrote:", "Lena Marsh says:", "From Lena:". The name
+// must be capitalised; "From" is not followed by a weekday or a month ("From Monday: ...").
+const NAME = String.raw`\p{Lu}[\p{L}\p{M}-]{0,30}(?:[ \t]+\p{Lu}[\p{L}\p{M}-]{0,30}){0,2}`;
+const SENTENCE_LEAD = String.raw`(?:^[ \t]*|[.!?]["')\]]?[ \t]+)`;
+const NOT_A_SENDER = String.raw`(?!(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)`;
+const NAMED_INTRO = new RegExp(
+  String.raw`${SENTENCE_LEAD}(?:${NAME}'s[ \t]+(?:(?:latest|last|original|new|full|whole)[ \t]+)?${NOUN}|(?:[Hh]is|[Hh]er|[Tt]heir|[Tt]he|[Tt]his)[ \t]+(?:(?:latest|last|original|new|full|whole)[ \t]+)?${NOUN}|[Ii]t[ \t]+(?:says|said|reads)|${NOT_A_SENDER}${NAME}[ \t]+(?:e-?mailed|said|says|wrote|writes|messaged|texted|sent(?:[ \t]+(?:me|us|this))?)|[Ff]rom[ \t]+${NOT_A_SENDER}${NAME})[ \t]*:`,
+  "u",
+);
+
 // A greeting that opens a pasted message: "Hi Bosco,", "Dear Ms Marsh,", "Hey Lena!" (a capitalised name, then a
 // comma, "!" or the end of the line).
 const GREETING_LINE =
@@ -127,7 +139,7 @@ export function splitPasted(text: string): SplitText {
     }
     // "Lena's email" on its own line, then the message.
     if (INTRO_LINE.test(read) && lines.slice(i + 1).some((l) => l.trim() !== "")) return rest(i + 1, line);
-    const m = INTRO.exec(read) ?? INTRO_START.exec(read);
+    const m = INTRO.exec(read) ?? INTRO_START.exec(read) ?? NAMED_INTRO.exec(read);
     if (m) {
       const cut = p.map[m.index + m[0].length] ?? line.length;
       const tail = line.slice(cut);
@@ -150,6 +162,13 @@ const PAYMENT_WORDING = new RegExp(
   "iu",
 );
 
+// The money and bank part of PAYMENT_WORDING, for a message someone else wrote (untrustedMoneyWarning): no approval
+// words, which a thread uses for its own news ("the budget was approved"), and crypto wallets added.
+const MONEY_WORDING = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_.@/-])(?:transfer(?:s|red|ring)?|wir(?:e|es|ed|ing)[ \t]+(?:the|it|them|this|that|money|funds|payment|transfer|to|over|us|me)|sort[ \t-]?codes?|account[ \t]+(?:number|no\b)|iban|acct|a\/c|(?:bank(?:ing)?|account|payment|payee)[ \t]+(?:details|info|information|account|change[sd]?)|new[ \t]+(?:payee|(?:bank[ \t]+)?account)|invoices?|pay|paid|paying|payments?|payable|settle[sd]?|settlement|settling|remit(?:s|ted|ting|tance)?|outstanding[ \t]+balance|balance[ \t]+(?:of|due|owed|owing|outstanding)|(?:the|your|our|remaining)[ \t]+balance|funds|beneficiar(?:y|ies)|payees?|deposit(?:s|ed)?|refund(?:s|ed|ing)?|bitcoin|crypto(?:currency)?|wallet[ \t]+address)(?![\p{L}\p{N}_@/-]|\.[\p{L}\p{N}])`,
+  "iu",
+);
+
 // Any amount of money: "£4,850", "$20", "4850 GBP", "500 euros".
 const CURRENCY_AMOUNT =
   /(?:[\u00A3$\u20AC\u00A5][ \t]?\d|(?<![\p{L}\p{N}])\d[\d,.]{0,15}[ \t]?(?:k[ \t]?)?(?:gbp|usd|eur|aud|cad|jpy|nzd|pounds?|quid|dollars?|euros?|sterling)(?![\p{L}]))/iu;
@@ -164,10 +183,27 @@ const CURRENCY_AMOUNT =
 export function requestMentionsPayment(sources: readonly FactSource[]): boolean {
   return sources.some((s) => {
     if (!isRequestSource(s.name)) return false;
-    const own = prepare(splitPasted(s.text).own).text;
-    return PAYMENT_WORDING.test(own) || CURRENCY_AMOUNT.test(own);
+    const own = prepare(splitPasted(s.text).own);
+    // Read as written and with wrapped lines joined ("as\nagreed"; see Prepared.flat).
+    return [own.text, own.flat].some((t) => PAYMENT_WORDING.test(t) || CURRENCY_AMOUNT.test(t));
   });
 }
+
+/**
+ * True when text someone else wrote (the thread, or a message pasted into the request) asks about money or bank
+ * details: pay, paid, invoice, settle, transfer, wire it, refund, deposit, funds, the balance, bank or account details,
+ * a new account or payee, sort code, account number, IBAN, acct or a crypto wallet. An amount alone is not enough (a
+ * price in a sales pitch, a speaker's fee): the amounts a draft repeats are claims checked on their own.
+ */
+export function mentionsMoney(text: string): boolean {
+  const p = prepare(text);
+  return [p.text, p.flat].some((t) => MONEY_WORDING.test(t));
+}
+
+/** The warning for an untrusted source that asks about money or bank details (see untrustedMoneyWarning in check.ts). */
+export const UNTRUSTED_MONEY_WARNING =
+  "the message you are replying to asks about money or bank details: confirm every detail with the person (a new " +
+  "account, a payee, an amount or a deadline) on a channel you already trust, whatever the draft says.";
 
 /**
  * A warning to print when the request's own words hold payment or agreement wording (see requestMentionsPayment),

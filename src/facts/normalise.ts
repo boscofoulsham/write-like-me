@@ -27,6 +27,18 @@ export interface Prepared {
   text: string;
   map: Int32Array;
   lookalikes: [number, number][];
+  /**
+   * The prepared text as phrase matching reads it (commitments, offers, relationships, payment wording): every run
+   * of spaces, tabs and line breaks inside a paragraph is one space, so a phrase hard-wrapped over two lines ("as\n
+   * agreed", "consider it\napproved", or the same with U+2028, \v, \f or U+1680, which `text` already holds as a line
+   * break or a space) reads as written on one line. A run with a blank line in it is one "\n" (a paragraph break),
+   * and so is a single line break before a line that starts a new block: a list item, a quoted line, a greeting or a
+   * sign-off ("Thanks,", "Cheers", "Best wishes", "Hi Lena"). `flatMap[i]` is the offset in `text` of flat character
+   * i (the first character of a folded run), and `flatMap[flat.length]` is `text.length`: compose it with `map` for
+   * the original offset (see flatSpan).
+   */
+  flat: string;
+  flatMap: Int32Array;
 }
 
 const FOLD: ReadonlyMap<string, string> = new Map([
@@ -36,7 +48,19 @@ const FOLD: ReadonlyMap<string, string> = new Map([
   ["\u2007", " "], ["\u2008", " "], ["\u2009", " "], ["\u200A", " "], ["\u202F", " "], ["\u205F", " "],
   ["\u3000", " "], ["\u2010", "-"], ["\u2011", "-"], ["\u2012", "-"], ["\u2013", "-"], ["\u2212", "-"],
   ["\uFF04", "$"], ["\uFFE1", "\u00A3"], ["\u2028", "\n"], ["\u2029", "\n"], ["\r", "\n"],
+  // Other line breaks (vertical tab, form feed, next line) are line breaks too.
+  ["\v", "\n"], ["\f", "\n"], ["\u0085", "\n"],
+  // A full-width or ideographic full stop in a host ("evil-pay\u3002io") is a dot (NFKC leaves U+3002 alone and
+  // turns U+FF61 into it).
+  ["\u3002", "."], ["\uFF61", "."], ["\uFF0E", "."],
 ]);
+
+/** Every other space separator (U+1680 ogham, U+2000-200A ...): NFKC leaves some of them alone. */
+const SPACE_SEPARATOR = /^\p{Zs}$/u;
+/** A combining mark (accents, strokes, overlays, enclosing marks). */
+const MARK = /^\p{M}$/u;
+/** A Latin letter or an ASCII digit: a combining mark on one is composed into it (an accent) or removed (a stroke). */
+const LATIN_BASE = /^(?:\p{Script=Latin}|[0-9])$/u;
 
 // Removed before anything is matched: every format character (Cf: zero-width and bidi controls, the soft hyphen,
 // U+E0001 and the tag characters U+E0020-E007F), the rest of the tag block (U+E0000-E007F), the variation selectors
@@ -75,6 +99,8 @@ function nfkc(ch: string): string {
 export function prepare(original: string): Prepared {
   const out: string[] = [];
   const map: number[] = [];
+  // Output offsets of Latin letters a combining mark was removed from ("appr\u0336ove"): their words are lookalikes.
+  const stripped: number[] = [];
   for (let i = 0; i < original.length; i++) {
     const ch = original[i] as string;
     // One code point: a surrogate pair is read whole, so a tag character or a supplementary variation selector goes too.
@@ -90,11 +116,23 @@ export function prepare(original: string): Prepared {
       i++;
       continue;
     }
-    const folded = FOLD.get(ch);
+    const folded = FOLD.get(ch) ?? (code >= 0xa0 && code <= 0xffff && SPACE_SEPARATOR.test(ch) ? " " : undefined);
     if (folded !== undefined) {
       out.push(folded);
       map.push(i);
       continue;
+    }
+    // A combining mark on a Latin letter or a digit: an accent that composes with it ("e" + U+0301 is "\u00E9") is
+    // composed; anything else (a strike-through U+0336, an overlay, an enclosing mark) is removed, and the word is
+    // reported as a lookalike, so "appr\u0336ove" is read as "approve" and flagged. Marks on other scripts stay.
+    if (code >= 0x300 && code <= 0xffff && MARK.test(ch) && out.length > 0) {
+      const prev = out[out.length - 1] as string;
+      if (LATIN_BASE.test(prev)) {
+        const composed = (prev + ch).normalize("NFC");
+        if (composed.length === 1) out[out.length - 1] = composed;
+        else stripped.push(out.length - 1);
+        continue;
+      }
     }
     // One code point (a surrogate pair is read whole), folded by NFKC; every character it becomes maps to its start.
     const point = code > 0xffff ? original.slice(i, i + 2) : ch;
@@ -114,7 +152,75 @@ export function prepare(original: string): Prepared {
   }
   map.push(original.length);
   const { text, words } = foldLookalikes(out.join(""));
-  return { original, text, map: Int32Array.from(map), lookalikes: words };
+  const lookalikes = stripped.length === 0 ? words : withStrippedWords(text, words, stripped);
+  const { flat, flatMap } = flatten(text);
+  return { original, text, map: Int32Array.from(map), lookalikes, flat, flatMap };
+}
+
+const WORD_CHAR = /[\p{L}\p{N}\p{M}']/u;
+
+/**
+ * The lookalike word spans plus the words holding a removed combining mark, sorted, each word once. `stripped` is in
+ * text order, so a position inside the last word found is skipped and each character is read at most once or twice.
+ */
+function withStrippedWords(text: string, words: [number, number][], stripped: number[]): [number, number][] {
+  const starts = new Set(words.map((w) => w[0]));
+  const out = [...words];
+  let lastEnd = -1;
+  for (const at of stripped) {
+    if (at < lastEnd) continue;
+    let s = at;
+    let e = at + 1;
+    while (s > 0 && WORD_CHAR.test(text[s - 1] as string)) s--;
+    while (e < text.length && WORD_CHAR.test(text[e] as string)) e++;
+    lastEnd = e;
+    if (!starts.has(s)) {
+      starts.add(s);
+      out.push([s, e]);
+    }
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+// A line that starts a new block, so a single line break before it is kept: a list item or a quoted line, a greeting
+// or a sign-off. Matched on the text right after the break.
+const NEW_BLOCK =
+  /^(?:[-*\u2022>]|\d{1,3}[.)][ \t]|(?:thanks|thank[ \t]+you|many[ \t]+thanks|cheers|regards|kind[ \t]+regards|best[ \t]+(?:wishes|regards)|all[ \t]+the[ \t]+best|warm(?:est)?[ \t]+(?:regards|wishes)|yours|sincerely|sent[ \t]+from|hi|hey|hello|dear|p\.?s)(?![\p{L}\p{N}])|(?:best|love)[ \t]*(?:[,!.]|$))/iu;
+
+/** See Prepared.flat. Linear: each character is read once, and NEW_BLOCK reads a bounded slice. */
+export function flatten(text: string): { flat: string; flatMap: Int32Array } {
+  const out: string[] = [];
+  const map: number[] = [];
+  const n = text.length;
+  let i = 0;
+  while (i < n) {
+    const c = text[i] as string;
+    if (c !== " " && c !== "\t" && c !== "\n") {
+      out.push(c);
+      map.push(i);
+      i++;
+      continue;
+    }
+    let j = i;
+    let breaks = 0;
+    while (j < n && (text[j] === " " || text[j] === "\t" || text[j] === "\n")) {
+      if (text[j] === "\n") breaks++;
+      j++;
+    }
+    const keep = breaks >= 2 || (breaks === 1 && j < n && NEW_BLOCK.test(text.slice(j, j + 24)));
+    out.push(keep ? "\n" : " ");
+    map.push(i);
+    i = j;
+  }
+  map.push(n);
+  return { flat: out.join(""), flatMap: Int32Array.from(map) };
+}
+
+/** A span [start, end) of Prepared.flat as a span of Prepared.text. */
+export function flatSpan(p: Prepared, start: number, end: number): [number, number] {
+  const s = p.flatMap[start] ?? p.text.length;
+  const e = end > start ? (p.flatMap[end - 1] ?? p.text.length - 1) + 1 : s;
+  return [s, e];
 }
 
 /** The original substring for a span [start, end) of the prepared text. */

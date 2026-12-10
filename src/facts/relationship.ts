@@ -154,7 +154,7 @@ export function findRelationships(text: string): RelMatch[] {
   for (const p of PATTERNS) {
     p.re.lastIndex = 0;
     for (const m of text.matchAll(p.re)) {
-      if (p.rejectBefore && p.rejectBefore.test(text.slice(Math.max(0, m.index - 20), m.index))) continue;
+      if (p.rejectBefore && p.rejectBefore.test(text.slice(Math.max(0, m.index - 20), m.index).replace(/\s+/g, " "))) continue;
       all.push({ type: p.type, start: m.index, end: m.index + m[0].length });
     }
   }

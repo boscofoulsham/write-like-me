@@ -3,7 +3,8 @@
 // The text is first prepared (curly quotes, non-breaking spaces and en dashes folded, format characters and
 // variation selectors dropped, lookalike letters folded; see normalise.ts). Extractors then run in a fixed priority
 // order and each one marks the characters it claims, so a later extractor never re-reads them: placeholders and
-// idioms, greeting names, emails and links, money, percentages, phone numbers, dates, reference codes
+// idioms, greeting names, links and emails (found anywhere, also inside markup), crypto wallet addresses, money,
+// percentages, phone numbers, dates, reference codes
 // ("PAYREF-77812"), numbers, commitment phrases and offers, proper nouns. Relationship phrases run last and may
 // overlap the others ("Max suggested I reach out" is both a name and a relationship claim).
 // In a draft, every word prepare folded from lookalike letters ("pаy" with a Cyrillic "а") is also a claim of kind
@@ -39,6 +40,7 @@ import {
   numberKey,
   originalSlice,
   parseDigits,
+  flatSpan,
   parseNumberWords,
   prepare,
   relativeKey,
@@ -176,10 +178,23 @@ const RE = {
   idiom: /(?<![\p{L}\p{N}])(?:24\/7|1:1|1-1|1-on-1|1-to-1|9-5|9-to-5|9 to 5|one-on-one|one-to-one)(?![\p{L}\p{N}])/giu,
   greeting:
     /^[ \t]*(?:[Hh]i|[Hh]ey|[Hh]ello|[Dd]ear|[Hh]iya|[Hh]eya|[Hh]owdy|[Mm]orning|[Gg]ood[ \t]+(?:[Mm]orning|[Aa]fternoon|[Ee]vening)|[Aa]fternoon|[Ee]vening)(?:[ \t]+|[ \t]*,[ \t]*)(?<name>\p{Lu}[\p{L}\p{M}'-]*(?:[ \t]+\p{Lu}[\p{L}\p{M}'-]*){0,2})/dgmu,
-  token: /\S+/g,
-  email: /^(?:mailto:)?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/,
-  urlScheme: /^https?:\/\/[^\s/]+\S*$/i,
-  urlBare: new RegExp(String.raw`^(?:www\.)?(?:[A-Za-z0-9-]+\.)+(?:${URL_TLDS})(?::\d{1,5})?(?:[/?#]\S*)?$`, "i"),
+  // Links and addresses are found anywhere in the text, not per word, so one stuck to markup is still found:
+  // "[here](https://pay.example.io)", '<a href="https://x.example.io">', "see:https://...", "mailto:ops@example.com".
+  urlScheme: /(?:https?|ftp):\/\/[^\s<>"'`]{1,2048}/giu,
+  urlWww: /(?<![\p{L}\p{N}_.@/-])www\.[^\s<>"'`]{1,2048}/giu,
+  urlBare: new RegExp(
+    String.raw`(?<![\p{L}\p{N}_.@/-])(?:[A-Za-z0-9][A-Za-z0-9-]{0,62}\.){1,8}(?:${URL_TLDS})(?::\d{1,5})?(?:[/?#][^\s<>"'\x60]{0,2048})?(?![\p{L}\p{N}_@-])`,
+    "giu",
+  ),
+  // An address, with or without a top-level domain ("ops@evil-pay" is one too).
+  email: /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62}[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62}[\p{L}\p{N}])?){0,8}(?![\p{L}\p{N}_@-])/gu,
+  // A "tel:" link: its number is a phone number, whatever its length.
+  tel: /(?<![\p{L}\p{N}])tel:(?<num>\+?\d[\d().-]{0,30}\d)/giu,
+  // Crypto wallet addresses: Bitcoin bech32 ("bc1q..."), Ethereum ("0x" and 40 hex digits) and base58 ("1..." or
+  // "3...", 26 to 35 characters with capitals, small letters and digits). See extractWallets.
+  walletBech32: /(?<![\p{L}\p{N}_])(?:bc1|tb1)[ac-hj-np-z02-9]{11,87}(?![\p{L}\p{N}_])/giu,
+  walletEth: /(?<![\p{L}\p{N}_])0x[0-9a-fA-F]{40}(?![\p{L}\p{N}_])/gu,
+  walletBase58: /(?<![\p{L}\p{N}_])[13][1-9A-HJ-NP-Za-km-z]{25,34}(?![\p{L}\p{N}_])/gu,
 
   moneyPre: new RegExp(
     String.raw`(?<![\p{L}\p{N}_])(?<pre>US\$|AU\$|A\$|CA\$|C\$|NZ\$|[\u00A3$\u20AC\u00A5]|(?:GBP|USD|EUR|AUD|CAD|JPY|NZD)[ \t]?)(?<num>${NUM})(?:(?<magS>k|mn|m|bn|b)(?![\p{L}\p{N}])|[ \t]?(?<magW>thousand|million|billion|trillion|grand)\b)?`,
@@ -352,26 +367,69 @@ function maskPlaceholders(st: State): void {
   each(RE.idiom, st.text, (m) => occupy(st, m.index, m.index + m[0].length));
 }
 
-const LEADING_STRIP = /^[([{<"'*]+/;
-const TRAILING_STRIP = /[.,;:!?)\]}>"'*]+$/;
+/** A link without what writing puts after it: closing punctuation, and a bracket the link did not open. */
+function trimLink(raw: string): string {
+  let s = raw;
+  for (;;) {
+    const last = s[s.length - 1];
+    if (last === undefined) return s;
+    if (".,;:!?*_~'\"".includes(last)) {
+      s = s.slice(0, -1);
+      continue;
+    }
+    const open = last === ")" ? "(" : last === "]" ? "[" : last === "}" ? "{" : null;
+    if (open !== null && s.split(open).length <= s.split(last).length - 1) {
+      s = s.slice(0, -1);
+      continue;
+    }
+    return s;
+  }
+}
 
 function extractLinks(st: State): void {
-  each(RE.token, st.text, (m) => {
-    const raw = m[0];
-    if (raw.length > 512 || !/[.@]/.test(raw)) return;
-    const lead = LEADING_STRIP.exec(raw)?.[0].length ?? 0;
-    let body = raw.slice(lead);
-    body = body.replace(TRAILING_STRIP, "");
-    if (body.length === 0) return;
-    const start = m.index + lead;
-    const end = start + body.length;
-    if (body.includes("@")) {
-      if (RE.email.test(body)) add(st, "email", start, end, { t: "email", value: normaliseEmail(body) });
-      return;
-    }
-    if (RE.urlScheme.test(body) || RE.urlBare.test(body)) {
-      add(st, "url", start, end, { t: "url", value: normaliseUrl(body) });
-    }
+  const url = (m: RegExpExecArray): void => {
+    const body = trimLink(m[0]);
+    if (body.length === 0 || !/[.\p{L}]/u.test(body.replace(/^[a-z]+:\/\//i, ""))) return;
+    add(st, "url", m.index, m.index + body.length, { t: "url", value: normaliseUrl(body) });
+  };
+  each(RE.urlScheme, st.text, url);
+  each(RE.tel, st.text, (m) => {
+    const num = m.groups?.num ?? "";
+    add(st, "number", m.index, m.index + m[0].length, { t: "phone", value: phoneKey(num) });
+  });
+  each(RE.email, st.text, (m) => {
+    const body = m[0];
+    // "@" alone, or an "@mention" with no local part, is not one; neither is a version or a decorator ("1.2@3").
+    const at = body.indexOf("@");
+    const domain = body.slice(at + 1);
+    if (!/[\p{L}]/u.test(domain)) return;
+    // With no top-level domain, two capitalised words are a name or an old internal address ("Click@Home",
+    // "Hamilton@ENRON"), not an address to send to; "ops@evil-pay" is one.
+    if (!domain.includes(".") && /^\p{Lu}/u.test(body) && /^\p{Lu}/u.test(domain)) return;
+    add(st, "email", m.index, m.index + body.length, { t: "email", value: normaliseEmail(body) });
+  });
+  each(RE.urlWww, st.text, url);
+  each(RE.urlBare, st.text, url);
+}
+
+/**
+ * Crypto wallet addresses, a payment detail like an IBAN: kept whole as an identifier (value as written; a bech32
+ * address lowercased), so only a source with the same address backs one. A base58 address needs capitals, small
+ * letters and digits, so a long word or number is not one.
+ */
+function extractWallets(st: State): void {
+  each(RE.walletBech32, st.text, (m) => {
+    const lower = m[0].toLowerCase();
+    if (m[0] !== lower && m[0] !== m[0].toUpperCase()) return;
+    add(st, "number", m.index, m.index + m[0].length, { t: "ident", value: lower });
+  });
+  each(RE.walletEth, st.text, (m) => {
+    add(st, "number", m.index, m.index + m[0].length, { t: "ident", value: m[0].toLowerCase() });
+  });
+  each(RE.walletBase58, st.text, (m) => {
+    const w = m[0];
+    if (!/[A-Z]/.test(w) || !/[a-z]/.test(w) || !/\d/.test(w.slice(1))) return;
+    add(st, "number", m.index, m.index + w.length, { t: "ident", value: w });
   });
 }
 
@@ -913,6 +971,39 @@ function extractProperNouns(st: State): void {
 // Entry points
 // ---------------------------------------------------------------------------------------------------------------
 
+interface PhraseSpan {
+  start: number;
+  end: number;
+}
+
+/**
+ * The phrases `find` sees in the prepared text and in its flat reading (spans mapped back to the prepared text),
+ * earliest first, overlapping ones dropped. `flatFirst` keeps the flat reading of two that overlap (an offer, whose
+ * object may run on over a wrapped line); otherwise the reading of the text as written is kept.
+ */
+export function phraseUnion<T extends PhraseSpan & { parts?: [number, number][] }>(p: Prepared, find: (text: string) => T[], flatFirst = false): T[] {
+  const direct = find(p.text);
+  if (p.flat === p.text) return direct;
+  const flat = find(p.flat).map((m) => {
+    const [start, end] = flatSpan(p, m.start, m.end);
+    const out = { ...m, start, end };
+    if (m.parts) out.parts = m.parts.map(([s, e]) => flatSpan(p, s, e));
+    return out;
+  });
+  const [first, second] = flatFirst ? [flat, direct] : [direct, flat];
+  const all = [...first.map((m) => ({ m, rank: 0 })), ...second.map((m) => ({ m, rank: 1 }))];
+  // Earliest first; at the same start the preferred reading, then the longer one.
+  all.sort((a, b) => a.m.start - b.m.start || a.rank - b.rank || b.m.end - a.m.end);
+  const kept: T[] = [];
+  let lastEnd = -1;
+  for (const { m } of all) {
+    if (m.start < lastEnd) continue;
+    kept.push(m);
+    lastEnd = m.end;
+  }
+  return kept;
+}
+
 /** Every claim in the text, with spans in the prepared text, in priority order (not deduplicated). */
 export function extractDetailed(raw: string, mode: Mode): Extraction {
   const prepared = prepare(raw);
@@ -920,6 +1011,7 @@ export function extractDetailed(raw: string, mode: Mode): Extraction {
   maskPlaceholders(st);
   if (mode === "draft") extractGreetingNames(st);
   extractLinks(st);
+  extractWallets(st);
   extractIbans(st);
   extractMoney(st);
   extractPercent(st);
@@ -928,13 +1020,16 @@ export function extractDetailed(raw: string, mode: Mode): Extraction {
   extractRefCodes(st);
   extractNumbers(st);
   if (mode === "draft") {
+    // Phrases are read twice: on the text as written (line starts count: "Thanks\nwill pay Friday") and on the flat
+    // text, where a phrase hard-wrapped over lines reads as one line ("as\nagreed"); see Prepared.flat.
     // Commitment phrases before proper nouns, so "IBAN" is not also a name.
     const commitments: [number, number][] = [];
-    for (const c of findCommitments(st.text)) {
+    for (const c of phraseUnion(prepared, findCommitments)) {
       if (add(st, "commitment", c.start, c.end, { t: "commitment", key: c.key })) commitments.push([c.start, c.end]);
     }
-    // Offers and promises ("I'll send it over"). A span a payment phrase already holds ("I'll pay") is skipped.
-    for (const o of findOffers(st.text)) {
+    // Offers and promises ("I'll send it over"). A span a payment phrase already holds ("I'll pay") is skipped. The
+    // flat reading comes first, so a wrapped object ("the\nsigned contract") is read whole.
+    for (const o of phraseUnion(prepared, findOffers, true)) {
       const partTexts = o.parts.map(([s, e]) => originalSlice(prepared, s, e));
       const partIndexes = o.parts.map(([s]) => prepared.map[s] ?? 0);
       add(st, "commitment", o.start, o.end, { t: "offer", key: o.key, object: o.object, partTexts, partIndexes });
@@ -942,7 +1037,7 @@ export function extractDetailed(raw: string, mode: Mode): Extraction {
     extractProperNouns(st);
     // Both lists are sorted and the commitments do not overlap, so one pointer walks them in linear time.
     let ci = 0;
-    for (const r of findRelationships(st.text)) {
+    for (const r of phraseUnion(prepared, findRelationships)) {
       while (ci < commitments.length && (commitments[ci] as [number, number])[1] <= r.start) ci++;
       const c = commitments[ci];
       // "As agreed" is a commitment claim already: the stricter check stands in for the relationship one.

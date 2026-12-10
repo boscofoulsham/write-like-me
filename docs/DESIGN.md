@@ -27,7 +27,8 @@ worse than sounding like AI, because the person is the one who sends it.
 4. **The fact checker** (`write-like-me facts`). Pulls every checkable claim out of a draft (numbers, money,
    percentages, dates, links, emails, proper nouns, relationship claims such as "as we discussed", and first-person
    promises and offers such as "I'll send it over") and reports the ones no trusted source backs. Only sources named
-   exactly `request`, `facts` or `memory` (optionally with `-<digits>`) are trusted; a lookalike name is refused. Any
+   `request`, `facts` or `memory` (any case, optionally with `-<digits>`) are trusted; a name that starts like one of
+   them is refused, and any other name is untrusted. Any
    other source, and any message pasted into the request and marked as one (quoted lines, an "On ... wrote:" line, a
    header block, a later greeting), is treated like the thread: it shows where a claim came from but never backs a
    payment, account, link or promise (`src/facts/sources.ts`). Links, emails, phone numbers, sums of money and account

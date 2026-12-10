@@ -21,7 +21,12 @@
 // - phone number: the same digits (an international "+44" form equals the same number written from "0").
 // - sort code, IBAN and reference code ("PAYREF-77812", "INV/2026/0042": 6 or more capitals and digits with both):
 //   the same characters, separators ignored.
-// - url and email: equal after normalising (no scheme, no "www.", no trailing slash, lowercase).
+// - url and email: equal after normalising (no scheme, no "www.", no trailing slash, lowercase). Both are found
+//   anywhere in the text, also stuck to markup ("[here](https://...)", '<a href="...">', "mailto:", "see:https://"),
+//   an address with no top-level domain ("ops@evil-pay") counts, and a full-width or ideographic dot is a dot. A
+//   "tel:" link is a phone number.
+// - crypto wallet address (bech32 "bc1...", "0x" and 40 hex digits, base58 "1..." or "3..."): the same address, like
+//   an IBAN; only the request backing one is confirmed with the person (request-only.ts).
 // - proper noun: a case-insensitive whole-word occurrence, possessives stripped and a trailing plural "s"
 //   tolerated. A multiword name must appear in sequence, or reordered around connectors only ("Oxford
 //   University" is backed by "University of Oxford").
@@ -56,24 +61,31 @@
 // address in the draft that the request backs and no other trusted source does is always listed by requestOnlyClaims
 // (request-only.ts): people rarely type these into a request, and it may have been copied from a pasted message, so
 // it is confirmed with the person. A request whose own words mention a payment or an approval also gets a warning
-// (pastedMessageWarning in sources.ts). verifyDraft applies all of this at once and says whether the draft may go out;
+// (pastedMessageWarning in sources.ts), and so does an untrusted source (the thread, a pasted message) that asks about
+// money or bank details, whatever the draft says (untrustedMoneyWarning). verifyDraft applies all of this at once and
+// says whether the draft may go out (a warning fails it too unless strict is false, as with the CLI's --no-strict);
 // checkFacts alone does not.
 //
 // Text is prepared before anything is matched (normalise.ts): format characters (zero-width, bidi, tag characters)
 // and variation selectors are removed, compatibility forms are folded (full-width digits, styled letters), and
 // lookalike letters inside Latin words (Cyrillic, Greek, IPA such as "ɑ", small capitals, Armenian, Cherokee) are
-// folded to Latin, so "As аgreed" with a Cyrillic "а" is still the commitment "As agreed". Each word in the draft written with lookalike letters is
-// also a claim of kind "lookalike" that no source backs: nobody types one, so it is always reported.
+// folded to Latin, so "As аgreed" with a Cyrillic "а" is still the commitment "As agreed". A combining mark on a Latin
+// letter is composed when it is an accent and removed otherwise ("appr\u0336ove" is "approve"). Each word in the draft
+// written with lookalike letters or a removed mark is also a claim of kind "lookalike" that no source backs: nobody
+// types one, so it is always reported. Phrases (commitments, offers, relationships, payment wording) are also read on
+// a flat copy of the text where a line break or any run of spaces inside a paragraph is one space (Prepared.flat), so a
+// phrase hard-wrapped over lines ("as\nagreed", "consider it\napproved") is still found; claims keep their original
+// line numbers.
 
 import type { Claim, ClaimKind, FactCheckResult, FactSource, SupportedClaim } from "../types.ts";
 import { claimsWithNorms, extractDetailed, type Norm } from "./extract.ts";
 import { originalSlice } from "./normalise.ts";
 import { indexOffers, unbackedParts, type OfferIndex } from "./offer.ts";
 import { requestOnlyClaims } from "./request-only.ts";
-import { pastedMessageWarning } from "./sources.ts";
-import { accountLike, backs, indexSources, type SourceIndex } from "./support.ts";
+import { mentionsMoney, pastedMessageWarning, UNTRUSTED_MONEY_WARNING } from "./sources.ts";
+import { accountLike, backs, indexSources, sourceSpecs, type SourceIndex } from "./support.ts";
 
-export { isTrustedSource, pastedMessageWarning, splitPasted } from "./sources.ts";
+export { isTrustedSource, pastedMessageWarning, splitPasted, UNTRUSTED_MONEY_WARNING } from "./sources.ts";
 export { requestOnlyClaims, requestOnlyMessage } from "./request-only.ts";
 
 /** The name of the source that holds the user's own request: the only source that backs a commitment phrase. */
@@ -220,8 +232,20 @@ function listed(xs: readonly string[]): string {
 // ---------------------------------------------------------------------------------------------------------------
 
 export interface VerifyOptions {
-  /** Also fail when the request's own words mention a payment or an approval (the CLI's --strict). */
+  /**
+   * Also fail on a warning: the request's own words mention a payment or an approval, or the message being replied
+   * to asks about money or bank details. True by default, as in the CLI (--no-strict turns it off there).
+   */
   strict?: boolean;
+}
+
+/**
+ * The warning to give when an untrusted source (a thread, or a message pasted into the request) asks about money or
+ * bank details (mentionsMoney in sources.ts), whatever the draft says; null otherwise. A payment-redirection scam
+ * starts there, and the person should confirm every detail before anything goes out.
+ */
+export function untrustedMoneyWarning(sources: FactSource[]): string | null {
+  return sourceSpecs(sources).some((s) => !s.trusted && mentionsMoney(s.source.text)) ? UNTRUSTED_MONEY_WARNING : null;
 }
 
 /** Everything the fact checker finds in a draft, and whether it may go out (see verifyDraft). */
@@ -230,31 +254,31 @@ export interface DraftVerdict extends FactCheckResult {
   requestOnly: SupportedClaim[];
   /** Thread-only claims to confirm with the person before sending (riskyThreadOnly). */
   riskyThreadOnly: SupportedClaim[];
-  /** The pasted-message warning (pastedMessageWarning), when there is one. */
+  /** The pasted-message warning (pastedMessageWarning) and the money warning (untrustedMoneyWarning), when given. */
   warnings: string[];
   /** Why each unbacked offer is not backed, when a trusted source offers something of its kind. */
   offerGaps: OfferGap[];
   /**
    * True when nothing needs the person: no unsupported claim, no risky thread-only claim, no request-only detail,
-   * and, with `strict`, no warning. The CLI exits 0 exactly when this is true.
+   * and, with `strict` (the default), no warning. The CLI exits 0 exactly when this is true.
    */
   ok: boolean;
 }
 
 /**
  * The fact checker's whole verdict on a draft: checkFacts, then the request-only rule (requestOnlyClaims), the thread
- * rule (riskyThreadOnly) and the pasted-message warning (pastedMessageWarning). `ok` is what the CLI's exit status
- * says (0 when true); with `strict` a warning fails it too. Use this, not checkFacts alone, to decide whether a draft
+ * rule (riskyThreadOnly), the pasted-message warning (pastedMessageWarning) and the money warning
+ * (untrustedMoneyWarning). `ok` is what the CLI's exit status says (0 when true); a warning fails it too unless
+ * `strict` is false (the CLI's --no-strict). Use this, not checkFacts alone, to decide whether a draft
  * may go out.
  */
 export function verifyDraft(draft: string, sources: FactSource[], options: VerifyOptions = {}): DraftVerdict {
   const { result, offerGaps } = checkDetailed(draft, sources);
   const requestOnly = requestOnlyClaims(draft, sources);
   const risky = riskyThreadOnly(result, draft);
-  const warning = pastedMessageWarning(sources);
-  const warnings = warning === null ? [] : [warning];
+  const warnings = [pastedMessageWarning(sources), untrustedMoneyWarning(sources)].filter((w): w is string => w !== null);
   const failed = result.unsupported.length > 0 || risky.length > 0 || requestOnly.length > 0;
-  const ok = !failed && !(options.strict === true && warning !== null);
+  const ok = !failed && !(options.strict !== false && warnings.length > 0);
   return { ...result, riskyThreadOnly: risky, requestOnly, warnings, offerGaps, ok };
 }
 

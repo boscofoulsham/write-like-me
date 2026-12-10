@@ -54,6 +54,11 @@ export interface SourceIndex {
   offerIndex: OfferIndex;
 }
 
+/** The offers a trusted source holds, read on the text as written and on its flat reading. */
+function sourceOffersBoth(text: string, flat: string): OfferObject[] {
+  return flat === text ? sourceOffers(text) : [...sourceOffers(flat), ...sourceOffers(text)];
+}
+
 function addValue(idx: SourceIndex, value: number): void {
   idx.numbers.add(numberKey(value));
   if (Number.isInteger(value) && value >= 1900 && value <= 2099) idx.years.add(value);
@@ -93,11 +98,13 @@ export function buildIndex({ source, trusted, request }: SourceSpec): SourceInde
     emails: new Set(),
     tokens: [],
     positions: new Map(),
-    relEvidence: relationshipEvidence(ex.prepared.text),
+    // Phrases are read on the text as written and on its flat reading (a phrase hard-wrapped over lines; see
+    // Prepared.flat in normalise.ts).
+    relEvidence: new Set([...relationshipEvidence(ex.prepared.text), ...relationshipEvidence(ex.prepared.flat)]),
     idents: new Set(),
     phones: new Set(),
-    commitments: request ? commitmentKeys(ex.prepared.text) : new Set(),
-    offers: own ? sourceOffers(ex.prepared.text) : [],
+    commitments: request ? new Set([...commitmentKeys(ex.prepared.text), ...commitmentKeys(ex.prepared.flat)]) : new Set(),
+    offers: own ? sourceOffersBoth(ex.prepared.text, ex.prepared.flat) : [],
     offerIndex: new Map(),
   };
   idx.offerIndex = indexOffers(idx.offers);

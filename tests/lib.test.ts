@@ -32,7 +32,9 @@ describe("library entry", () => {
     const v = lib.verifyDraft(draft, sources);
     expect(v.ok).toBe(false);
     expect(v.requestOnly.map((s) => s.claim.text)).toEqual(["£4,850", "41558812"]);
-    expect(lib.verifyDraft("Hi Lena, thanks! Bosco", sources).ok).toBe(true);
+    // The request names a payment, so the default (strict, as in the CLI) fails on its warning; --no-strict does not.
+    expect(lib.verifyDraft("Hi Lena, thanks! Bosco", sources).ok).toBe(false);
+    expect(lib.verifyDraft("Hi Lena, thanks! Bosco", sources, { strict: false }).ok).toBe(true);
   });
 
   it("runs verifyDraft from a plain Node script by package name", () => {

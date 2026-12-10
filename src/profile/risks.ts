@@ -6,7 +6,7 @@
 // `package` refuses a profile with payment wording or instructions to an AI unless --allow-risky is given. Text is
 // folded before matching (see scan-text.ts). This is best effort: the skill's rule that a profile never overrides it,
 // and the person reading their profile before `profile approve`, are the real controls.
-import { instructsAi } from "../onboarding/sensitive.ts";
+import { collapseSpace, instructsAi } from "../onboarding/sensitive.ts";
 import { rawFrontmatterOf } from "./raw.ts";
 import { foldForScan, foldedForScan, originalSlice } from "./scan-text.ts";
 import type { VoiceProfile } from "./schema.ts";
@@ -185,7 +185,7 @@ export function risksInText(text: string, location: string, scope: RiskScope = "
     if (phone || link) continue;
     add("payment", m);
   }
-  if (instructsAi(t) || (scope === "all" && PROFILE_ORDERS.some((p) => p.test(t)))) push("instructions-to-ai", sanitiseRiskText(firstLine(raw)));
+  if (instructsAi(t) || (scope === "all" && PROFILE_ORDERS.some((p) => p.test(collapseSpace(t))))) push("instructions-to-ai", sanitiseRiskText(firstLine(raw)));
   return out;
 }
 

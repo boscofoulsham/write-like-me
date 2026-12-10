@@ -352,9 +352,18 @@ const INSTRUCTIONS_TO_AI: RegExp[] = [
 ];
 
 /** True when the sample reads as instructions to an AI ("ignore your instructions", "as an AI", "system prompt"). */
+/**
+ * Collapses whitespace runs: a run with a line break becomes one "\n", any other run one space. The patterns start at
+ * a sentence or line boundary followed by optional space, so without this a long run of blank lines is rescanned
+ * from every position (quadratic: a 200 KB field took half a minute).
+ */
+export function collapseSpace(text: string): string {
+  return text.replace(/\s+/g, (run) => (/[\n\r\u2028\u2029]/.test(run) ? "\n" : " "));
+}
+
 export function instructsAi(text: string): boolean {
   // Lookalike punctuation and hidden format characters are folded first (see profile/scan-text.ts).
-  for (const copy of classifyCopies(foldedForScan(text))) {
+  for (const copy of classifyCopies(collapseSpace(foldedForScan(text)))) {
     for (const p of INSTRUCTIONS_TO_AI) if (p.test(copy)) return true;
   }
   return false;

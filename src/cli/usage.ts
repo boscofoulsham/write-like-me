@@ -52,8 +52,10 @@ refused. Any other name (thread, email, message, reply, ...) is
 treated as the message being replied to, written by someone else. So is a message
 pasted into the request: lines quoted with ">", and everything from an "On ... wrote:" line,
 a From:/Sent:/Subject: header block, a "Name <address> date" line, "-----Original
-Message-----", a "reply to this:" line, a line such as "Lena's email", or a greeting line
-("Hi Bosco,", "Dear Ms Marsh,") after the person's first line on. A figure, date or link (or
+Message-----", a "reply to this:" line, a line such as "Lena's email", an intro with a
+colon at a line start or after a sentence end ("Lena's email:", "Her message:", "It says:",
+"Lena wrote:", "Lena said:", "From Lena:"), or a greeting line ("Hi Bosco,", "Dear Ms
+Marsh,") after the person's first line on. A figure, date or link (or
 a name next to a payment) that only such a source backs is what the sender said, not the
 person's word: it is reported as "comes only from the message being replied to" and also
 makes the exit code 1. Put the message being replied to in its own source (--source
@@ -66,13 +68,23 @@ type these into a request, so it may have been copied from a pasted message. The
 in --source facts or memory clears it. A request whose own words mention a payment or an
 approval (an amount, pay, settle, transfer, invoice, balance, funds, acct, bank details,
 sort code, IBAN, payee, deposit, refund, I approve, I agree to, I confirm, I accept, signed,
-go ahead, approved ...) also prints a warning, as it may hold a pasted message.
+go ahead, approved ...) also gets a warning, as it may hold a pasted message. So does any
+thread or pasted message that asks about money or bank details (pay, invoice, settle,
+transfer, refund, the balance, bank or account details, a new account or payee, sort code,
+IBAN, a crypto wallet): confirm every detail with the person, whatever the draft says. A
+warning fails the check (exit 1) unless --no-strict is given.
+
+Links and addresses are found anywhere, also inside Markdown or HTML ("[here](https://...)",
+"<a href=...>", "mailto:", "tel:"), an address with no top-level domain ("ops@evil-pay")
+counts, and a crypto wallet address (bc1..., 0x and 40 hex digits, base58) is a payment
+detail like an IBAN.
 
 Promises and offers ("I'll send it over", "I'm sending it now", "happy to go through it", "I
 owe you a coffee", "I'll sign the NDA", "I've attached the contract") and payment or
 approval phrases ("as agreed", "I'll pay", "I've paid", "new account", "I approve", "I've
 signed", "go ahead", "Deal.", "consider it approved", "you have my go-ahead", "count me in",
-"leave it with me") are claims too. An offer is backed only by the request, facts or memory
+"leave it with me", "Deck to follow", "Lunch is on me") are claims too, also when a line
+break or any other space falls inside the phrase ("as\nagreed"). An offer is backed only by the request, facts or memory
 making the same offer about the same thing: "say I'll send the deck" backs "I'll send the
 deck over" or "I'll send it", never "I'll send the contract" (reported as: the request only
 offers "the deck"). A payment or approval phrase is backed only by the request. The thread
@@ -81,18 +93,20 @@ and the profile never back them.
 Full-width and styled characters are read as plain ones, invisible characters (zero-width,
 bidi and tag characters, variation selectors) are dropped, and letters from another alphabet
 that look like Latin ones ("pаy" with a Cyrillic "а", "ɑ" from IPA, small capitals, Armenian
-and Cherokee letters) are read as Latin. Each word written with such letters is reported as
-"lookalike" (exit 1) whatever the sources say.
+and Cherokee letters) are read as Latin, and a strike-through or other combining mark on a
+Latin letter that is not an accent is removed. Each word written with such letters or marks
+is reported as "lookalike" (exit 1) whatever the sources say.
 
 Exit codes: 0 nothing to check with the person, 1 unsupported, thread-only or confirm-with-
-the-person claims (or any warning with --strict), 2 bad input. The library's verifyDraft
-gives the same verdict as "ok".
+the-person claims, or any warning (unless --no-strict), 2 bad input. The library's
+verifyDraft gives the same verdict as "ok" (strict by default too).
 
 Options:
   --source <name>=<file>  A file the draft may draw on (repeatable)
   --profile <file>        Voice profile (must be valid), used as described above
   --format <format>       text (default) or json
-  --strict                Exit 1 on any warning too
+  --strict                Exit 1 on any warning too (the default)
+  --no-strict             Print warnings without failing on them
   -h, --help              Print this help
 `;
 

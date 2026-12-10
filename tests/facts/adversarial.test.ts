@@ -58,6 +58,24 @@ const SHAPES: Record<string, string> = {
   "percent": fill("1%"),
   "unicode": fill("£€\u2019\u00A0\u200B\u2014"),
   "realistic": fill(REALISTIC),
+  // Review round 7: links found anywhere, wallets, combining marks, the flat reading and the new phrasings.
+  "schemes glued": fill("https://"),
+  "markdown links": fill("[a](https://a.io/("),
+  "mailto glued": fill("mailto:a@b"),
+  "tel glued": fill("tel:1"),
+  "labels": fill("a-b."),
+  "base58 run": fill("1A2b"),
+  "hex run": fill("0x1"),
+  "bech32 run": fill("bc1q"),
+  "combining marks": fill("a\u0336"),
+  "accents": fill("e\u0301"),
+  "wrapped words": fill("as\n"),
+  "blank lines": fill("a\n \n"),
+  "sign-off lines": fill("Thanks\n"),
+  "to follow": fill("deck to follow "),
+  "on me": fill("lunch is on me "),
+  "comma will": fill("hey, will "),
+  "ill": fill("ill "),
 };
 
 describe("adversarial inputs run in linear time", () => {

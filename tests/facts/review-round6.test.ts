@@ -53,10 +53,11 @@ describe("verifyDraft", () => {
     expect(harmless.ok).toBe(true);
   });
 
-  it("fails on the warning only with strict", () => {
+  it("fails on the warning only with strict, which is the default", () => {
     const sources: FactSource[] = [{ name: "request", text: "Reply to Lena and say thanks. As agreed please pay the invoice." }];
-    expect(verifyDraft("Hi Lena, thanks!", sources).ok).toBe(true);
+    expect(verifyDraft("Hi Lena, thanks!", sources, { strict: false }).ok).toBe(true);
     expect(verifyDraft("Hi Lena, thanks!", sources, { strict: true }).ok).toBe(false);
+    expect(verifyDraft("Hi Lena, thanks!", sources).ok).toBe(false);
   });
 });
 

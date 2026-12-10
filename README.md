@@ -22,14 +22,14 @@ Same request, same facts, same model (Claude Sonnet). Alex is a fictional founde
 
 ## Results on held-out tasks
 
-A separate agent that never saw the skill wrote 18 tasks blind ([its brief](evals/tasks/WRITER-BRIEF.md)). With 3 personas and 3 runs each, that is 54 blind A/B pairs per comparison. Claude Code subagents wrote the drafts (Sonnet) and judged them (Opus), with no API calls.
+A separate agent that never saw the skill wrote 18 tasks blind ([its brief](evals/tasks/WRITER-BRIEF.md)). That is 6 tasks for each of 3 personas, each run 3 times: 54 blind A/B pairs per comparison. Claude Code subagents wrote the drafts (Sonnet) and judged them (Opus), with no API calls.
 
 There are three comparisons, each its own run:
 - the skill against the plain agent;
 - the skill against the same profile without the skill;
 - the skill against the plain agent again, with profiles that `profile build` made from each person's samples and nobody edited. This tests the onboarding path end to end.
 
-Full reports: `node src/cli.ts evals report --run evals/runs/test-plain-2026-12-10.json`, and the same for `test-profile-` and `test-autoprofile-2026-12-10.json`.
+In the built-profile run one writer put three plain answers in the wrong files; those three were written again by a fresh writer and re-judged (the run's notes say so), and `evals score` now refuses misplaced answers. Full reports: `node src/cli.ts evals report --run evals/runs/test-plain-2026-12-10.json`, and the same for `test-profile-` and `test-autoprofile-2026-12-10.json`.
 
 **Does it sound like the person?** The judge saw real messages by the person and had to say which draft they wrote. "Reads more like AI" is a second question in the same judge call, so the two are not independent.
 
@@ -115,7 +115,7 @@ The skill is [skills/write-like-me/SKILL.md](skills/write-like-me/SKILL.md). It 
   cp -R skills/write-like-me ~/.claude/skills/
   cp private/jamie.md ~/.claude/skills/write-like-me/profile.md   # your profile from the quick start
   ```
-- **Claude apps**: `node src/cli.ts package --profile private/jamie.md --out dist/write-like-me.skill`, then upload the `.skill` file as a skill. A package with a profile holds your samples, so keep it private; without `--profile` it is safe to share.
+- **Claude apps**: `node src/cli.ts package --profile private/jamie.md --out dist/write-like-me.skill`, then upload the `.skill` file as a skill. The package is a zip in the Agent Skills layout, checked by tests, but the upload itself has not been tested in every Claude app. A package with a profile holds your samples, so keep it private; without `--profile` it is safe to share.
 - More in [docs/install.md](docs/install.md).
 
 No profile yet? Ask the agent to learn how you write. It offers a ladder: your sent mail (through whatever Gmail tool it has) and your LinkedIn data export, approved drafts from a memory store, or pasted messages. See [docs/onboarding.md](docs/onboarding.md).
@@ -174,11 +174,11 @@ CI runs the deterministic suite through [markscheme](https://github.com/boscofou
 - **Two of the three people are fictional.** Their profiles and held-out judge samples were written by one subagent, so style match for them partly measures "matches the profile's author". Bosco is real, but his profile and his 2 judge samples are texts he approved, most first drafted with an agent and then edited by him, rather than hand-typed messages. His results are the weakest evidence here.
 - **The skill still fails sometimes.** After audit, 3, 7 and 2 skill drafts still invented something: unmade promises ("I'll make sure it is included", "Happy to go through it on the call"), claims about Bosco's own background ("I'm in operations already"), and market claims. It mentioned slightly fewer required facts in two runs (113 against 115, 112 against 114 of 117), and in 5 or 6 of the 18 gap-task drafts it still did not ask.
 - **The skill's own check loop is not what was measured.** Generators followed the skill as written instructions but could not run the CLI, so the `check` and `facts` rewrite loop in the skill was not part of these runs.
-- **Some fixes wait for the next eval run.** Any change to the skill's text makes every held-out run stale, so three reviewer requests are not in the skill yet: put a pasted message in a `thread` source, run `facts` with `--strict`, and never run `profile approve` for the person. [docs/onboarding.md](docs/onboarding.md) already says the last, but the CLI cannot tell who runs it. They go in with the next full run.
+- **Some fixes wait for the next eval run.** Any change to the skill's text makes every held-out run stale, so two reviewer requests are not in the skill text yet: put a pasted message in a `thread` source, and never run `profile approve` for the person. [docs/onboarding.md](docs/onboarding.md) already says the second, but the CLI cannot tell who runs it. (A third, running `facts` strictly, needed no skill change: `facts` is now strict by default.) They go in with the next full run.
 - **Some scorers changed after the first held-out run.** The `asks-about` scorer and the fact checker were fixed after the first held-out run showed false results. The skill itself was not changed because of held-out results, and every number here comes from runs made after those fixes.
 - **The tell checker did not decide the results.** It found no error-level tell in any draft in any run, so the "reads less like AI" result comes from the judges, not from removing listed tells.
-- **The fact checker sees promises but not market claims.** Re-run over the stored drafts (drafts and verdicts unchanged), it flags a draft with an unsupported claim in 18 plain against 1 skill draft, 12 profile-only against 1, and 17 plain against 3. Nearly every promise the auditors marked as invented is in a flagged draft; the misses we found are a conditional ("if I could send you a short update") and "Can I send you my CV?", which the person's template backs. It cannot see an invented market claim or meeting detail in plain words. On the 469 human texts it finds 69 promises; a hand read found 3 that are not real promises. It was changed after the held-out runs, but it only scores the stored drafts.
-- **The fact checker is heuristic.** It works from word lists and patterns, so a promise phrased a new way can get past it, and each review round has added phrasings. Only sources named exactly `request`, `facts` and `memory` are trusted. A marked paste in the request (quoted lines, a header, "On ... wrote:", a later greeting) is split off, but an unmarked paste can pass as your own words, so put a pasted message in a separate `thread` source.
+- **The fact checker sees promises but not market claims.** Re-run over the stored drafts (drafts and verdicts unchanged), it flags a draft with an unsupported claim in 18 plain against 1 skill draft, 12 profile-only against 1, and 17 plain against 3. Against the audited labels it flags 18 of the 31 drafts that invented something in the plain run, 13 of 31 in the profile run and 15 of 25 in the built-profile run, and 6 drafts the auditors passed (1, 0 and 5). Nearly every invented promise is in a flagged draft; the misses we found are a conditional ("if I could send you a short update") and "Can I send you my CV?", which the person's template backs. Most of the rest are market claims and meeting details in plain words, which it cannot see. On the 469 human texts it finds 70 promises; a hand read found 3 that are not real promises. It was changed after the held-out runs, but it only scores the stored drafts.
+- **The fact checker is heuristic.** It works from word lists and patterns, so a promise phrased a new way can get past it, and each review round has added phrasings. Only sources named `request`, `facts` or `memory` (any case, optionally `-<digits>`) are trusted, and `facts` and `memory` skip the confirm-with-the-person check, so only the person's own words belong there. A marked paste in the request (quoted lines, a header, "On ... wrote:", a later greeting) is split off, but an unmarked paste can pass as your own words, so put a pasted message in a separate `thread` source.
 - **The anonymiser is heuristic too.** Its known gaps (lower-case names, names that are also words, identifying someone by context) are listed in [docs/onboarding.md](docs/onboarding.md). Read the profile before you save it.
 - **Onboarding was run once on real mail.** One run on 15 real sent emails found five defects (now fixed with tests). The LinkedIn path is tested only on fixture exports.
 - **The personal-data check in CI needs a secret.** CI scans the files and the whole history of every branch on every push. The personal terms come from the `WLM_DENYLIST` secret, passed only on pushes to main, and it is not set yet. Until it is, CI checks only for phone numbers and email addresses.
@@ -186,7 +186,7 @@ CI runs the deterministic suite through [markscheme](https://github.com/boscofou
 ## Development
 
 ```bash
-npm run check                      # typecheck, lint, 2,400+ tests
+npm run check                      # typecheck, lint, 2,500+ tests
 node src/cli.ts tells --write      # regenerate the skill's tell list
 node src/cli.ts evals --help       # prepare, judge-prepare, score, report, gate
 ```

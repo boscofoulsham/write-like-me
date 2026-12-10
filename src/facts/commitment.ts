@@ -11,7 +11,8 @@
 //   where a scam puts the wording), not the facts, not the profile. A draft that needs one of these phrases and has no matching request is reported, so the agent asks.
 // - The phrases are matched as written, not loosely: "as agreed" and "as discussed" (not "as we discussed", which
 //   is an ordinary relationship claim and, when only the thread backs it, a risky thread-only claim instead),
-//   "I confirm" (not "can I confirm"), "I'll pay" / "I will pay", any form of "transfer", "sort code", "account
+//   "I confirm" (not "can I confirm"), "I'll pay" / "I will pay" (also "ill pay" typed without the apostrophe), any
+//   form of "transfer", "sort code", "account
 //   number", "IBAN" and "new bank details" (also "new details", "updated"/"changed" and "banking"/"payment"/
 //   "account" details). "I'll pay" also covers "I'll settle" and "I'll remit", and "will pay / settle / remit"
 //   with no subject at the start of a clause ("Yes, will settle the balance"). Past payments and approvals too:
@@ -104,7 +105,7 @@ const PATTERNS: readonly CommitmentPattern[] = [
   // "I'll pay", "I will settle the balance", "I'll remit": not "I'll settle in" or "settle for less".
   {
     key: "i will pay",
-    re: /\bI(?:'ll|[ \t]+will|[ \t]+shall)[ \t]+(?:now[ \t]+|then[ \t]+|also[ \t]+|just[ \t]+)?(?:pay|remit|settle(?![ \t]+(?:in|into|down|for|on|back)\b))\b/gi,
+    re: /\b(?:I(?:'ll|[ \t]+will|[ \t]+shall)|ill)[ \t]+(?:now[ \t]+|then[ \t]+|also[ \t]+|just[ \t]+)?(?:pay|remit|settle(?![ \t]+(?:in|into|down|for|on|back)\b))\b/gi,
   },
   {
     key: "i will pay",
@@ -170,7 +171,8 @@ const PATTERNS: readonly CommitmentPattern[] = [
   // (an offer, offer.ts) or "if we go ahead".
   { key: "go ahead", re: /\bgo[ \t]+ahead\b(?![ \t]+and\b)/gi, rejectBefore: NOT_GO_AHEAD_BEFORE },
   // "Deal." or "Deal!" as a sentence of its own, and "it's a deal".
-  { key: "deal", re: /(?<=^|[.!?,][ \t]{1,3}|\n[ \t]{0,3})deal(?=[ \t]*[.!]|[ \t]*$)/gim },
+  // On a line of its own, the next line is blank or starts a new sentence: "a good\ndeal\nfor us" is a wrapped line.
+  { key: "deal", re: /(?<=^|[.!?,][ \t]{1,3}|\n[ \t]{0,3})(?:[Dd]eal|DEAL)(?=[ \t]*[.!]|[ \t]*$|[ \t]*\n[ \t]*(?:\n|\p{Lu}|$))/gu },
   { key: "deal", re: /\b(?:it's|that's|it[ \t]+is|that[ \t]+is)[ \t]+a[ \t]+deal\b/gi },
 ];
 
@@ -187,7 +189,8 @@ export function findCommitments(text: string): CommitmentMatch[] {
     p.re.lastIndex = 0;
     for (const m of text.matchAll(p.re)) {
       const back = text.slice(Math.max(0, m.index - 24), m.index);
-      if (p.rejectBefore && p.rejectBefore.test(back)) continue;
+      // A question or a condition over a line break is still one ("can\nI confirm").
+      if (p.rejectBefore && p.rejectBefore.test(back.replace(/\s+/g, " "))) continue;
       if (p.requireBefore && !p.requireBefore.test(back)) continue;
       all.push({ key: p.key, start: m.index, end: m.index + m[0].length });
     }

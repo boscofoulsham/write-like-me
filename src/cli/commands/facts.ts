@@ -20,6 +20,7 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
       profile: { type: "string" },
       format: { type: "string" },
       strict: { type: "boolean" },
+      "no-strict": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
     HINT,
@@ -58,12 +59,14 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
   const draftPath = positionals[0] as string;
   const draft = await readInput(draftPath, ctx.io);
   refuseBinary(draft.label, draft.text);
-  const strict = values.strict === true;
+  // Strict is the default (a warning fails the check too), as in verifyDraft; --no-strict prints warnings only.
+  if (values.strict === true && values["no-strict"] === true) throw new UsageError("--strict and --no-strict cannot both be given", HINT);
+  const strict = values["no-strict"] !== true;
   // Every rule at once: unsupported claims, payment details only the request backs (they may come from a pasted
   // message), risky claims only the message being replied to backs, and the pasted-message warning. The exit status is
   // the library's verdict.
   const v = verifyDraft(draft.text, sources, { strict });
-  for (const warning of v.warnings) ctx.io.err(`${strict ? "Error (--strict)" : "Warning"}: ${warning}\n`);
+  for (const warning of v.warnings) ctx.io.err(`${strict ? "Error (strict)" : "Warning"}: ${warning}\n`);
 
   if (format === "json") {
     const { claims, supported, unsupported, threadOnly, riskyThreadOnly, requestOnly, warnings, offerGaps, ok } = v;

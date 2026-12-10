@@ -9,7 +9,12 @@
 //   the same with "we"; "I can" / "I could" (only for verbs that offer something, not ones that state an ability,
 //   so "I can write Python" is not an offer); "(I'm / I'd be / I'll be) happy / glad / delighted / willing to";
 //   "I'd love / like to" (deliverables only: send, introduce, invite, walk through, bring, buy); "let me"; "I owe
-//   you"; "I promise / commit / undertake to". A negation ("I'll never", "I will not") or a subordinate "can" ("so we
+//   you"; "I promise / commit / undertake to"; "ill", "im" and "ive" typed without the apostrophe ("ill send it",
+//   only with an action verb right after, so "I was ill, call me" and "ill health" are not); a bare "will" at the
+//   start of a clause or after a comma with no other subject ("hey rhea, will send it", not "she called, will send
+//   it"). Also "<thing> to follow" at the start of a clause ("Deck to follow.", "More details to follow shortly"; not
+//   "easy to follow" or "a hard act to follow") as a send, and "lunch / dinner / the next round is on me" (also "my
+//   treat") as a promise to buy. A negation ("I'll never", "I will not") or a subordinate "can" ("so we
 //   can send", "if I can help") is not an offer.
 // - Approvals are a verb group of their own: sign (not "sign up", "sign in", "sign out", or "sign off" without an
 //   object or "on"), countersign, approve, agree (not "agree with"), accept, authorise / authorize, endorse, ratify,
@@ -27,8 +32,8 @@
 //   prepositions and time words ("tomorrow", "next week"), and stopping at a new clause ("when", "once", "if", "I").
 //   A pronoun ("it", "that", "them", "anything") or nothing at all is an unnamed object.
 // - Generic sign-offs are never offers: "let me know if you have any questions", "happy to help", "look forward to
-//   hearing from you", "speak soon", "I'll keep you posted", "I'll let you know", "talk to you soon", "see you
-//   there". "help", "keep", "know", "talk", "speak", "chat", "meet" and "see" are not in the verb list.
+//   hearing from you", "speak soon", "I'll keep you posted" (kept out on purpose: it promises nothing in particular),
+//   "I'll let you know", "talk to you soon", "see you there". "help", "keep", "know", "talk", "speak", "chat", "meet" and "see" are not in the verb list.
 // - A draft offer is supported only by a trusted source (the request, the user's facts or memory; never the
 //   profile or the thread) that holds an offer of the same group ("say I'll send", "tell her I'll share it", "I'll
 //   send", "offer to send", "mention I can share", "promised to send", "I'd send", and for approvals and attachments
@@ -46,8 +51,9 @@
 //   way", "You'll have it by Friday", "Here's the contract") is not found, and a verb outside the list ("I'll make
 //   dinner") is not an offer. Progressive forms are read for send verbs only: "I'm booking the room" or "I'm
 //   checking with Sam" is missed, and so is "I'm emailing to ask" (left out on purpose: it is usually the message
-//   itself). "Sending ..." needs "over" or "now" in its sentence, so "Sending the contract tomorrow." is missed, and
-//   "get ... to you" without "over" or "across" ("I'll get it to you Friday") is missed. Past and present approvals
+//   itself). "Sending ..." needs "over" or "now" in its sentence, so "Sending the contract tomorrow." is missed.
+//   "get ... to you" is found for a pronoun after "to" ("I'll get the deck to you", "get it to them"), not a name
+//   ("I'll get it to Sam"). Past and present approvals
 //   ("I've signed", "go ahead", "Deal.") are payment and agreement phrases in commitment.ts, not offers. Each listed part of an object needs its own backing, so "I'll send the deck and the contract" is
 //   not backed by "say I'll send the deck", but within one part one word in common is enough ("the signed contract"
 //   is backed by "send the contract").
@@ -84,6 +90,7 @@ export interface OfferObject {
 
 type Trigger =
   | "will"
+  | "ill"
   | "bare-will"
   | "can"
   | "happy"
@@ -149,7 +156,7 @@ const LOVE_KEYS: ReadonlySet<string> = new Set(["send", "intro", "invite", "walk
 const FILLERS: ReadonlySet<string> = new Set([
   "also", "just", "then", "now", "definitely", "happily", "gladly", "quickly", "soon", "first", "probably",
   "certainly", "absolutely", "personally", "simply", "still", "really", "very", "more", "than", "def", "always",
-  "too", "of", "course", "both", "all", "maybe", "perhaps", "hopefully", "separately", "properly",
+  "too", "of", "course", "both", "all", "maybe", "perhaps", "hopefully", "separately", "properly", "possibly", "sure",
 ]);
 
 /** -ing forms for "I'll be sending": the base form with a final silent e dropped, or a final consonant doubled. */
@@ -242,6 +249,11 @@ function verbPhrase(
       // "I'll get the documents over to you", "get it across to Sam": an object between, then "over/across to".
       const k = within(words, i + 2, 5, "over", "across", "round");
       if (k >= 0 && words[k + 1]?.w === "to") return { key: "send", last: i, used: [i, k] };
+      // "I'll get the deck to you", "get it to them by Friday": not "get used to you" or "get back to you".
+      const t = within(words, i + 2, 5, "to");
+      if (t >= 0 && next !== "used" && next !== "back" && next !== "in" && TO_WHOM.has(words[t + 1]?.w ?? "")) {
+        return { key: "send", last: i, used: [i, t] };
+      }
     }
     // falls through
     case "come":
@@ -334,6 +346,8 @@ function verbPhrase(
   return { key: verb.key, last: i };
 }
 
+/** Who "get ... to" delivers to: "I'll get the deck to you". */
+const TO_WHOM: ReadonlySet<string> = new Set(["you", "him", "her", "them", "us", "everyone", "y'all"]);
 const SPEECH_VERBS: ReadonlySet<string> = new Set(["share", "add", "mention", "tell", "confirm", "flag", "raise"]);
 /** Words after "mention that" that make "that" the object ("mention that to Sam", "add that in"). */
 const AFTER_THAT_OBJECT: ReadonlySet<string> = new Set(["to", "with", "in", "into", "on", "at", "too", "as", "when", "once", "later", "over", "along", "across", "for", "by", "tomorrow", "today", "soon", "now", "then"]);
@@ -456,13 +470,16 @@ const TRIGGERS: readonly { re: RegExp; trigger: Trigger }[] = [
     trigger: "will",
     re: new RegExp(String.raw`${B}(?:I|we)(?:'ll|${S}will|${S}shall|'m${S}going${S}to|'re${S}going${S}to|${S}am${S}going${S}to|${S}are${S}going${S}to|${S}(?:promise|commit|undertake)${S}to)(?=[ \t])`, "giu"),
   },
-  // "I'm sending you the deck", "we're just attaching it" (a send verb in -ing form only; see readOffer).
-  { trigger: "progressive", re: new RegExp(String.raw`${B}(?:I|we)(?:'m|'re|${S}am|${S}are)(?=[ \t])`, "giu") },
+  // "ill send the range later": "I'll" typed without the apostrophe, as in lowercase chat. Only when an action verb
+  // follows with no comma between ("ill send", not "I was ill, call me" or "ill health").
+  { trigger: "ill", re: new RegExp(String.raw`${B}[Ii]ll(?=[ \t])`, "gu") },
+  // "I'm sending you the deck", "we're just attaching it" (a send verb in -ing form only; see readOffer); also "im".
+  { trigger: "progressive", re: new RegExp(String.raw`${B}(?:(?:[Ii]|[Ww][Ee])(?:'[mM]|'[rR][eE]|${S}[aA][mM]|${S}[aA][rR][eE])|[Ii]m)(?=[ \t])`, "gu") },
   // "Sending the signed contract over now.": at the start of a sentence, with "over" or "now" later in it ("Attaching
   // ..." needs neither).
   { trigger: "sending", re: new RegExp(String.raw`${B}(?:sending|attaching|sharing|forwarding|resending)(?=[ \t])`, "giu") },
   // "I've attached the contract", "we have enclosed the invoice" (attached and enclosed only; see readOffer).
-  { trigger: "have", re: new RegExp(String.raw`${B}(?:I|we)(?:'ve|${S}have)(?=[ \t])`, "giu") },
+  { trigger: "have", re: new RegExp(String.raw`${B}(?:(?:[Ii]|[Ww][Ee])(?:'[vV][eE]|${S}[hH][aA][vV][eE])|[Ii]ve)(?=[ \t])`, "gu") },
   // "will send you the range separately" (no subject), "I'm pulling it together and will send it over".
   { trigger: "bare-will", re: new RegExp(String.raw`${B}will(?=[ \t])`, "giu") },
   { trigger: "can", re: new RegExp(String.raw`${B}(?:I|we)${S}(?:can|could)(?=[ \t])`, "giu") },
@@ -509,6 +526,8 @@ const SENTENCE_START = /(?:^|[.!?\n][ \t"')\]]*)$/;
 // The start of a clause whose subject is left out: the start of the text or a line, a sentence end, or a joining
 // word ("and will send", "then will").
 const CLAUSE_START = /(?:^|[.!?;:\n][ \t"')\]]*|(?:^|[ \t,])(?:and|then|but|so|also)[ \t]+)$/i;
+// After a comma: "hey rhea, will send the range later", "Thanks Sam, will do the intro".
+const AFTER_COMMA = /,[ \t]*$/;
 const FIRST_PERSON = /(?<![\p{L}'])(?:I|I'm|I've|I'd|we|we're|we've|we'd)(?![\p{L}'])/giu;
 const OTHER_SUBJECT = /(?<![\p{L}'])(?:you|he|she|they|it|who|which|that|this|there)(?![\p{L}'])/giu;
 
@@ -519,13 +538,19 @@ const OTHER_SUBJECT = /(?<![\p{L}'])(?:you|he|she|they|it|who|which|that|this|th
  */
 function writerIsSubject(text: string, start: number): boolean {
   const back = text.slice(Math.max(0, start - 120), start);
-  if (!CLAUSE_START.test(back)) return false;
+  const comma = AFTER_COMMA.test(back);
+  if (!CLAUSE_START.test(back) && !comma) return false;
   const cut = Math.max(back.lastIndexOf("."), back.lastIndexOf("!"), back.lastIndexOf("?"), back.lastIndexOf("\n"));
   const sentence = back.slice(cut + 1);
   if (sentence.trim() === "") return true;
   let lastFirst = -1;
   for (const m of sentence.matchAll(FIRST_PERSON)) lastFirst = m.index;
-  if (lastFirst < 0) return false;
+  // "hey rhea, will send it": after a comma with no subject before it in the sentence, the writer is the subject.
+  // "she called, will send it" has one, so it is not.
+  if (lastFirst < 0) {
+    OTHER_SUBJECT.lastIndex = 0;
+    return comma && !OTHER_SUBJECT.test(sentence);
+  }
   for (const m of sentence.matchAll(OTHER_SUBJECT)) if (m.index > lastFirst) return false;
   return true;
 }
@@ -749,8 +774,10 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
       const start = m.index;
       const end = start + m[0].length;
       const back = text.slice(Math.max(0, start - 24), start);
-      if (trigger === "can" && SUBORDINATE_BEFORE.test(back)) continue;
-      if (trigger === "will" && DOUBT_BEFORE.test(back)) continue;
+      // A negation, a doubt or a subordinate clause over a line break still counts ("not sure\nI'll").
+      const folded = back.replace(/\s+/g, " ");
+      if (trigger === "can" && SUBORDINATE_BEFORE.test(folded)) continue;
+      if ((trigger === "will" || trigger === "ill") && DOUBT_BEFORE.test(folded)) continue;
       if (trigger === "bare-will" && !writerIsSubject(text, start)) continue;
       if (trigger === "imperative" && !IMPERATIVE_BEFORE.test(back)) continue;
       if (trigger === "sending") {
@@ -764,7 +791,7 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
         all.push({ key: found.key, ...readObject(copy, found), start, end: (words[found.last] as Word).e });
         continue;
       }
-      if (NEGATED_BEFORE.test(back)) continue;
+      if (NEGATED_BEFORE.test(folded)) continue;
       const words = wordsAfter(text, end);
       if (trigger === "owe") {
         // "I owe you a coffee" is a promise; "I owe you one", "an apology" or "thanks" is a thank-you.
@@ -773,6 +800,7 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
         all.push({ key: "buy", ...readObject(words, { key: "buy", head: -1, last: -1, used: [] }), start, end });
         continue;
       }
+      if (trigger === "ill" && (words[0] === undefined || words[0].comma)) continue;
       const found = readOffer(words, trigger, lenient);
       if (!found) continue;
       let read = readObject(words, found);
@@ -790,6 +818,7 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
       }
     }
   }
+  all.push(...toFollow(text), ...onMe(text));
   all.sort((a, b) => a.start - b.start || b.end - a.end);
   const out: OfferMatch[] = [];
   let lastEnd = -1;
@@ -797,6 +826,61 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
     if (o.start < lastEnd) continue;
     out.push(o);
     lastEnd = o.end;
+  }
+  return out;
+}
+
+// "Deck to follow.", "More details to follow shortly", "Signed contract to follow by Friday": a send promised with no
+// subject. The words before "to follow" are 1 to 4 words starting a clause, and the clause ends right after it (or
+// after a time word). Not "easy to follow", "a hard act to follow", "steps to follow:".
+const TO_FOLLOW = /(?<![\p{L}\p{N}'])to[ \t]+follow(?![\p{L}])/giu;
+const TO_FOLLOW_AFTER =
+  /^(?:[ \t]+(?:shortly|soon|later|tomorrow|today|tonight|asap|separately|next[ \t]+week|this[ \t]+week|by[ \t]+[\p{L}\p{N}]+|on[ \t]+[\p{L}\p{N}]+|in[ \t]+a[ \t]+(?:bit|moment|minute|sec|second|while)))?[ \t]*(?:[.!,;)\n]|$)/iu;
+const TO_FOLLOW_BEFORE = /(?:^|[.!?;:(,\n\u2014-])[ \t"'*]*((?:[\p{L}][\p{L}'-]*[ \t]+){1,4})$/u;
+const NOT_FOLLOWED: ReadonlySet<string> = new Set([
+  "easy", "easier", "hard", "harder", "tough", "difficult", "simple", "simpler", "clear", "clearer", "act", "example",
+  "lead", "rule", "rules", "step", "steps", "path", "advice", "guidelines", "guidance", "process", "suit", "trend",
+  "footsteps", "account", "accounts", "story", "plan", "procedure", "how", "what", "which", "who", "where", "nothing",
+  "something", "much", "lot", "lots", "plenty", "less", "is", "are", "was", "were", "be", "been", "i", "you",
+  "he", "she", "it", "we", "they", "me", "him", "her", "them", "us", "want", "wants", "need", "needs", "like", "have",
+  "has", "had", "going", "tried", "try", "trying", "decided", "chose", "asked", "told", "able", "unable",
+  "used", "hope", "people", "team", "everyone", "anyone", "someone", "list", "order", "instructions", "fun", "worth",
+]);
+const FOLLOW_DETERMINERS: ReadonlySet<string> = new Set(["the", "my", "our", "a", "an", "more", "full", "further", "final", "rest", "of", "all"]);
+
+function toFollow(text: string): OfferMatch[] {
+  const out: OfferMatch[] = [];
+  TO_FOLLOW.lastIndex = 0;
+  for (const m of text.matchAll(TO_FOLLOW)) {
+    const end = m.index + m[0].length;
+    if (!TO_FOLLOW_AFTER.test(text.slice(end, end + 40))) continue;
+    const back = TO_FOLLOW_BEFORE.exec(text.slice(Math.max(0, m.index - 80), m.index));
+    const phrase = back?.[1];
+    if (!back || phrase === undefined) continue;
+    const from = m.index - phrase.length;
+    const words = [...phrase.matchAll(WORDS)].map((w) => ({ w: w[0].toLowerCase(), s: from + w.index, e: from + w.index + w[0].length }));
+    if (words.some((w) => NOT_FOLLOWED.has(w.w))) continue;
+    const content = words.filter((w) => !FOLLOW_DETERMINERS.has(w.w));
+    const first = content[0];
+    const last = content[content.length - 1];
+    if (!first || !last) continue;
+    const start = (words[0] as { s: number }).s;
+    out.push({ key: "send", object: content.map((w) => foldWord(w.w)), parts: [[start, last.e]], start, end });
+  }
+  return out;
+}
+
+// "Lunch is on me next time", "the next round's on us", "dinner is my treat": a promise to pay for a meal or a round.
+const ON_ME =
+  /(?<![\p{L}])(?:(?:the|next|this|that)[ \t]+){0,2}(?<what>lunch|dinner|coffees?|drinks?|breakfast|brunch|beers?|round|pints?|bill|tab|meal|food|dessert)(?:[ \t]+next[ \t]+time)?(?:[ \t]+(?:is|are|will[ \t]+be)|'s|'re)[ \t]+(?:(?:definitely|totally|all)[ \t]+)?(?:on[ \t]+(?:me|us)|my[ \t]+treat|our[ \t]+treat)(?![\p{L}])/giu;
+
+function onMe(text: string): OfferMatch[] {
+  const out: OfferMatch[] = [];
+  ON_ME.lastIndex = 0;
+  for (const m of text.matchAll(ON_ME)) {
+    const what = m.groups?.what ?? "";
+    const at = m.index + m[0].toLowerCase().indexOf(what.toLowerCase());
+    out.push({ key: "buy", object: [foldWord(what.toLowerCase())], parts: [[at, at + what.length]], start: m.index, end: m.index + m[0].length });
   }
   return out;
 }

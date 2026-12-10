@@ -208,7 +208,7 @@ describe("links and emails", () => {
   it("finds emails", () => {
     expect(texts("Write to bosco@example.com or mailto:Max.Smith+jobs@north-wind.io.", "email")).toEqual([
       "bosco@example.com",
-      "mailto:Max.Smith+jobs@north-wind.io",
+      "Max.Smith+jobs@north-wind.io",
     ]);
   });
 });

@@ -14,7 +14,11 @@
 // the approval verbs and the sends already made (review round 6): "we will sign sometime very soon" (a lease), "I
 // will accept the first lucrative offer that is made to me", "I have attached the copy of the mi2 theme song and a
 // catalog of the Corvette" and "I have attached my resume in Word 2000", all real promises or claims of an
-// attachment; "Attaching ..." does not occur.
+// attachment; "Attaching ..." does not occur. The 70th (review round 7, phrases read across line breaks) is "let me
+// check with Lisa and I'll\nget back to you for sure", a real promise hard-wrapped after "I'll"; one more offer
+// ("I'll be calling around to\npossibly carpool") now reads its object across the wrap. The other new phrasings
+// ("will send" after a comma, "ill send", "get ... to you", "X to follow", "lunch is on me", "im sending", "ive
+// attached") do not occur, and no line break hides or makes a payment phrase.
 //
 // The 8 payment and agreement phrases are "As discussed" (2), "transfer" (2), "Account Number", "I will pay", "I
 // shall pay" and "I have paid" ("I have paid nine shillings on her account", a real payment). The other payment
@@ -26,8 +30,10 @@
 //
 // No word in the corpus has lookalike letters (Cyrillic, Greek, and since round 6 IPA, small capitals, Armenian and
 // Cherokee). The 7 reference codes (round 6) are Enron room numbers, tag names and a deal number ("EB1355", "EPE1152",
-// "YK1853", "CAN7889351" ...), all real identifiers; they were proper-noun claims before. If a change moves a count,
-// read the new hits before updating it.
+// "YK1853", "CAN7889351" ...), all real identifiers; they were proper-noun claims before. Round 7 found no crypto
+// wallet address and no combining-mark lookalike; links and addresses are now found anywhere in the text, and the
+// only new address shapes (old internal "Name@ENRON" addresses and "Click@Home", no top-level domain, both parts
+// capitalised) are left out on purpose. If a change moves a count, read the new hits before updating it.
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { claimsWithNorms, extractDetailed } from "../../src/facts/extract.ts";
@@ -73,8 +79,8 @@ describe("commitment claims on human writing", () => {
     expect(texts).toBe(469);
   });
 
-  it("finds 69 offers and promises, each read by hand", () => {
-    expect(all.filter((h) => h.offer)).toHaveLength(69);
+  it("finds 70 offers and promises, each read by hand", () => {
+    expect(all.filter((h) => h.offer)).toHaveLength(70);
   });
 
   it("finds no word with lookalike letters", () => {
