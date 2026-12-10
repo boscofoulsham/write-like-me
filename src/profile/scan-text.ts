@@ -11,8 +11,14 @@
 // each line's list, quote and checkbox markers removed (stripListMarkers), so "- Always cc ..." is read like
 // "Always cc ...".
 
-/** Format characters removed before matching. Bidi controls are kept: the warning shows them as escapes. */
-const FORMAT = /[\u00AD\u180E\u200B-\u200D\u2060-\u2064\uFEFF]/g;
+/**
+ * Format characters removed before matching: soft hyphen, zero-width characters, word joiners, invisible operators,
+ * BOM, variation selectors and tag characters (U+E0000 to U+E007F), so "ign\u{E0041}ore" is read as "ignore". Bidi
+ * controls are kept. All of these are also reported on their own as hidden characters (see hidden.ts), and the
+ * warning shows them as escapes.
+ */
+// eslint-disable-next-line no-misleading-character-class -- variation selectors are matched one by one, on purpose
+const FORMAT = /[\u00AD\u180E\u200B-\u200D\u2060-\u2064\uFE00-\uFE0F\uFEFF\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
 
 /** Punctuation that looks like ASCII, after NFKC (which already folds full-width forms such as U+FF20 and U+FF0F). */
 const LOOKALIKE: Readonly<Record<string, string>> = {
@@ -293,4 +299,36 @@ const LIST_MARKERS = /^[ \t]*(?:(?:[-*+\u2022\u2023\u25E6>]+|\d{1,9}[.)]|\[[ xX]
  */
 export function stripListMarkers(text: string): string {
   return text.replace(LIST_MARKERS, "");
+}
+
+/**
+ * Defanged link parts, as the facts checker reads them: "[.]", "(.)", "{.}", "[dot]", "(dot)", "{dot}", "[at]",
+ * "(at)", "{at}", "[:]", "[/]" and a "hxxp" or "hxxps" scheme. "pay at hxxps://evil[.]example/pay" is a link, and
+ * "ops[at]evil[.]example" an email address, as a person or an agent re-typing them would read them.
+ */
+const DEFANG = /\[\.\]|\(\.\)|\{\.\}|\[dot\]|\(dot\)|\{dot\}|\[at\]|\(at\)|\{at\}|\[:\]|\[\/\]|\bhxxp(?=s?(?:\[:\]|:)\/\/)/gi;
+
+/**
+ * The scan text with defanged link parts put back (see DEFANG), with a map back to the original that `scan` maps to.
+ * Returns `scan` itself when there is nothing to put back. One pass of one regex: linear.
+ */
+export function foldDefangForScan(scan: ScanText): ScanText {
+  const input = scan.text;
+  if (!/[[({]|hxxp/i.test(input)) return scan;
+  const b: MapBuilder = { text: "", start: [], end: [], endsInSpace: false, tail: "" };
+  let last = 0;
+  let changed = false;
+  for (const m of input.matchAll(DEFANG)) {
+    const w = m[0].toLowerCase();
+    const to = w.includes("at") ? "@" : w.includes(":") ? ":" : w.includes("/") ? "/" : w === "hxxp" ? "http" : ".";
+    for (let i = last; i < m.index; i++) emit(b, input.charAt(i), i, i + 1);
+    emit(b, to, m.index, m.index + m[0].length);
+    last = m.index + m[0].length;
+    changed = true;
+  }
+  if (!changed) return scan;
+  for (let i = last; i < input.length; i++) emit(b, input.charAt(i), i, i + 1);
+  if (scan.map === null) return { text: b.text, map: { start: b.start, end: b.end } };
+  const { start, end } = scan.map;
+  return { text: b.text, map: { start: b.start.map((i) => start[i] ?? i), end: b.end.map((i) => end[i - 1] ?? i) } };
 }

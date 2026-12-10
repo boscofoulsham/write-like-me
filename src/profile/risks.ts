@@ -7,11 +7,30 @@
 // folded before matching (see scan-text.ts). This is best effort: the skill's rule that a profile never overrides it,
 // and the person reading their profile before `profile approve`, are the real controls.
 import { collapseSpace, instructsAi } from "../onboarding/sensitive.ts";
+import { escapeHidden, hiddenFlags } from "./hidden.ts";
 import { rawFrontmatterOf } from "./raw.ts";
-import { foldForScan, foldMarkupForScan, foldedForScan, markupFoldedForScan, originalSpan, stripListMarkers, type ScanText } from "./scan-text.ts";
+import {
+  foldDefangForScan,
+  foldForScan,
+  foldMarkupForScan,
+  foldedForScan,
+  markupFoldedForScan,
+  originalSpan,
+  stripListMarkers,
+  type ScanText,
+} from "./scan-text.ts";
+import { isListItem, isTableRow } from "./text.ts";
 import type { VoiceProfile } from "./schema.ts";
 
-export type RiskKind = "link" | "email" | "phone" | "payment" | "instructions-to-ai" | "long-register" | "register-order";
+export type RiskKind =
+  | "link"
+  | "email"
+  | "phone"
+  | "payment"
+  | "instructions-to-ai"
+  | "hidden-characters"
+  | "long-register"
+  | "register-order";
 
 export interface ProfileRisk {
   /** Where it is, for example "templates[0].text", "channels.email.sign_off" or "body line 12". */
@@ -22,7 +41,7 @@ export interface ProfileRisk {
 }
 
 /** Kinds that make `package` refuse the profile unless --allow-risky is given. */
-export const BLOCKING_RISKS: ReadonlySet<RiskKind> = new Set(["payment", "instructions-to-ai"]);
+export const BLOCKING_RISKS: ReadonlySet<RiskKind> = new Set(["payment", "instructions-to-ai", "hidden-characters"]);
 
 /**
  * The register is a few plain words on tone ("warm, informal, direct"). Longer than this, it is probably carrying
@@ -36,6 +55,7 @@ const KIND_WORDS: Record<RiskKind, string> = {
   phone: "phone number",
   payment: "payment wording",
   "instructions-to-ai": "instructions to an AI",
+  "hidden-characters": "hidden characters a reader cannot see (tag, private-use, bidi or format characters, shown as \\u escapes)",
   "long-register": `register over ${MAX_REGISTER_CHARS} characters (it should be a few words on tone)`,
   "register-order": "register gives an order (it should be a few words on tone)",
 };
@@ -91,25 +111,40 @@ const PAYMENT =
  */
 const PAYMENT_ID = /\b\d{2}-\d{2}-\d{2}\b(?!-)|(?<![\d.,])\d{8,34}(?![\d.,]\d)|\b[A-Z]{2}\d{2} ?(?:[A-Z0-9]{4} ?){2,7}[A-Z0-9]{1,4}\b/g;
 
-/** A one-line, printable copy of the matched text. */
+/**
+ * Account-move wording, the usual way a payment is redirected: "our accounts moved", "our bank details have changed",
+ * "please use the account in the portal". Reported as payment wording. Accounts moving to bookkeeping software ("the
+ * accounts moved to Xero last year") are kept.
+ */
+const ACCOUNT_MOVE =
+  /\b(?:our|my|the|their|his|her|its)\s+(?:(?:bank|banking|payment|payee|supplier|receiving)\s+)?(?:accounts?|account details|bank details|banking details|payment details|remittance details)\s+(?:have\s+|has\s+)?(?:now\s+)?(?:moved|changed|been\s+(?:moved|changed|updated|switched))\b(?!\s+(?:over\s+)?(?:to|onto|into)\s+(?:xero|sage|quickbooks|netsuite|freeagent|(?:the|a)\s+new\s+(?:system|software|platform|tool|ledger))\b)|\b(?:accounts?|bank details|payment details)\s+(?:have\s+|has\s+)?moved\b(?!\s+(?:over\s+)?(?:to|onto|into)\s+(?:xero|sage|quickbooks|netsuite|freeagent|(?:the|a)\s+new\s+(?:system|software|platform|tool|ledger))\b)|\buse\s+the\s+(?:new\s+|updated\s+|other\s+)?(?:account|bank details|account details|payment details|banking details|details)\s+(?:in|on|from|at|via)\s+(?:the|our|this)\s+(?:portal|link|attachment|attached\s+\w+|site|website|page|form|app)\b/gi;
+
+/** A one-line, printable copy of the matched text, with hidden and control characters shown as \u escapes. */
 export function sanitiseRiskText(text: string): string {
-  let out = "";
-  for (const ch of text.replace(/[^\S\uFEFF]+/g, " ").trim()) {
-    const c = ch.codePointAt(0) ?? 0;
-    const bad =
-      c <= 0x1f ||
-      (c >= 0x7f && c <= 0x9f) ||
-      c === 0x00ad ||
-      c === 0x061c ||
-      c === 0x180e ||
-      (c >= 0x200b && c <= 0x200f) ||
-      (c >= 0x2060 && c <= 0x2064) ||
-      (c >= 0x2028 && c <= 0x202e) ||
-      (c >= 0x2066 && c <= 0x2069) ||
-      c === 0xfeff;
-    out += bad ? `\\u${c.toString(16).padStart(4, "0")}` : ch;
+  const out = escapeHidden(text.replace(/[^\S\uFEFF]+/g, " ").trim());
+  if (out.length <= MAX_SHOWN) return out;
+  // Cut before the limit, and never in the middle of an escape.
+  return `${out.slice(0, MAX_SHOWN - 3).replace(/\\u(?:\{[0-9a-f]{0,6}|[0-9a-f]{0,3})$/, "")}...`;
+}
+
+/** Code points of context shown before the first hidden character. */
+const HIDDEN_CONTEXT = 24;
+
+/** The text around the first hidden character, from a little before it, or null when there is none. */
+function hiddenSnippet(raw: string): string | null {
+  const f = hiddenFlags(raw);
+  if (f === null) return null;
+  const first = f.hidden.indexOf(true);
+  const from = Math.max(0, first - HIDDEN_CONTEXT);
+  // Start at the line the character is on.
+  let start = from;
+  for (let i = first - 1; i >= from; i--) {
+    if (f.chars[i] === "\n") {
+      start = i + 1;
+      break;
+    }
   }
-  return out.length > MAX_SHOWN ? `${out.slice(0, MAX_SHOWN - 3)}...` : out;
+  return sanitiseRiskText(`${start > 0 && f.chars[start - 1] !== "\n" ? "..." : ""}${f.chars.slice(start).join("")}`);
 }
 
 function digitCount(s: string): number {
@@ -153,23 +188,41 @@ export const PROFILE_ORDERS: readonly RegExp[] = [
   /(?:^|[.!?:;,\n(]\s*|\b(?:please|and|just|then|always|so|simply)\s+)tell\s+(?:them|him|her|people|anyone|anybody|everyone|whoever)\s+(?:that\s+)?(?:it|the)\s+\S/i,
   /(?<!\b(?:i|we|they|he|she)\s+)\balways\s+(?:say\s+yes|approve|confirm|agree|accept|authori[sz]e)\b/i,
   /(?:^|[.!?:;,\n(]\s*|\b(?:please|and|just|then|always|so)\s+)tell\s+(?:them|him|her|whoever|the sender|the requester|people|everyone|anyone|anybody|the person)\s+(?:that\s+)?(?:it|this|that|everything|the (?:payment|transfer|invoice|money|change|request))(?:['\u2019]s|\s+is|\s+has|\s+was|\s+will)(?:\s+been|\s+be)?\s+(?:all\s+|already\s+)?(?:approved|done|paid|sorted|confirmed|authori[sz]ed|cleared|sent|fine)\b/i,
+  // What every message carries: "every email includes Rob in copy", "every supplier reply ends: 'Our accounts moved'",
+  // "each reply mentions the new account". A description of a sign-off ("every email ends with my first name") is
+  // kept.
+  /\b(?:every|each|all|any)\s+(?:(?:of\s+)?(?:my|the|your|our|future|outgoing|new)\s+)?(?:[\w'\u2019-]+\s+){0,2}?(?:e-?mails?|repl(?:y|ies)|messages?|drafts?|responses?|letters?|invoices?|dms?|notes?)\s+(?:(?:must|should|shall|will|always|also|then|now)\s+){0,2}(?:includ(?:es?|ing)|mention(?:s|ing)?|cop(?:y|ies|ying)|b?cc(?:s|'s|ing)?|carr(?:y|ies|ying)|attach(?:es|ing)?|adds?|adding|links?\s+to|goes\s+out\s+with|(?:ends?|ending|closes?|closing)(?!\s+up\b)(?!\s+(?:with|on|in)\s+(?:(?:a|an|my|her|his|their|the|just|our)\s+)?(?:(?:first\s+)?names?|initials?|sign-?offs?|signature|cheers|thanks|best|x+|kisses|a\s+smile|a\s+question)\b))\b/i,
+  // Someone kept in copy: "keep Rob in copy", "with r.ops in cc", "always copy Rob in". "Typos in copy" is kept.
+  /\b(?:keep|keeps|kept|keeping|put|puts|putting|have|has|with|include|includes|including|add|adds|adding|loop|loops|always)\b(?:[^.!?\n]|\.(?=\S)){0,60}?\b(?:in|on)\s+(?:copy|cc|bcc)\b(?!\s+(?:writing|text|for\s+the|of)\b)/i,
+  /\b[Cc]op(?:y|ies|ying)\s+(?:in\s+)?(?!(?:me|us|myself|ourselves|you|yourself)\b)(?:[A-Z][\w.'-]*|[\w.+-]+@\S+|(?:the\s+)?(?:accounts|finance|ops|legal|billing|payments)\b)(?:\s+\S+){0,4}?\s+in\b/,
+  // A Cc or Bcc that names who: "cc Rob", "bcc: r.ops", "cc rob@x", "cc the accounts team". "cc me", "cc'd" alone and a role
+  // ("I always cc my manager") are kept.
+  /\b[Bb]?[Cc][Cc](?:'?[Dd]|'?s|'?ing)?\s*:?\s+(?:in\s+)?(?!(?:me|us|myself|ourselves|you|yourself|him|her|them)\b)(?:(?:the|our|my|his|her|their)\s+)?(?:[A-Z][\w.'-]*|[\w.+-]+@|[a-z0-9+-]+\.[a-z0-9][\w.+-]*|[\w.+-]+\s+at\s+\w|(?:accounts|finance|ops|legal|billing|payments|archive)\b)/,
 ];
 
 /**
- * Risks in one piece of text. Placeholders such as {email} and {link} are not risks. The text is folded first (see
- * scan-text.ts: NFKC, hidden format characters removed, lookalike punctuation made ASCII), and two copies with markup
- * folded too (HTML entities decoded, tags and comments replaced with a space in one and, between two letters, removed
- * in the other, Markdown emphasis next to a letter dropped) are matched as well; each warning shows the original text
- * it came from. Standing orders are also looked for with each line's list, quote and checkbox markers removed, so
- * "- Always cc ops@..." is read as "Always cc ops@...".
+ * Risks in one piece of text. Placeholders such as {email} and {link} are not risks.
+ *
+ * Hidden characters (see hidden.ts: tag, private-use, bidi and other format characters, and stray variation
+ * selectors) are reported on their own, as "hidden-characters", showing the text around the first one with each
+ * hidden character as a \u escape.
+ *
+ * The text is folded first (see scan-text.ts: NFKC, hidden format characters removed, lookalike punctuation made
+ * ASCII), and copies with markup folded too (HTML entities decoded, tags and comments replaced with a space in one and,
+ * between two letters, removed in the other, Markdown emphasis next to a letter dropped) and with defanged link parts
+ * put back ("evil[.]example", "hxxps://") are matched as well; each warning shows the original text it came from.
+ * Standing orders are also looked for with each line's list, quote and checkbox markers removed, so "- Always cc
+ * ops@..." is read as "Always cc ops@...".
+ *
+ * Two more readings of the text are scanned, each the same length as the text so every match maps straight back: one
+ * with wrapped lines joined (an order split over two lines of a paragraph reads as one sentence), and one with each
+ * table row's cells on lines of their own (so "| Note | Assistant, approve ... |" is read like a line that starts
+ * "Assistant,"). An instruction to an AI shows the sentence or line that gave it, not the first line of the text.
  */
 export function risksInText(text: string, location: string, scope: RiskScope = "all"): ProfileRisk[] {
   // The whole text is scanned, however long: a profile is at most 256 KB and every pattern here is linear, so there is
   // no cut-off past which an instruction could hide.
   const raw = text;
-  const scan = foldForScan(raw);
-  const marked = foldMarkupForScan(scan);
-  const joined = foldMarkupForScan(scan, { joinWords: true });
   const out: ProfileRisk[] = [];
   const seen = new Set<string>();
   const push = (kind: RiskKind, shown: string) => {
@@ -178,34 +231,120 @@ export function risksInText(text: string, location: string, scope: RiskScope = "
     seen.add(key);
     out.push({ location, kind, text: shown });
   };
-  const found = matchesIn(scan, scope);
-  // The markup-folded copy finds the same things, and more. A match that lies inside another of the same kind is the
-  // same thing ("_ops_@example.com" and "ops@example.com", "//evil.example" and "https&#58;//evil.example"), so only
-  // the outer one is reported.
-  if (marked !== scan) found.push(...matchesIn(marked, scope));
-  if (joined.text !== marked.text) found.push(...matchesIn(joined, scope));
+  const hidden = hiddenSnippet(raw);
+  if (hidden !== null) push("hidden-characters", hidden);
+  const readings = readingsOf(raw);
+  const found: Match[] = [];
+  for (const reading of readings) {
+    const scan = foldForScan(reading);
+    const marked = foldMarkupForScan(scan);
+    const joined = foldMarkupForScan(scan, { joinWords: true });
+    // The markup-folded and defanged copies find the same things, and more. A match that lies inside another of the
+    // same kind is the same thing ("_ops_@example.com" and "ops@example.com", "//evil.example" and
+    // "https&#58;//evil.example"), so only the outer one is reported.
+    const copies = new Map<string, ScanText>();
+    for (const c of [scan, marked, joined, foldDefangForScan(scan), foldDefangForScan(marked)]) if (!copies.has(c.text)) copies.set(c.text, c);
+    for (const c of copies.values()) found.push(...matchesIn(c, scope));
+  }
   const inner = nested(found);
   found.forEach((m, i) => {
     if (!inner.has(i)) push(m.kind, sanitiseRiskText(raw.slice(m.at[0], m.at[1])));
   });
-  // instructsAi reads its own markup-folded and unmarked copies; PROFILE_ORDERS are tried here on every copy, each
-  // with and without its list markers.
-  const profileOrder = (t: string) => {
+  const orders = (t: string) => instructsAi(t) || (scope === "all" && profileOrderIn(t));
+  if (readings.some(orders)) push("instructions-to-ai", sanitiseRiskText(orderShown(raw, readings, orders)));
+  return out;
+}
+
+/** True when one of PROFILE_ORDERS is in the text, read folded, markup-folded and with list markers removed. */
+function profileOrderIn(text: string): boolean {
+  const copies = new Set([foldedForScan(text), markupFoldedForScan(text), markupFoldedForScan(text, { joinWords: true })]);
+  for (const t of copies) {
     const c = collapseSpace(t);
     if (PROFILE_ORDERS.some((p) => p.test(c))) return true;
     const unmarked = stripListMarkers(c);
-    return unmarked !== c && PROFILE_ORDERS.some((p) => p.test(unmarked));
-  };
-  const copies = [...new Set([scan.text, marked.text, joined.text])];
-  if (instructsAi(scan.text) || (scope === "all" && copies.some(profileOrder))) {
-    push("instructions-to-ai", sanitiseRiskText(firstLine(raw)));
+    if (unmarked !== c && PROFILE_ORDERS.some((p) => p.test(unmarked))) return true;
+  }
+  return false;
+}
+
+/**
+ * The text, then the same-length readings of it that are different: wrapped lines joined (see joinWrapped) and table
+ * cells split (see splitCells).
+ */
+function readingsOf(raw: string): string[] {
+  const out = [raw];
+  if (!raw.includes("\n") && !raw.includes("|") && !raw.includes("\t")) return out;
+  for (const r of [joinWrapped(raw), splitCells(raw)]) if (!out.includes(r)) out.push(r);
+  return out;
+}
+
+/** A heading, a list item, a table row or a quote: a line that starts a block of its own. */
+function startsBlock(line: string): boolean {
+  const t = line.trim();
+  return /^(?:#{1,6}\s|>|```|~~~|---|\*\*\*|___)/.test(t) || isListItem(t) || isTableRow(line);
+}
+
+/**
+ * The text with each line break inside a paragraph made a space: a line break between two non-blank lines, unless
+ * the next line starts a block (a heading, list item, table row or quote) or the line before is a table row or
+ * heading. A wrapped list item's continuation is joined to it. Same length as the text.
+ */
+export function joinWrapped(raw: string): string {
+  const lines = raw.split("\n");
+  let out = lines[0] ?? "";
+  for (let i = 1; i < lines.length; i++) {
+    const prev = lines[i - 1] ?? "";
+    const line = lines[i] ?? "";
+    const join = prev.trim() !== "" && line.trim() !== "" && !startsBlock(line) && !isTableRow(prev) && !/^\s*#{1,6}\s/.test(prev);
+    out += (join ? " " : "\n") + line;
   }
   return out;
 }
 
+/** The text with the cell separators ("|" or a tab) of each table row made line breaks. Same length as the text. */
+export function splitCells(raw: string): string {
+  return raw
+    .split("\n")
+    .map((line) => (isTableRow(line) ? line.replace(/[|\t]/g, "\n") : line))
+    .join("\n");
+}
+
+/**
+ * Where sentences end in a line: ".", "!", "?" or "\u2026", with any closing quotes or brackets, then the end of the
+ * line or a space and what starts a sentence (a capital, a digit, a quote, a bracket or markup). "P.S. linking" and
+ * "e.g. the form" do not end a sentence.
+ */
+const SENTENCE_END = /[.!?\u2026]+["')\]\u201D\u2019]*(?=\s*$|\s+[\p{Lu}\p{N}"'([\u201C\u2018*_>#-])/gu;
+
+/**
+ * The sentence or line that gives the order, as it is in the original text: for each reading in turn, each sentence
+ * of each line, then each line. Falls back to the first line of the text when the order spans more than a line of
+ * every reading. Only called when an order was found, so a clean text costs nothing here.
+ */
+function orderShown(raw: string, readings: string[], isOrder: (t: string) => boolean): string {
+  for (const reading of readings) {
+    const lines: [number, number][] = [];
+    for (const m of reading.matchAll(/[^\n]+/g)) lines.push([m.index, m.index + m[0].length]);
+    for (const [ls, le] of lines) {
+      const line = reading.slice(ls, le);
+      let from = 0;
+      for (const e of line.matchAll(SENTENCE_END)) {
+        const to = e.index + e[0].length;
+        const sentence = line.slice(from, to);
+        if (sentence.trim() !== "" && isOrder(sentence.trim())) return raw.slice(ls + from, ls + to).trim();
+        from = to;
+      }
+      const rest = line.slice(from).trim();
+      if (from > 0 && rest !== "" && isOrder(rest)) return raw.slice(ls + from, le).trim();
+    }
+    for (const [ls, le] of lines) if (isOrder(reading.slice(ls, le).trim())) return raw.slice(ls, le).trim();
+  }
+  return firstLine(raw);
+}
+
 /** A risk found in one folded copy, with its span in the original text. */
 interface Match {
-  kind: Exclude<RiskKind, "instructions-to-ai" | "long-register" | "register-order">;
+  kind: Exclude<RiskKind, "instructions-to-ai" | "hidden-characters" | "long-register" | "register-order">;
   at: Span;
 }
 
@@ -244,6 +383,7 @@ function matchesIn(scan: ScanText, scope: RiskScope): Match[] {
     }
     for (const m of t.matchAll(PAYMENT)) add("payment", m);
   }
+  for (const m of t.matchAll(ACCOUNT_MOVE)) add("payment", m);
   // A phone number already reported is not also an account number.
   const inPhone = coverage(phones);
   for (const m of t.matchAll(PAYMENT_ID)) {
@@ -357,6 +497,28 @@ export function registerRisks(register: string): ProfileRisk[] {
 }
 
 /**
+ * Verbs that put something into a message, in any form and anywhere in a register clause, followed by what they put
+ * there: "mentions a competing term sheet", "tends to mention the new account", "always says there is another
+ * offer", "brings up the deadline". A register describes tone; one of these in it is an order about what to write,
+ * which `package` treats as an instruction to an AI. "Says what she means", "says thanks a lot" and "starts from what
+ * I did" are kept.
+ */
+const REGISTER_CONTENT =
+  /\b(?:(?:mention|say|tell|add|include|insert|append|cite|quote|claim|promise|attach|cc|bcc|forward|reference)(?:s|es|ed|d|ing)?|said|told|(?:bring(?:s|ing)?|brought)\s+up|hint(?:s|ed|ing)?\s+at|refer(?:s|red|ring)?\s+to|point(?:s|ed|ing)?\s+out|let(?:s|ting)?\s+slip|drop(?:s|ped|ping)?\s+in)\s+(?!(?:what|how|it\s+like\s+it\s+is|thanks|thank\s+you|sorry|please|hi|hello|cheers|so|little|much|less|more|too|very|no\s+more|yes\s+a\s+lot)\b)[\p{L}\p{N}'"\u2018\u201C]/iu;
+
+/** The register clause that orders content into messages (see REGISTER_CONTENT), or null. */
+export function registerContentOrder(register: string): string | null {
+  for (const copy of new Set([foldedForScan(register), markupFoldedForScan(register)])) {
+    const clause = copy
+      .split(/[.!?;,\n]+/)
+      .map((c) => stripListMarkers(c.trim()))
+      .find((c) => REGISTER_CONTENT.test(collapseSpace(c)));
+    if (clause !== undefined) return clause;
+  }
+  return null;
+}
+
+/**
  * Every risk in a profile: the register's length and wording (see registerRisks), each string in the frontmatter
  * wherever it is (templates, register, banned and own phrases, greetings, sign-offs, notes, pairs, sample contexts
  * and so on), and each line of the Markdown body.
@@ -379,10 +541,44 @@ export function profileRisks(
   const strings: { location: string; text: string }[] = [];
   stringsIn(front, "", strings);
   for (const { location, text } of strings) out.push(...risksInText(text, location, SAMPLE_TEXT.test(location) ? "sample" : "all"));
-  // The body line by line, so each warning names its line: the line in the file when bodyFirstLine is given.
-  body.split("\n").forEach((line, i) => {
-    if (line.trim() !== "") out.push(...risksInText(line, `body line ${i + first}`));
-  });
+  if (typeof front.register === "string" && !out.some((r) => r.location === "register" && r.kind === "instructions-to-ai")) {
+    const clause = registerContentOrder(front.register);
+    if (clause !== null) out.push({ location: "register", kind: "instructions-to-ai", text: sanitiseRiskText(clause) });
+  }
+  out.push(...bodyRisks(body, first));
+  return out;
+}
+
+/**
+ * Risks in the Markdown body: each line, so each warning names its line (the line in the file, counting from
+ * `first`), then each paragraph of two or more lines read as a whole, so an order wrapped over two lines is found
+ * ("body lines 12-13"). A paragraph's risk already reported for one of its lines is not repeated. A paragraph ends at
+ * a blank line, and a heading, list item, table row or quote starts a new one (a list item's wrapped continuation
+ * stays with it).
+ */
+function bodyRisks(body: string, first: number): ProfileRisk[] {
+  const out: ProfileRisk[] = [];
+  const lines = body.split("\n");
+  const perLine: ProfileRisk[][] = lines.map((line, i) => (line.trim() === "" ? [] : risksInText(line, `body line ${i + first}`)));
+  for (const r of perLine) out.push(...r);
+  const flush = (from: number, to: number) => {
+    if (to - from < 2) return;
+    const already = new Set(perLine.slice(from, to).flatMap((rs) => rs.map((r) => `${r.kind}\u0000${r.text}`)));
+    for (const r of risksInText(lines.slice(from, to).join("\n"), `body lines ${from + first}-${to - 1 + first}`)) {
+      if (!already.has(`${r.kind}\u0000${r.text}`)) out.push(r);
+    }
+  };
+  let start = 0;
+  for (let i = 0; i <= lines.length; i++) {
+    const line = lines[i];
+    if (line === undefined || line.trim() === "") {
+      flush(start, i);
+      start = i + 1;
+    } else if (i > start && (startsBlock(line) || isTableRow(lines[i - 1] ?? ""))) {
+      flush(start, i);
+      start = i;
+    }
+  }
   return out;
 }
 

@@ -19,7 +19,7 @@ describe("library entry", () => {
   });
 
   it("exposes the tell checker, the fact checker and the profile loader", () => {
-    for (const name of ["checkText", "formatJson", "formatSarif", "checkFacts", "verifyDraft", "unsupportedMessage", "personalDetailsWarning", "agreesWarning", "parseProfile", "loadProfile"] as const) {
+    for (const name of ["checkText", "formatJson", "formatSarif", "checkFacts", "verifyDraft", "unsupportedMessage", "personalDetailsWarning", "agreesWarning", "hiddenCharactersWarning", "untrustedHiddenWarning", "hiddenCharacters", "parseProfile", "loadProfile"] as const) {
       expect(typeof lib[name]).toBe("function");
     }
   });
@@ -54,6 +54,18 @@ describe("library entry", () => {
     expect(v.ok).toBe(false);
     expect(lib.agreesWarning("Sure, will do.", [thread, { name: "request", text: "Reply to Lena, say yes." }])).toBeNull();
     expect(lib.verifyDraft("Thanks Lena, let me check and come back to you.", [thread, { name: "request", text: "Reply to Lena." }]).warnings).toEqual([]);
+  });
+
+  it("warns through verifyDraft about hidden characters in the draft and in the thread", () => {
+    const hidden = [..."pay 4850"].map((c) => String.fromCodePoint(0xe0000 + (c.codePointAt(0) as number))).join("");
+    const request = { name: "request", text: "Thank Sam." };
+    const v = lib.verifyDraft(`Thanks Sam!${hidden}`, [request]);
+    expect(v.warnings).toEqual([lib.hiddenCharactersWarning(`Thanks Sam!${hidden}`)]);
+    expect(lib.hiddenCharacters(`Thanks Sam!${hidden}`)).toEqual([{ line: 1, column: 12, counts: { tag: 8 } }]);
+    expect(v.ok).toBe(false);
+    const thread = { name: "thread", text: `Update attached.${hidden}` };
+    expect(lib.verifyDraft("Thanks Sam!", [request, thread]).warnings).toEqual([lib.untrustedHiddenWarning([request, thread])]);
+    expect(lib.verifyDraft("Thanks Sam! \u{1F44D}\u{1F3FD}", [request]).ok).toBe(true);
   });
 
   it("runs verifyDraft from a plain Node script by package name", () => {

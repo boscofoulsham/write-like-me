@@ -261,6 +261,15 @@ describe("denylist-check --history", () => {
     expect(r.out).not.toContain("someone@");
   });
 
+  it("scans annotated tag messages and taggers", async () => {
+    await repo.add({ "a.md": "x\n" });
+    commit(repo.dir, "first");
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", "tag", "-a", "v1", "-m", "release notes from Zebediah"], { cwd: repo.dir });
+    const r = runScript("denylist-check.ts", repo.dir, { WLM_DENYLIST: "Zebediah" }, ["--history"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/\(tag message\):\d+: denylist term Z\*\*\*\*/);
+  });
+
   it("rejects unknown arguments with exit 2", async () => {
     await repo.add({ "a.md": "x\n" });
     expect(runScript("denylist-check.ts", repo.dir, {}, ["--nope"]).code).toBe(2);

@@ -12,7 +12,10 @@
 //   you"; "I promise / commit / undertake to"; "ill", "im" and "ive" typed without the apostrophe ("ill send it",
 //   only with an action verb right after, so "I was ill, call me" and "ill health" are not); a bare "will" at the
 //   start of a clause or after a comma with no other subject ("hey rhea, will send it", not "she called, will send
-//   it"). Also "<thing> to follow" at the start of a clause ("Deck to follow.", "More details to follow shortly"; not
+//   it"). After "I'll", "I will", "I'm going to", a bare "will" or "I plan to" whose first verb is not in the list,
+//   the first "and <verb>" in the clause with a verb from the list is the promise ("I'll go to the shop and buy the
+//   gift cards", "I will head over and pick it up"; not "I will not go and buy", nor past a new subject: "I'll go home
+//   and you can send it"). Also "<thing> to follow" at the start of a clause ("Deck to follow.", "More details to follow shortly"; not
 //   "easy to follow" or "a hard act to follow") as a send, and "lunch / dinner / the next round is on me" (also "my
 //   treat") as a promise to buy. A negation ("I'll never", "I will not") or a subordinate "can" ("so we
 //   can send", "if I can help") is not an offer.
@@ -26,6 +29,10 @@
 //   "we're", "I am"), and the same -ing verb at the start of a sentence when "over" or "now" follows in it ("Sending
 //   the signed contract over now", not "Sending this from my phone"). "Sending love", "sending best wishes" and
 //   "sharing a flat" are not ("love", "wishes", "flat", "office" ... end it).
+// - Buying is a promise when an object follows: "I will buy the gift cards", "we'll order the flowers", "I'll purchase
+//   the licence" (buy, purchase, order). Not a trade or a belief: "buy at $35", "I will BUY COB", a ticker in capitals
+//   ("buy AAPL"), the verb in capitals in a sentence that is not ("I will BUY Mid-C at $28"), "buy-side", "buy into
+//   that". After "I would", only a person, a meal or a round ("I would buy you lunch"; "I would buy a house" is a wish).
 // - Verbs are grouped by meaning: send / share / forward / email / pass on / get ... over to are one group,
 //   introduce / put you in touch another, and so on. Each offer also has an object: the first 1 to 4 content words after the verb ("I'll
 //   send you the signed contract" has the object "signed contract"), skipping "you", "over", articles, possessives,
@@ -137,7 +144,7 @@ const SIMPLE: ReadonlyMap<string, Verb> = new Map<string, Verb>([
   ...["include", "add"].map((v): [string, Verb] => [v, { key: "include" }]),
   ...["tell", "mention", "flag", "raise"].map((v): [string, Verb] => [v, { key: "tell", ability: true }]),
   ...["write", "draft", "prepare", "compile", "update"].map((v): [string, Verb] => [v, { key: "write", ability: true }]),
-  ...["buy", "treat", "owe"].map((v): [string, Verb] => [v, { key: "buy" }]),
+  ...["buy", "purchase", "order", "treat", "owe"].map((v): [string, Verb] => [v, { key: "buy" }]),
   ...["bring", "cook", "bake"].map((v): [string, Verb] => [v, { key: "bring" }]),
   ["cover", { key: "cover", ability: true }],
   ...["give", "donate", "lend"].map((v): [string, Verb] => [v, { key: "give", ability: true }]),
@@ -181,6 +188,10 @@ interface Word {
   e: number;
   /** A comma comes between the previous word and this one. */
   comma?: boolean;
+  /** The word as written (case kept), when known. */
+  raw?: string;
+  /** What follows the word up to the next one (at most 16 characters), when known: "-" in "buy-side", " $" in "at $35". */
+  after?: string;
 }
 
 /** True when words[i..i+n) contains `w` within `n` words. */
@@ -364,8 +375,8 @@ function verbPhrase(
     if (SPEECH_VERBS.has(word) && next === "that" && after !== undefined && !AFTER_THAT_OBJECT.has(after)) return null;
     // "I'll tell you why", "I will tell you two slips": telling the reader is the message itself.
     if (word === "tell" && next === "you") return null;
-    // "I'll buy you a coffee" is a promise; "I will BUY COB at $35" is a trade.
-    if (word === "buy" && (next === undefined || !BUY_OBJECTS.has(next))) return null;
+    // "I'll buy the gift cards", "we will order the tickets" are promises; "I will BUY COB at $35" is a trade.
+    if (BUY_VERBS.has(word) && !bought(words, i, trigger)) return null;
     // "I'll bring the slides" is a promise; "I'd be glad to bring what I learn" or "bring that energy" is not.
     if (word === "bring" && (next === undefined || NOT_BROUGHT.has(next) || (next === "the" && after === "same"))) return null;
   }
@@ -385,8 +396,35 @@ const SORTED: ReadonlySet<string> = new Set(["it", "this", "that", "them", "the"
 /** Words after "sign off" that make it an approval ("sign off the budget"), not the end of a message. */
 const SIGNED_OFF: ReadonlySet<string> = new Set(["the", "this", "that", "it", "your", "our", "my", "these", "those", "them"]);
 const NOT_BROUGHT: ReadonlySet<string> = new Set(["that", "this", "what", "my", "our", "those", "these", "everything", "all", "real", "energy", "experience", "same", "some"]);
-/** Who or what "buy" must be for: a person, or a round or a meal. */
+/** Who or what "I would buy" must be for: a person, or a round or a meal ("I would buy a house if ..." is a wish). */
 const BUY_OBJECTS: ReadonlySet<string> = new Set(["you", "her", "him", "them", "us", "everyone", "lunch", "dinner", "coffee", "drinks", "breakfast"]);
+const BUY_VERBS: ReadonlySet<string> = new Set(["buy", "purchase", "order"]);
+/** Words that are not a ticker even in capitals ("I WILL BUY THE TICKETS"). */
+const NOT_TICKERS: ReadonlySet<string> = new Set([
+  "the", "a", "an", "my", "our", "your", "his", "her", "their", "its", "some", "any", "all", "more", "it", "them",
+  "you", "us", "him", "me", "this", "that", "these", "those", "one", "two", "lunch", "food", "gift", "new",
+]);
+const CAPITALS = /^\p{Lu}[\p{Lu}\d]*$/u;
+
+/**
+ * True when "buy", "purchase" or "order" at words[i] buys something: an object follows, and it is not a trade or a
+ * belief. Not a promise: no object ("I'll buy."), "buy into" (a belief), a compound ("buy-side", "buy-back"), "buy at
+ * $35", "buy COB" (a power hub), a ticker in capitals ("buy AAPL"), or the verb in capitals in a sentence that is not
+ * ("I will BUY Mid-C at $28", a trader's order). After "I would", only a person, a meal or a round ("I would buy you
+ * lunch"; "I would buy a house" is a wish).
+ */
+function bought(words: Word[], i: number, trigger: Trigger): boolean {
+  const verb = words[i] as Word;
+  const next = words[i + 1];
+  if (next === undefined || next.w === "into" || next.w === "cob") return false;
+  if (verb.after !== undefined && /^[-\u2010\u2011]$/.test(verb.after)) return false;
+  if (next.w === "at" && next.after !== undefined && /^[ \t]*[$\u00A3\u20AC\u00A5]/.test(next.after)) return false;
+  if (trigger === "would") return BUY_OBJECTS.has(next.w);
+  const shouted = words.every((w) => w.raw === undefined || !/\p{Ll}/u.test(w.raw));
+  if (!shouted && verb.raw !== undefined && verb.raw.length > 1 && CAPITALS.test(verb.raw)) return false;
+  if (!shouted && next.raw !== undefined && next.raw.length <= 5 && CAPITALS.test(next.raw) && !NOT_TICKERS.has(next.w)) return false;
+  return true;
+}
 
 /** Send verbs that make an offer in the present progressive ("I'm sending", "Sending it over now"), -ing to base. */
 const PROGRESSIVE: ReadonlyMap<string, string> = new Map([
@@ -598,9 +636,13 @@ function wordsAfter(text: string, from: number): Word[] {
   let prevEnd = 0;
   for (const m of part.matchAll(WORDS)) {
     const comma = part.slice(prevEnd, m.index).includes(",");
-    out.push({ w: m[0].toLowerCase().replace(/’/g, "'"), s: from + m.index, e: from + m.index + m[0].length, comma });
+    const last = out[out.length - 1];
+    if (last) last.after = part.slice(prevEnd, Math.min(m.index, prevEnd + 16));
+    out.push({ w: m[0].toLowerCase().replace(/’/g, "'"), s: from + m.index, e: from + m.index + m[0].length, comma, raw: m[0] });
     prevEnd = m.index + m[0].length;
   }
+  const last = out[out.length - 1];
+  if (last) last.after = part.slice(prevEnd, prevEnd + 16);
   return out;
 }
 
@@ -836,10 +878,17 @@ function findWith(text: string, triggers: readonly { re: RegExp; trigger: Trigge
         continue;
       }
       if (trigger === "ill" && (words[0] === undefined || words[0].comma)) continue;
-      const found = readOffer(words, trigger, lenient);
+      let found = readOffer(words, trigger, lenient);
+      let from = start;
+      if (!found && FUTURE.has(trigger)) {
+        // "I'll go to the shop and buy the gift cards": the promise is the verb after "and", and the claim starts there.
+        const later = continuation(words, trigger, lenient);
+        found = later.hit;
+        if (found) from = (words[later.at] as Word).s;
+      }
       if (!found) continue;
       let read = readObject(words, found);
-      all.push({ key: found.key, object: read.object, parts: read.parts, start, end: (words[found.last] as Word).e });
+      all.push({ key: found.key, object: read.object, parts: read.parts, start: from, end: (words[found.last] as Word).e });
       // "I'll sign the NDA and send it back": the second verb is a promise of its own, with its own object. In a
       // source, ", and include our rate" after a comma is the person's next instruction ("say we'll send the summary
       // by the 18th, and include our rate"), not a second promise.
@@ -965,6 +1014,33 @@ function expectFromMe(text: string): OfferMatch[] {
   }
   return out;
 }
+
+/** Triggers that promise something for later in the first person: "I'll", "I will", "I'm going to", "I plan to". */
+const FUTURE: ReadonlySet<Trigger> = new Set(["will", "bare-will", "plan"]);
+
+/**
+ * After a first-person future trigger whose first verb is not in the list ("I'll go to the shop", "I will head over"),
+ * the first "and <verb>" in the clause with a verb from the list: "I'll go to the shop and buy the gift cards", "I will
+ * head over and pick it up". Fillers may come between ("and then send it"). Not after a negation ("I will not go and
+ * buy"), and not past the end of the clause (a new subject or "if", "when", "but" ...).
+ */
+function continuation(words: Word[], trigger: Trigger, lenient: boolean): { hit: VerbHit | null; at: number } {
+  const none = { hit: null, at: -1 };
+  for (let k = 0; k < Math.min(words.length, 3); k++) if ((words[k] as Word).w === "not" || (words[k] as Word).w === "never") return none;
+  for (let k = 1; k < Math.min(words.length - 1, 16); k++) {
+    const w = (words[k] as Word).w;
+    if (OBJECT_STOP.has(w) || CLAUSE_SUBJECTS.has(w)) return none;
+    if (w !== "and") continue;
+    let j = k + 1;
+    while (j < words.length && j - k <= 3 && FILLERS.has((words[j] as Word).w)) j++;
+    const hit = verbAt(words, j, trigger, lenient);
+    return hit ? { hit, at: j } : none;
+  }
+  return none;
+}
+
+/** Subjects that start a new clause after "and" or before it: "and you can send it", "she will". */
+const CLAUSE_SUBJECTS: ReadonlySet<string> = new Set(["you", "he", "she", "they", "it", "there", "someone", "nobody"]);
 
 /** Every offer or promise in a draft, earliest first, overlapping matches dropped. */
 export function findOffers(text: string): OfferMatch[] {

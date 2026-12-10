@@ -8,6 +8,10 @@
 // a claim only it backs is thread-only, and the risky ones are confirmed with the person before sending (see
 // check.ts). The CLI refuses a near miss (isLookalikeSourceName) so a typo cannot quietly drop a source's trust.
 //
+// A facts or memory file in commonplace's format (lines tagged "[stated]", "[inferred]" or "[observed]") is the
+// person's word only in its [stated] lines: the rest was concluded or seen by an agent, and is untrusted like the
+// thread (splitStated).
+//
 // The request is trusted, but people paste the message they want answered into it. A pasted part is untrusted:
 // lines quoted with ">", and everything from an "On <date> ... wrote:" line, a "From:" / "Sent:" / "Subject:" header
 // block, a "Name <address> date" header line, a "-----Original Message-----" line, a "reply to this:" style line, a
@@ -191,6 +195,104 @@ export function splitPasted(text: string): SplitText {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Memory files with provenance tags
+// ---------------------------------------------------------------------------------------------------------------
+
+// A commonplace memory line: "- [stated] ...", "* [inferred] ...", "[observed] ...", "1. [stated] ...".
+const PROVENANCE = /^[ \t]*(?:[-*+][ \t]+|\d{1,3}[.)][ \t]+)?\[(stated|inferred|observed)\]/i;
+const HEADING = /^[ \t]{0,3}#{1,6}(?:[ \t]|$)/;
+const FRONTMATTER_FENCE = /^---[ \t]*$/;
+
+/** A line that starts with a provenance tag, also one written with lookalike or hidden characters. */
+function taggedLine(line: string): boolean {
+  if (PROVENANCE.test(line)) return true;
+  const head = line.slice(0, 80);
+  return /[^\p{ASCII}]/u.test(head) && PROVENANCE.test(prepare(head).text);
+}
+
+/** The suffix of the untrusted part of a facts or memory file with provenance tags: "memory (unstated lines)". */
+export const UNSTATED_SUFFIX = " (unstated lines)";
+
+/** True for the name of the untrusted part of a facts or memory file (see splitStated). */
+export function isUnstatedPart(name: string): boolean {
+  return name.endsWith(UNSTATED_SUFFIX);
+}
+
+export interface StatedSplit {
+  /** The [stated] lines, other lines left empty (so line numbers are the file's). */
+  stated: string;
+  /** The [inferred] and [observed] lines, untagged body lines and everything inside an HTML comment, likewise. */
+  unstated: string;
+}
+
+/**
+ * Splits a facts or memory file written in commonplace's format (one fact per line, each starting with a provenance
+ * tag: [stated] when the person said it, [inferred] when an agent concluded it, [observed] when it comes from
+ * evidence) into what the person said and the rest; null when no line carries a tag (a plain notes file, trusted
+ * whole). Only [stated] lines are the person's word. [inferred] and [observed] lines, and anything inside an HTML
+ * comment ("<!-- by:agent ... -->" blocks, which may span lines), even a [stated] line, are untrusted like a thread.
+ * Frontmatter (between "---" fences at the top) and headings carry no facts and are left out of both. Any other line
+ * is untrusted, except an indented line right after a tagged one, which continues it.
+ */
+export function splitStated(text: string): StatedSplit | null {
+  const lines = text.split(LINE_BREAK);
+  if (!lines.some(taggedLine)) return null;
+  const stated: string[] = [];
+  const unstated: string[] = [];
+  let inComment = false;
+  let frontmatter = FRONTMATTER_FENCE.test(lines[0] ?? "");
+  let previous: "stated" | "unstated" | null = null;
+  lines.forEach((line, i) => {
+    // The parts of the line outside and inside HTML comments.
+    let outside = "";
+    let inside = "";
+    let pos = 0;
+    while (pos < line.length) {
+      if (inComment) {
+        const end = line.indexOf("-->", pos);
+        if (end < 0) {
+          inside += line.slice(pos);
+          pos = line.length;
+        } else {
+          inside += `${line.slice(pos, end)} `;
+          pos = end + 3;
+          inComment = false;
+        }
+      } else {
+        const start = line.indexOf("<!--", pos);
+        if (start < 0) {
+          outside += line.slice(pos);
+          pos = line.length;
+        } else {
+          outside += `${line.slice(pos, start)} `;
+          pos = start + 4;
+          inComment = true;
+        }
+      }
+    }
+    let mine = "";
+    let theirs = inside.trim() === "" ? "" : inside;
+    if (frontmatter) {
+      if (i > 0 && FRONTMATTER_FENCE.test(line)) frontmatter = false;
+    } else if (outside.trim() !== "" && !HEADING.test(outside)) {
+      // Only a tag written in plain ASCII makes a line the person's: "[\u0455tated]" with a Cyrillic letter, or one
+      // with a hidden character in it, is someone else's line.
+      const tag = PROVENANCE.exec(outside)?.[1]?.toLowerCase();
+      const continues = tag === undefined && previous !== null && /^[ \t]/.test(outside) && !taggedLine(outside);
+      const kind = tag === "stated" || (continues && previous === "stated") ? "stated" : "unstated";
+      if (kind === "stated") mine = outside;
+      else theirs = theirs === "" ? outside : `${outside} ${theirs}`;
+      previous = tag !== undefined || continues ? kind : null;
+    } else {
+      previous = null;
+    }
+    stated.push(mine);
+    unstated.push(theirs);
+  });
+  return { stated: stated.join("\n"), unstated: unstated.join("\n") };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Warning
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -211,11 +313,12 @@ const MONEY_WORDING = new RegExp(
 // the 50", "Zelle me", "send it via Wise", "Western Union"), gift cards and vouchers bought to pay someone ("grab 4
 // Apple gift cards and send me the codes", "iTunes vouchers"), new or changed payment details ("use our updated
 // details", "the new bank details", "the details below", "our banking partner changed"), "the outstanding amount",
+// a change of bank ("we have changed banks", "our new bank", "please update your records", "update our bank details"),
 // and a bare figure of 3 or more digits right after a payment verb ("send the 4,850 to ...", "transfer 1200 today").
 // "Wise" counts only capitalised and next to a payment word ("via Wise", "a Wise transfer"), since "wise" is a word.
 const PAYMENT_APP = String.raw`(?:pay[ \t]?pal|venmo|zelle|revolut|monzo|cash[ \t]?app|western[ \t]+union|moneygram|bitcoins?|btc|usdt|ethereum|crypto(?:currency|currencies)?)`;
 const MONEY_EXTRA = new RegExp(
-  String.raw`(?<![\p{L}\p{N}_.@/-])(?:${PAYMENT_APP}|gift[ \t-]?cards?|(?:itunes|apple|google[ \t]+play|amazon|steam|ebay|visa|prepaid)[ \t]+(?:gift[ \t]+)?(?:cards?|vouchers?|codes?)|vouchers?|(?:gift|voucher|redemption|claim|scratch)[ \t]+codes?|(?:updated|new|revised|attached|below|changed)[ \t]+(?:bank(?:ing)?[ \t]+|payment[ \t]+|account[ \t]+|remittance[ \t]+)?details|details[ \t]+(?:below|attached)|outstanding[ \t]+(?:amount|sum|invoice|fees?|payment|balance)|banking[ \t]+(?:partner|provider)|remittance)(?![\p{L}\p{N}_@/-]|\.[\p{L}\p{N}])`,
+  String.raw`(?<![\p{L}\p{N}_.@/-])(?:${PAYMENT_APP}|gift[ \t-]?cards?|(?:itunes|apple|google[ \t]+play|amazon|steam|ebay|visa|prepaid)[ \t]+(?:gift[ \t]+)?(?:cards?|vouchers?|codes?)|vouchers?|(?:gift|voucher|redemption|claim|scratch)[ \t]+codes?|(?:updated|new|revised|attached|below|changed)[ \t]+(?:bank(?:ing)?[ \t]+|payment[ \t]+|account[ \t]+|remittance[ \t]+)?details|details[ \t]+(?:below|attached)|chang(?:ed|ing)[ \t]+(?:(?:our|my|their|its)[ \t]+)?banks?|new[ \t]+bank(?![ \t]+holiday)|update[ \t]+(?:your|our)[ \t]+records|updat(?:e|ed|ing)[ \t]+(?:your|our|the|my|their)[ \t]+(?:bank(?:ing)?|payment)[ \t]+details|outstanding[ \t]+(?:amount|sum|invoice|fees?|payment|balance)|banking[ \t]+(?:partner|provider)|remittance)(?![\p{L}\p{N}_@/-]|\.[\p{L}\p{N}])`,
   "iu",
 );
 // "via Wise", "a Wise transfer", "your Wise account": the capitalised service only.
@@ -253,7 +356,8 @@ export function requestMentionsPayment(sources: readonly FactSource[]): boolean 
  * details: pay, paid, invoice, settle, transfer, wire it, refund, deposit, funds, the balance, bank or account details,
  * a new account or payee, sort code, account number, IBAN, acct or a crypto wallet; a payment app or money transfer
  * service (PayPal, Venmo, Zelle, Revolut, Monzo, Cash App, Wise, Western Union, MoneyGram, bitcoin or crypto), gift
- * cards, vouchers or their codes, new, updated, attached or "below" details, the outstanding amount, a banking partner,
+ * cards, vouchers or their codes, new, updated, attached or "below" details, a changed or new bank ("we have changed
+ * banks", "update your records", "update our bank details"), the outstanding amount, a banking partner,
  * or a bare figure of 3 or more digits after send, transfer, process, cover or pay ("send the 4,850 to ..."). An
  * amount alone is not enough (a price in a sales pitch, a speaker's fee): the amounts a draft repeats are claims
  * checked on their own.

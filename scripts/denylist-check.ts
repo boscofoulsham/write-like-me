@@ -119,7 +119,8 @@ export function isPushToMain(env: NodeJS.ProcessEnv): boolean {
 
 /**
  * The lines each commit added, from git log -p, grouped by commit and file, with their line numbers in that commit,
- * plus each commit's author, committer and message (as the file "(commit message)"). Every ref (--all) and merge commits (-m) are included.
+ * plus each commit's author, committer and message (as the file "(commit message)"). Every ref (--all) and merge commits (-m) are included,
+ * and each annotated tag's tagger and message (as the file "(tag message)").
  * Binary files have no added lines in the patch, so they are skipped.
  */
 export function addedLines(cwd: string): { commit: string; file: string; lines: { text: string; line: number }[] }[] {
@@ -174,6 +175,15 @@ export function addedLines(cwd: string): { commit: string; file: string; lines: 
       current.lines.push({ text: raw.slice(1), line: next });
       next++;
     }
+  }
+  // Annotated tags carry their own tagger and message, which git log does not show.
+  const tags = spawnSync("git", ["for-each-ref", "refs/tags", "--format=%00tag %(refname:short)%0aTagger: %(taggername) %(taggeremail)%0a%(contents)%01"], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (tags.status !== 0 || tags.error) throw new Error("git for-each-ref failed");
+  for (const block of tags.stdout.split("\0tag ").slice(1)) {
+    const body = block.split("\x01")[0] ?? "";
+    const [name = "", ...rest] = body.split("\n");
+    const lines = rest.map((text, k) => ({ text, line: k + 1 })).filter((l) => l.text !== "" && l.text !== "Tagger:  ");
+    if (lines.length > 0) out.push({ commit: `tag ${name}`.slice(0, 40), file: "(tag message)", lines });
   }
   return out;
 }

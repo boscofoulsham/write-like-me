@@ -47,7 +47,11 @@ messages, so they back nothing here.
 
 Only sources named exactly request, facts or memory (or with a number: facts-2, memory-3;
 case does not matter) and the profile from --profile are trusted: they are the person's own
-word. A name that starts like one but is not (request-from-lena, facts.email, memory_old) is
+word. In a facts or memory file in commonplace's format (lines tagged [stated], [inferred]
+or [observed]) only the [stated] lines are: [inferred] and [observed] lines, other untagged
+lines and anything inside an HTML comment ("<!-- by:... -->") are treated like the message
+being replied to, and frontmatter and headings back nothing. A name that starts like one but
+is not (request-from-lena, facts.email, memory_old) is
 refused. Any other name (thread, email, message, reply, ...) is
 treated as the message being replied to, written by someone else. So is a message
 pasted into the request: lines quoted with ">", and everything from an "On ... wrote:" line,
@@ -75,9 +79,9 @@ go ahead, approved ...) also gets a warning, as it may hold a pasted message. So
 thread or pasted message that asks about money or bank details (pay, invoice, settle,
 transfer, refund, the balance, bank or account details, a new account or payee, sort code,
 IBAN, a crypto wallet, PayPal, Venmo, Zelle, Revolut, Wise and other payment apps, gift
-cards or vouchers, new or updated details, the details below, the outstanding amount, a
-banking partner, a bare figure after send, transfer or pay): confirm every detail with the
-person, whatever the draft says. So
+cards or vouchers, new or updated details, the details below, a changed or new bank, "update
+your records", the outstanding amount, a banking partner, a bare figure after send, transfer
+or pay): confirm every detail with the person, whatever the draft says. So
 does a thread or pasted message that asks for personal details (a home address, date of
 birth, mobile or phone number, passport, national insurance number, password, PIN, code,
 bank details or an ID) when the draft gives a phone number, an email or postal address, a
@@ -102,7 +106,8 @@ telegram", "Telegram: @evilreg", "skype:evilreg", "t.me/...", "wa.me/...") is a 
 detail like a link.
 
 Promises and offers ("I'll send it over", "I'm sending it now", "happy to go through it", "I
-owe you a coffee", "I'll sign the NDA", "I've attached the contract") and payment or
+owe you a coffee", "I'll sign the NDA", "I've attached the contract", "I will buy the gift
+cards", "I'll go to the shop and buy them"; not a trade such as "I will BUY COB at $35") and payment or
 approval phrases ("as agreed", "I'll pay", "I've paid", "new account", "I approve", "I've
 signed", "go ahead", "Deal.", "consider it approved", "you have my go-ahead", "count me in",
 "leave it with me", "Deck to follow", "Lunch is on me", "Expect the deck from me", "I'll
@@ -123,6 +128,15 @@ that look like Latin ones ("pаy" with a Cyrillic "а", "ɑ" from IPA, small cap
 and Cherokee letters) are read as Latin, and a strike-through or other combining mark on a
 Latin letter that is not an accent is removed. Each word written with such letters or marks
 is reported as "lookalike" (exit 1) whatever the sources say.
+
+Hidden characters are reported too, because the person cannot see them and a whole message
+can be written in them: a draft that holds tag characters, private-use characters, bidi
+controls (U+202A-202E, U+2066-2069, U+200E, U+200F, U+061C), zero-width or other format
+characters, or variation selectors not right after an emoji or a CJK ideograph gets a
+warning saying what and where ("hidden characters at line 1: 43 tag characters"). Emoji
+sequences (joiners, skin tones, flags, keycaps), a joiner inside Arabic or Indic script and
+a soft hyphen are left alone. A thread, pasted message or unstated memory line that holds
+them gets a warning as well: it may hide an ask meant for the agent.
 
 Line breaks may be LF, CRLF, CR, U+2028, U+2029 or U+0085. The summary line counts claims
 to confirm with the person apart from the supported ones ("7 claims, 2 supported, 3
@@ -153,9 +167,12 @@ Run "write-like-me profile <command> --help" for details.
 export const VALIDATE_USAGE = `Usage: write-like-me profile validate <file...>
 
 Parse each profile and print OK, or the readable problems. Exit 1 if any is invalid.
-Also warns (without failing) about links, email addresses, phone numbers, payment wording or
-numbers and instructions to an AI anywhere in the profile (samples and pairs: links, email
-addresses, payment numbers and instructions only).
+Also warns (without failing) about links (defanged ones such as hxxps://evil[.]example too),
+email addresses, phone numbers, payment wording or numbers, instructions to an AI and hidden
+characters (tag, private-use, bidi or format characters, shown as \\u escapes) anywhere in the
+profile (samples and pairs: links, email addresses, payment numbers, instructions and hidden
+characters only). The body is read line by line and paragraph by paragraph, and table cells
+one by one.
 
 Options:
   -h, --help              Print this help
@@ -217,7 +234,9 @@ and saves the file, changing nothing else. Run it only after you have read every
 nothing in them gives away something private. A file that is not a valid profile is refused,
 and so is one whose register is still the placeholder: replace it with a few words on your tone
 first. Run it yourself: an agent must never run it for you. Links, contact details, payment
-wording and instructions to an AI in the profile are listed as warnings first.
+wording, instructions to an AI and hidden characters in the profile are listed as warnings
+first. Hidden characters (tag, private-use, bidi or format characters) and control characters
+are printed as \\u escapes, never passed to the terminal or left out.
 
 Options:
   -h, --help              Print this help

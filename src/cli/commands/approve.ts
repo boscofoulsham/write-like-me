@@ -13,6 +13,7 @@ import { loadProfile, parseProfile } from "../../profile/load.ts";
 import type { ParsedProfile } from "../../profile/load.ts";
 import { renderProfile } from "../../profile/render.ts";
 import { REGISTER_PLACEHOLDER } from "../../onboarding/build.ts";
+import { countHidden, escapeHidden } from "../../profile/hidden.ts";
 import { riskWarnings } from "../../profile/risks.ts";
 import type { VoiceProfile } from "../../profile/schema.ts";
 
@@ -77,9 +78,17 @@ export async function runApprove(argv: string[], ctx: Ctx): Promise<number> {
   const text = await readFile(file, "utf8");
 
   println(ctx.io, "----- profile -----");
-  ctx.io.out(text.endsWith("\n") ? text : `${text}\n`);
+  // Hidden characters (tag, private-use, bidi and other format characters) and control characters are printed as \u
+  // escapes: passed through, a terminal would show nothing or reorder the line, and dropped, the person would approve
+  // text they never saw.
+  const shown = escapeHidden(text);
+  ctx.io.out(shown.endsWith("\n") ? shown : `${shown}\n`);
   println(ctx.io, "----- end of profile -----");
   println(ctx.io);
+  const hidden = countHidden(text);
+  if (hidden > 0) {
+    ctx.io.err(`${file} has ${hidden === 1 ? "1 hidden character" : `${hidden} hidden characters`} a reader cannot see, shown above as \\u escapes. Remove them: package refuses the profile while they are there (unless --allow-risky).\n`);
+  }
   const warnings = riskWarnings(text, parsed);
   if (warnings.length > 0) {
     ctx.io.err(`Check these before you approve: an agent could copy them into a message or act on them.\n`);

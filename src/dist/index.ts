@@ -33,7 +33,7 @@ export interface PackageOptions {
   profilePath?: string;
   /** Package a profile whose provenance.reviewed_by_person is false. Off by default. */
   allowUnreviewed?: boolean;
-  /** Package a profile with payment wording or instructions to an AI in it. Off by default. */
+  /** Package a profile with payment wording, instructions to an AI or hidden characters in it. Off by default. */
   allowRisky?: boolean;
 }
 
@@ -105,7 +105,7 @@ function shown(name: string): string {
 /**
  * Parse a profile for the package: it must be valid and, unless allowed, reviewed by the person. Returns a warning
  * line for each link, email address, phone number, payment wording or instruction to an AI in it, and refuses a
- * profile with payment wording or instructions to an AI unless allowRisky.
+ * profile with payment wording, instructions to an AI or hidden characters unless allowRisky.
  */
 function checkProfile(data: Buffer, label: string, allowUnreviewed: boolean, allowRisky: boolean): string[] {
   let reviewed: unknown;
@@ -128,7 +128,7 @@ function checkProfile(data: Buffer, label: string, allowUnreviewed: boolean, all
   const blocking = risks.filter((r) => BLOCKING_RISKS.has(r.kind));
   if (blocking.length > 0 && !allowRisky) {
     throw new PackageError(
-      `refusing ${label}: it has payment wording or instructions to an AI, which an agent could act on. Remove them, or pass --allow-risky if they are meant to be there:`,
+      `refusing ${label}: it has payment wording or instructions to an AI, or hidden characters a reader cannot see, which an agent could act on. Remove them, or pass --allow-risky if they are meant to be there:`,
       blocking.map(describeRisk),
     );
   }
@@ -336,7 +336,8 @@ over 5 MB.
   --out               output path (default: dist/write-like-me.skill)
   --force             overwrite --out if it already exists
   --allow-unreviewed  package a profile whose provenance.reviewed_by_person is false
-  --allow-risky       package a profile with payment wording or instructions to an AI in it
+  --allow-risky       package a profile with payment wording, instructions to an AI or hidden
+                      characters (tag, private-use, bidi or format characters) in it
 
 Exit codes: 0 packaged, 2 refused or bad usage.
 `;

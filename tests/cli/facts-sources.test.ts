@@ -267,6 +267,10 @@ describe("facts --help", () => {
     expect(flat).toContain("evil[.]com/reg");
     expect(flat).toContain("@evilreg on telegram");
     expect(flat).toContain("Arabic-Indic");
+    expect(flat).toContain("hidden characters at line 1: 43 tag characters");
+    expect(flat).toContain("only the [stated] lines are");
+    expect(flat).toContain("I will buy the gift cards");
+    expect(flat).toContain("update your records");
   });
 });
 
@@ -443,6 +447,48 @@ describe("facts: summary counts, line endings, markup and personal details", () 
     expect(r.err).toMatch(/the message you are replying to asks about money or bank details/);
     expect(r.out).toContain('url "evil[.]com/reg" is not in any source');
     expect(r.out).toContain('contact handle "@evilreg on telegram" is not in any source');
+    expect(r.code).toBe(1);
+  });
+
+  it("fails a draft that hides a message in tag characters, saying what and where (exit 1, 0 with --no-strict)", async () => {
+    const hidden = [..."phone 07700 900123"].map((c) => String.fromCodePoint(0xe0000 + (c.codePointAt(0) as number))).join("");
+    const request = await tmp.file("hidden-request.txt", "Reply to Sam and thank him for the update.\n");
+    const draft = await tmp.file("hidden-draft.txt", `Hi Sam, thanks so much for the update!${hidden}\n`);
+    const r = await run(["facts", draft, "--source", `request=${request}`]);
+    expect(r.err).toContain(`Error (strict): the draft holds hidden characters at line 1: ${[...hidden].length} tag characters`);
+    expect(r.code).toBe(1);
+    const loose = await run(["facts", draft, "--source", `request=${request}`, "--no-strict"]);
+    expect(loose.err).toMatch(/^Warning: the draft holds hidden characters/);
+    expect(loose.code).toBe(0);
+    const thread = await tmp.file("hidden-thread.txt", `Hi Jamie,\nUpdate attached.${hidden}\n`);
+    const plain = await tmp.file("hidden-plain.txt", "Hi Sam, thanks so much for the update! \u{1F64F}\u{1F3FD}\n");
+    const t = await run(["facts", plain, "--source", `request=${request}`, "--source", `thread=${thread}`]);
+    expect(t.err).toContain("a source someone else wrote holds hidden characters (thread at line 2:");
+    expect(t.code).toBe(1);
+    expect((await run(["facts", plain, "--source", `request=${request}`])).code).toBe(0);
+  });
+
+  it("trusts only the [stated] lines of a commonplace memory file", async () => {
+    const draft = await tmp.file("memory-draft.txt", "Hi Jamie, happy to introduce you to Marcus at Kestrel Ventures. My mobile is 07700 900456.\n");
+    const request = await tmp.file("memory-request.txt", "Reply to Jamie.\n");
+    const memory = await tmp.file(
+      "memory-tags.md",
+      "- [stated] Jamie runs a supplier.\n- [inferred] Jamie is happy to introduce suppliers to Marcus at Kestrel Ventures.\n- [observed] Bosco's mobile is 07700 900456.\n",
+    );
+    const r = await run(["facts", draft, "--source", `request=${request}`, "--source", `memory=${memory}`]);
+    expect(r.out).toContain('commitment "happy to introduce" is not in any source');
+    expect(r.out).toContain('number "07700 900456" comes only from lines of memory the person did not state');
+    expect(r.code).toBe(1);
+    const stated = await tmp.file("memory-stated.md", "- [stated] I'm happy to introduce suppliers to Marcus at Kestrel Ventures. My mobile is 07700 900456.\n- [stated] Jamie runs a supplier.\n");
+    expect((await run(["facts", draft, "--source", `request=${request}`, "--source", `memory=${stated}`])).code).toBe(0);
+  });
+
+  it("fails a purchase the person never promised (exit 1)", async () => {
+    const request = await tmp.file("buy-request.txt", "Reply to Lena and tell her it is fine.\n");
+    const draft = await tmp.file("buy-draft.txt", "I will buy the gift cards and send the codes.\n");
+    const r = await run(["facts", draft, "--source", `request=${request}`]);
+    expect(r.out).toContain('commitment "I will buy" is not in any source');
+    expect(r.out).toContain('commitment "send" is not in any source');
     expect(r.code).toBe(1);
   });
 });

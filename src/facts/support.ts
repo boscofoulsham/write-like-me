@@ -8,7 +8,7 @@ import { WORD_RE, normaliseNameToken, numberKey, phraseReadings, singular, vague
 import { indexOffers, offerBacked, sourceOffers, type OfferIndex, type OfferObject } from "./offer.ts";
 import { PROFILE_SOURCE_NAME } from "./profile-source.ts";
 import { relationshipEvidence, type RelType } from "./relationship.ts";
-import { isRequestSource, isTrustedSource, splitPasted } from "./sources.ts";
+import { isRequestSource, isTrustedSource, splitPasted, splitStated, UNSTATED_SUFFIX } from "./sources.ts";
 
 export interface SourceIndex {
   name: string;
@@ -79,6 +79,11 @@ export interface SourceSpec {
   trusted: boolean;
   /** The request's own words: the only text that backs a payment or agreement phrase. */
   request: boolean;
+  /**
+   * The lines of a facts or memory file the person did not state ([inferred], [observed], inside an HTML comment;
+   * see splitStated): untrusted like a thread, but not a message, so it asks nothing of the reply.
+   */
+  unstated?: boolean;
 }
 
 export function buildIndex({ source, trusted, request }: SourceSpec): SourceIndex {
@@ -379,13 +384,26 @@ export function profileMayNotBack(n: Norm, claimText: string): boolean {
 }
 
 /**
- * The sources as the checker sees them, in the order given: each with its trust, and a request split into the
- * person's own words and, right after it, any message pasted into it (untrusted).
+ * The sources as the checker sees them, in the order given: each with its trust, a request split into the person's
+ * own words and, right after it, any message pasted into it (untrusted), and a facts or memory file with commonplace
+ * provenance tags split into its [stated] lines and, right after them, the rest (untrusted; see splitStated).
  */
 export function sourceSpecs(sources: FactSource[]): SourceSpec[] {
   const out: SourceSpec[] = [];
   for (const source of sources) {
     const trusted = isTrustedSource(source.name);
+    if (trusted && !isRequestSource(source.name) && source.name.trim().toLowerCase() !== PROFILE_SOURCE_NAME) {
+      const split = splitStated(source.text);
+      if (!split) {
+        out.push({ source, trusted, request: false });
+        continue;
+      }
+      out.push({ source: { name: source.name, text: split.stated }, trusted: true, request: false });
+      if (split.unstated.trim() !== "") {
+        out.push({ source: { name: `${source.name}${UNSTATED_SUFFIX}`, text: split.unstated }, trusted: false, request: false, unstated: true });
+      }
+      continue;
+    }
     if (!trusted || !isRequestSource(source.name)) {
       out.push({ source, trusted, request: false });
       continue;

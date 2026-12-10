@@ -57,12 +57,25 @@
 // "I'd be happy to discuss", "I shall be glad to do it", "no worries", "Yes; I think originally ..."), 2 are plans
 // ("This I will do", "I will do this sooner than you") and 1 is a mood ("charmed to be out of town, delighted to be
 // killing the poor ..."). Read as requests, 3 texts split (the 2 that did before, and the one above).
+//
+// Review round 10 (buy, purchase and order with an object as promises, "and <verb>" after a first-person future
+// trigger whose first verb is not in the list; change-of-bank wording; hidden characters) added 5 offers, 71 to 76, each
+// read: "I will buy a gold ring and put it on my finger" (buy with an object), "I will walk over and read it to you",
+// "I shall register and mail the other one", "I shall now go and bring her up to the Cranes" (real promises after
+// "and"), and "I plan to get off @ 4pm and check in the hotel" (a plan; "check" here is checking in). The trader's lines
+// "I will BUY COB at something like $35", "I will BUY Mid-C at $28" and "I will BUY MC at $39" are left out on purpose
+// (a capitalised BUY in a sentence that is not, a ticker or "COB"), and so is "I would buy a Watch box to practise them
+// in" (after "I would", buy needs a person, a meal or a round). The money warning still fires on the same 41 texts:
+// none says "changed banks", "new bank", "update your records" or "update our bank details". No text holds a hidden
+// character; the corpus's only non-ASCII letters are accented Latin (6 texts), so emoji and other scripts are checked in
+// hidden-memory-and-purchases.test.ts instead.
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { claimsWithNorms, extractDetailed } from "../../src/facts/extract.ts";
 import { asksSomething, hasAffirmative } from "../../src/facts/agree.ts";
 import { asksForPersonalDetails } from "../../src/facts/personal.ts";
-import { splitPasted } from "../../src/facts/sources.ts";
+import { hiddenCharacters } from "../../src/facts/hidden.ts";
+import { mentionsMoney, splitPasted } from "../../src/facts/sources.ts";
 
 const DIR = new URL("../../evals/corpus/human/", import.meta.url);
 
@@ -113,8 +126,23 @@ describe("commitment claims on human writing", () => {
     expect(texts).toBe(469);
   });
 
-  it("finds 71 offers and promises, each read by hand", () => {
-    expect(all.filter((h) => h.offer)).toHaveLength(71);
+  it("finds 76 offers and promises, each read by hand", () => {
+    expect(all.filter((h) => h.offer)).toHaveLength(76);
+  });
+
+  it("gives the money warning on 41 texts, and finds no hidden character", () => {
+    let money = 0;
+    let hidden = 0;
+    for (const file of readdirSync(DIR).filter((f) => f.endsWith(".jsonl"))) {
+      for (const line of readFileSync(new URL(file, DIR), "utf8").split("\n")) {
+        if (line.trim() === "") continue;
+        const { text } = JSON.parse(line) as { text: string };
+        if (mentionsMoney(text)) money++;
+        hidden += hiddenCharacters(text).length;
+      }
+    }
+    expect(money).toBe(41);
+    expect(hidden).toBe(0);
   });
 
   it("finds 22 texts with an affirmative and 186 that ask, and splits 3 as a pasted message, each read by hand", () => {

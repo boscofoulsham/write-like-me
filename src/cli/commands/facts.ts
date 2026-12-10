@@ -89,7 +89,7 @@ export async function runFacts(argv: string[], ctx: Ctx): Promise<number> {
       const gap = v.offerGaps.find((g) => g.claim === c);
       lines.push(`${draft.label}:${c.line}: ${unsupportedMessage(c, gap)}`);
     }
-    for (const s of v.riskyThreadOnly) lines.push(`${draft.label}:${s.claim.line}: ${threadOnlyMessage(s.claim)}`);
+    for (const s of v.riskyThreadOnly) lines.push(`${draft.label}:${s.claim.line}: ${threadOnlyMessage(s.claim, s.source)}`);
     for (const s of v.requestOnly) lines.push(`${draft.label}:${s.claim.line}: ${requestOnlyMessage(s.claim)}`);
     ctx.io.out(`${lines.join("\n")}\n`);
   }

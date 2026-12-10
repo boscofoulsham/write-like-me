@@ -119,6 +119,15 @@ the `ai` and `style` questions; it is also what agents are typically told, so it
 condition ends with this same prompt, so the profile baseline carries the same framing. The prompt is kept as it is
 because committed runs were generated with it.
 
+## The committed runs
+
+Three held-out runs back the README's results: `evals/runs/test-plain-2026-12-10.json` (skill against the plain agent),
+`test-profile-2026-12-10.json` (skill against the same profile without the skill) and
+`test-autoprofile-2026-12-10.json` (skill against the plain agent, with profiles made by `profile build`). Print any of
+them in full with `node src/cli.ts evals report --run <file>`. In the built-profile run one writer put three plain
+answers in the wrong files; those three were written again by a fresh writer and re-judged (the run's notes say so),
+and `evals score` now refuses misplaced answers.
+
 ## Running an eval
 
 1. Prepare the generation packets:
