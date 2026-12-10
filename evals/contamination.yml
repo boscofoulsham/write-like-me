@@ -1,0 +1,26 @@
+# Known overlaps between the eval tasks and what the skill condition sees (skills/write-like-me/** and voice/*.md),
+# and between a voice profile's samples, templates and pairs and the same persona's judge samples.
+# tests/evals/contamination.test.ts fails on any overlap that is not listed here with a note, and on a listed token that
+# is no longer found, so this file is always exactly what is disclosed. Tokens that are also in the persona's facts.md
+# are shared facts: allowed without a listing, and printed by the test.
+#
+# Format:
+# tasks:
+#   <task id>:
+#     - token: "a distinctive number or a phrase of five or more words, as the test prints it"
+#       note: "why it is there and why it is acceptable"
+#       answer: false   # true if it shows the skill condition something the task expects in the answer
+# profiles:
+#   <persona>:
+#     - phrase: "the shared phrase, as the test prints it"
+#       note: "why it is acceptable"
+version: 1
+tasks:
+  ho-bosco-why-here:
+    - token: "150"
+      note: "The figure is in the task's request, which both conditions see. SKILL.md uses 150 only as its default email length limit (emails under 150 words), a shared constant, not task content; the task is an application answer."
+      answer: false
+profiles:
+  dana-sample:
+    - phrase: "thank you for sending the"
+      note: "A stock courtesy phrase that Dana uses in one profile sample and one judge sample about a different subject; it carries no content from either message."

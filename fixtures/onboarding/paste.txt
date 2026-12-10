@@ -1,0 +1,15 @@
+channel: email
+Hi Sam,
+
+Thanks for sending this over, it's really helpful. I'll have a proper look tonight and get back to you tomorrow morning.
+
+Best,
+Jamie
+---
+channel: dm
+haha yes!! see you there, I'll bring the slides and the cake
+-----
+channel: nonsense
+This block names a channel that does not exist, so it falls back to other.
+---
+ok

@@ -1,0 +1,23 @@
+id: dev-dana-1
+split: dev
+persona: dana-sample
+channel: email
+kind: thank-you
+recipient: Marcus Teague, volunteer mentor at the Joliet club
+request: can you write a thank you email to Marcus Teague? he ran the Joliet club night on 2 December when our coordinator was out sick and 31 kids showed up. he saved us
+facts:
+  - Marcus Teague is a volunteer mentor at the Joliet club.
+  - He ran the Joliet club night on 2 December 2026 when the coordinator was out sick.
+  - 31 students attended.
+checks:
+  - type: max-words
+    value: 200
+  - type: mentions
+    pattern: Marcus
+    note: addresses him
+  - type: mentions
+    pattern: "31"
+    note: the attendance figure
+  - type: mentions
+    pattern: Joliet
+    note: names the club

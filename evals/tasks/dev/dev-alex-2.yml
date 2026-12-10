@@ -1,0 +1,19 @@
+id: dev-alex-2
+split: dev
+persona: alex-example
+channel: linkedin-note
+kind: cold-intro
+recipient: Hana Voss, engineering lead at Quarry Health
+request: connection note to Hana Voss at Quarry Health. I'd love to have her speak at Northern Builders in February
+facts:
+  - Hana Voss is engineering lead at Quarry Health, a fictional health-tech company in Leeds.
+  - The Northern Builders meetup in February 2027 needs one speaker.
+checks:
+  - type: max-words
+    value: 60
+  - type: mentions
+    pattern: Northern Builders
+    note: names the meetup
+  - type: mentions
+    pattern: speak|talk
+    note: invites her to speak

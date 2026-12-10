@@ -1,0 +1,32 @@
+channel: email
+Hi Tom,
+
+Thanks for sending the contract over. I've read it and I'm happy with everything except clause 4. Can we talk about that on Thursday? I'll call you at 10.
+
+Cheers,
+Jamie
+---
+channel: email
+Hi Ana,
+
+Great to hear from you! Yes, I'd love to come to the launch. I'll bring Sophie too if that's OK. Let me know if you need anything from us before then.
+
+Cheers,
+Jamie
+---
+channel: dm
+ha, yes. that was my fault. I'll fix the invite now and send it round again.
+---
+channel: email
+Hi Raj,
+
+Sorry, I can't make Friday after all. Something's come up with a client. Could we do Monday morning instead? I'm free from 9 until 12.
+
+Cheers,
+Jamie
+---
+channel: post
+We shipped the new booking page today! It took us three goes to get right, and the third one is much simpler than the first two. Thanks to everyone who tested it and told us what was confusing.
+---
+channel: dm
+sounds good. I'll have a look tonight and get back to you tomorrow.

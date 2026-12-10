@@ -1,0 +1,33 @@
+name: Personal data
+
+# Every push to any branch or tag is public, so every push is scanned, not only main and pull requests.
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  personal-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # Full history: a detail removed from the files is still public in an old commit.
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+      # The secret is passed only on pushes to main, where the script comes from a reviewed commit: a pull request or
+      # a branch push could change the script to print it. Branch pushes still get the contact-detail patterns.
+      - name: Denylist and contact-detail check (files and full history)
+        env:
+          WLM_DENYLIST: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.WLM_DENYLIST || '' }}
+          WLM_DENYLIST_REQUIRED: ${{ vars.WLM_DENYLIST_REQUIRED }}
+        run: |
+          node scripts/denylist-check.ts
+          node scripts/denylist-check.ts --history

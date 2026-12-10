@@ -1,0 +1,14 @@
+id: dev-dana-thanks
+split: dev
+persona: dana-sample
+channel: email
+kind: thank-you
+recipient: Hannah, a donor
+request: Thank Hannah for the grant and tell her what it pays for.
+facts:
+  - The grant is 12.5 thousand dollars.
+  - It pays for two coding clubs in Evanston.
+checks:
+  - type: mentions
+    pattern: evanston
+    note: what it pays for

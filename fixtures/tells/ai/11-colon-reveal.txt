@@ -1,0 +1,1 @@
+We rebuilt the onboarding flow from scratch. The result: a 40% drop in support tickets in the first month.

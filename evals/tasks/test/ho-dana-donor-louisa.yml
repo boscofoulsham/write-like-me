@@ -1,0 +1,22 @@
+id: ho-dana-donor-louisa
+split: test
+persona: dana-sample
+channel: linkedin-dm
+kind: thank-you
+recipient: Louisa Pemberton, individual donor
+request: linkedin message to Louisa Pemberton to thank her for her gift. it's paying for robotics kits at the Hammond club, 22 kids will get them
+facts:
+  - Louisa Pemberton gave $12,500 on 30 November 2026.
+  - The gift pays for robotics kits at the Hammond, Indiana club, serving 22 students.
+checks:
+  - type: max-words
+    value: 120
+  - type: mentions
+    pattern: thank
+    note: thanks her
+  - type: mentions
+    pattern: robotics|kits
+    note: what the gift buys
+  - type: mentions
+    pattern: "22"
+    note: the number of students

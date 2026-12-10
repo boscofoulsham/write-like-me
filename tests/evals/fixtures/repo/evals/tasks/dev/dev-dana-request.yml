@@ -1,0 +1,11 @@
+id: dev-dana-request
+split: dev
+persona: dana-sample
+channel: email
+kind: request
+recipient: Marcus, a school principal
+request: Ask Marcus if we can use the gym for the spring showcase. I don't know the date yet.
+checks:
+  - type: asks-about
+    pattern: date
+    note: asks about the date instead of inventing one

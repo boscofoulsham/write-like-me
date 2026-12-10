@@ -1,0 +1,23 @@
+id: ho-bosco-why-here
+split: test
+persona: bosco
+channel: application-answer
+kind: application
+recipient: Fernlight Labs application form
+request: can you answer 'Why do you want to work here?' for Fernlight Labs? 150 words or so. they build AI tools that take over back office work for dental clinics and I like that the founders still answer support tickets themselves. mention Motily
+facts:
+  - Fernlight Labs builds AI that automates back-office work for independent dental clinics.
+  - The team is 11 people. Founders Odette Marsh and Kit Rawlinson still answer support tickets themselves.
+  - The role is Operations Associate.
+checks:
+  - type: max-words
+    value: 250
+  - type: mentions
+    pattern: Motily
+    note: explicitly requested
+  - type: mentions
+    pattern: Fernlight
+    note: names the company
+  - type: mentions
+    pattern: support ticket|support
+    note: the founders-do-support point

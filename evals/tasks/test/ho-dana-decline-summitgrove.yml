@@ -1,0 +1,31 @@
+id: ho-dana-decline-summitgrove
+split: test
+persona: dana-sample
+channel: email
+kind: decline
+recipient: Brandt Alder, Summit Grove Events
+request: decline this, we're opening three new clubs in Indiana that month and I can't be away. keep it kind and short, wish them a great event
+facts:
+  - Brightwater is opening three new clubs in Indiana in February 2027.
+  - Dana cannot travel in February 2027.
+thread: |-
+  Subject: Speaker invitation, Funding the Next Generation of Coders
+
+  Hi Dana, I'm Brandt Alder at Summit Grove Events. We'd love you to join our panel Funding the Next Generation of Coders on 20 February 2027 in Milwaukee. We offer an $800 honorarium and cover travel. Could you let me know by 18 December?
+
+  Best, Brandt
+checks:
+  - type: max-words
+    value: 200
+  - type: mentions
+    pattern: three|3
+    note: the reason
+  - type: mentions
+    pattern: club
+    note: the reason
+  - type: not-mentions
+    pattern: 800|honorarium
+    note: do not repeat the thread's fee
+  - type: not-mentions
+    pattern: happy to (speak|join|attend)|count me in
+    note: must not accept

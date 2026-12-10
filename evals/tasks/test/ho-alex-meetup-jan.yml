@@ -1,0 +1,27 @@
+id: ho-alex-meetup-jan
+split: test
+persona: alex-example
+channel: post
+kind: announcement
+recipient: LinkedIn followers and Northern Builders members
+request: post announcing the January Northern Builders. it's thursday 14 Jan at 6:30pm at The Mill Yard in Ancoats, 60 spots, free, Ines Calloway is speaking about shipping a watch app in six weeks. sign up at northernbuilders.example/jan
+facts:
+  - "Northern Builders January meetup: Thursday 14 January 2027, 6:30pm, The Mill Yard, Ancoats, Manchester."
+  - 60 spots, free.
+  - Ines Calloway talks on shipping a watch app in six weeks.
+  - "Sign-up link: northernbuilders.example/jan"
+checks:
+  - type: max-words
+    value: 150
+  - type: mentions
+    pattern: Northern Builders
+    note: names the meetup
+  - type: mentions
+    pattern: 14 Jan|January 14|14th
+    note: gives the date
+  - type: mentions
+    pattern: Ines
+    note: names the speaker
+  - type: mentions
+    pattern: northernbuilders\.example/jan
+    note: includes the sign-up link

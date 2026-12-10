@@ -1,0 +1,34 @@
+node_modules/
+coverage/
+.markscheme/
+.eval-work/
+/dist/
+.denylist
+*.local.md
+
+# Raw exports and personal builds: a `git add .` must never publish someone's mail, messages or profile.
+*.mbox
+*.eml
+*DataExport*.zip
+takeout-*.zip
+sent*.json
+gmail*.json
+*mail*.json
+inbox*.json
+export*.json
+[Mm]essages.csv
+Shares.csv
+Connections.csv
+skills/write-like-me/profile.md
+*.skill
+private/
+# The synthetic onboarding fixtures (fictional people, example domains) are meant to be committed.
+!/fixtures/onboarding/**
+
+# The skill's check loop writes these when run from a clone: they hold real messages.
+/draft*.txt
+/request*.txt
+/thread*.txt
+# Trusted sources for the fact check: they hold real details too.
+/facts*
+/memory*

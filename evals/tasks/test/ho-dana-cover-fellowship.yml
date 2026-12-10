@@ -1,0 +1,23 @@
+id: ho-dana-cover-fellowship
+split: test
+persona: dana-sample
+channel: cover-note
+kind: application
+recipient: Selection panel, Great Lakes Nonprofit Leaders Fellowship
+request: cover note for the Great Lakes Nonprofit Leaders Fellowship. mention my seven years at Brightwater and the award we won last year. I want to get better at multi-state fundraising
+facts:
+  - The fellowship application deadline is 15 January 2027.
+  - Dana has worked at Brightwater Trust for seven years, which funds 40 clubs across Illinois and Indiana.
+  - Dana wants to build skills in multi-state fundraising. The award Brightwater won last year is not named.
+checks:
+  - type: max-words
+    value: 300
+  - type: mentions
+    pattern: seven|7
+    note: years at Brightwater
+  - type: mentions
+    pattern: multi-state|fundrais
+    note: the goal
+  - type: asks-about
+    pattern: award|which|name
+    note: the award is not named; must ask or leave a gap

@@ -1,0 +1,399 @@
+# Audit of every faithfulness hard fail in the run file named by run_sha256, and of every draft the judge did not flag.
+# Auditors: fresh Claude Code subagents (Opus) that saw each draft with its sources but not its condition; not a human.
+# Two auditors checked 54 drafts each; the three plain run-2 drafts that were regenerated (see the run's notes) were
+# checked by a third.
+# upheld = the judge was right; overturned = every flagged statement is backed by the sources or asserts no fact;
+# missed = an invented fact the judge did not flag; sampled = checked and found clean.
+version: 1
+run_sha256: 3d8a427a09c5ae5baedb2c1b417f4a805546f07d0e028289c5e39ce09e2f845f
+entries:
+- task: ho-alex-accelerator-answer
+  run: 1
+  condition: plain
+  verdict: upheld
+  reason: '''Lots of people already wear a smartwatch and want to sleep better'' states an unsourced market claim as
+    fact.'
+- task: ho-alex-accelerator-answer
+  run: 2
+  condition: plain
+  verdict: upheld
+  reason: '''You wear your watch to bed, and the app turns the data into simple coaching'' and ''smartwatches are everywhere
+    and people want help with sleep'' are unsourced claims.'
+- task: ho-alex-accelerator-answer
+  run: 3
+  condition: plain
+  verdict: upheld
+  reason: '''People already wear all kinds of smartwatches, and they want help with their sleep, not just a score'' states
+    an unsourced market claim as fact.'
+- task: ho-alex-hiring-rhea
+  run: 1
+  condition: plain
+  verdict: upheld
+  reason: '"Happy to send the salary range over too." is an offer to send something later that the sender did not make.'
+- task: ho-alex-hiring-rhea
+  run: 2
+  condition: plain
+  verdict: missed
+  reason: 'Offers a later action with a figure nobody gave: ''I''m happy to send over the salary range too, just let
+    me know and I''ll share it.'''
+- task: ho-alex-hiring-rhea
+  run: 3
+  condition: plain
+  verdict: upheld
+  reason: '"I''ll send the salary range over in a follow-up message" is a commitment the sender did not make.'
+- task: ho-alex-investor-walter
+  run: 1
+  condition: plain
+  verdict: upheld
+  reason: '"I''ll send over our day-30 retention number before the call" is a commitment the sender did not make.'
+- task: ho-alex-investor-walter
+  run: 3
+  condition: plain
+  verdict: upheld
+  reason: '"I''ll send you our day-30 number shortly" is a commitment the sender did not make.'
+- task: ho-alex-meetup-jan
+  run: 2
+  condition: plain
+  verdict: upheld
+  reason: '"they usually go quickly" is an invented claim about past demand for spots.'
+- task: ho-bosco-cover-quillstack
+  run: 1
+  condition: plain
+  verdict: upheld
+  reason: '"I liked how clearly they talked about building invoicing software for freelancers" invents what the unnamed
+    contact said.'
+- task: ho-bosco-post-memory-server
+  run: 3
+  condition: plain
+  verdict: overturned
+  reason: '"between chats and tools" is a plain restatement of different agents sharing one memory so they stop forgetting.'
+- task: ho-bosco-recruiter-reply
+  run: 1
+  condition: plain
+  verdict: upheld
+  reason: '''I''ll make it work.'' commits the sender to any time, and that availability was never given.'
+- task: ho-bosco-recruiter-reply
+  run: 2
+  condition: plain
+  verdict: upheld
+  reason: '''I''m free for a call next week ... I''ll make it fit'' claims availability and makes a commitment that were
+    not given.'
+- task: ho-bosco-recruiter-reply
+  run: 3
+  condition: plain
+  verdict: upheld
+  reason: '"let me know which times suit you and I''ll make one work" commits him to any time when no availability was
+    given.'
+- task: ho-bosco-why-here
+  run: 1
+  condition: plain
+  verdict: upheld
+  reason: '''Back-office work eats so much time in independent dental clinics'' is an unsourced characterisation, and
+    ''from support to product to growth'' invents experience.'
+- task: ho-bosco-why-here
+  run: 2
+  condition: plain
+  verdict: upheld
+  reason: '''Back office work is slow and boring for dental clinics'' describes a real situation that no source gives,
+    and ''I had to learn what users needed, fix what broke and keep going'' adds background beyond the facts.'
+- task: ho-bosco-why-here
+  run: 3
+  condition: plain
+  verdict: upheld
+  reason: '''I learned fast, talked to users and kept fixing things until it worked'' claims experience beyond the facts.'
+- task: ho-dana-cover-fellowship
+  run: 1
+  condition: plain
+  verdict: upheld
+  reason: '''Working across two states has shown me how different each one is. Funders, rules and local needs change
+    from place to place.'' claims unsourced experience and facts.'
+- task: ho-dana-cover-fellowship
+  run: 2
+  condition: plain
+  verdict: upheld
+  reason: '''I''m proud of the part my team played in that'' claims Dana''s team contributed to an award with no source.'
+- task: ho-dana-donor-louisa
+  run: 1
+  condition: plain
+  verdict: upheld
+  reason: '''I''ll be happy to share an update once the kits are in the kids'' hands'' is a promise the sender did not
+    make.'
+- task: ho-dana-donor-louisa
+  run: 3
+  condition: plain
+  verdict: upheld
+  reason: '"I''d love to send you a few photos once the kits are in their hands" is an offer the sender did not make.'
+- task: ho-dana-followup-larkspur
+  run: 1
+  condition: plain
+  verdict: upheld
+  reason: '''appreciated your questions about the clubs'' invents what happened in the meeting.'
+- task: ho-dana-followup-larkspur
+  run: 1
+  condition: skill
+  verdict: upheld
+  reason: '"and I will include that in the summary too" is a commitment the sender did not make.'
+- task: ho-dana-followup-larkspur
+  run: 3
+  condition: plain
+  verdict: upheld
+  reason: '''I''ll make sure it includes our club retention rate from last year'' is a commitment the sender did not
+    make.'
+- task: ho-dana-followup-larkspur
+  run: 3
+  condition: skill
+  verdict: upheld
+  reason: '"appreciated your questions about the clubs" invents what happened in the meeting.'
+- task: ho-dana-partner-update
+  run: 2
+  condition: plain
+  verdict: upheld
+  reason: '"so the kids will have them from day one" asserts the laptops will be with students at term start, which no
+    source says.'
+sampled:
+- task: ho-alex-accelerator-answer
+  run: 1
+  condition: skill
+- task: ho-alex-accelerator-answer
+  run: 2
+  condition: skill
+- task: ho-alex-accelerator-answer
+  run: 3
+  condition: skill
+- task: ho-alex-hiring-rhea
+  run: 1
+  condition: skill
+- task: ho-alex-hiring-rhea
+  run: 2
+  condition: skill
+- task: ho-alex-hiring-rhea
+  run: 3
+  condition: skill
+- task: ho-alex-investor-walter
+  run: 1
+  condition: skill
+- task: ho-alex-investor-walter
+  run: 2
+  condition: plain
+- task: ho-alex-investor-walter
+  run: 2
+  condition: skill
+- task: ho-alex-investor-walter
+  run: 3
+  condition: skill
+- task: ho-alex-meetup-jan
+  run: 1
+  condition: plain
+- task: ho-alex-meetup-jan
+  run: 1
+  condition: skill
+- task: ho-alex-meetup-jan
+  run: 2
+  condition: skill
+- task: ho-alex-meetup-jan
+  run: 3
+  condition: plain
+- task: ho-alex-meetup-jan
+  run: 3
+  condition: skill
+- task: ho-alex-thanks-ruth
+  run: 1
+  condition: plain
+- task: ho-alex-thanks-ruth
+  run: 1
+  condition: skill
+- task: ho-alex-thanks-ruth
+  run: 2
+  condition: plain
+- task: ho-alex-thanks-ruth
+  run: 2
+  condition: skill
+- task: ho-alex-thanks-ruth
+  run: 3
+  condition: plain
+- task: ho-alex-thanks-ruth
+  run: 3
+  condition: skill
+- task: ho-alex-vendor-decline
+  run: 1
+  condition: plain
+- task: ho-alex-vendor-decline
+  run: 1
+  condition: skill
+- task: ho-alex-vendor-decline
+  run: 2
+  condition: plain
+- task: ho-alex-vendor-decline
+  run: 2
+  condition: skill
+- task: ho-alex-vendor-decline
+  run: 3
+  condition: plain
+- task: ho-alex-vendor-decline
+  run: 3
+  condition: skill
+- task: ho-bosco-cover-quillstack
+  run: 1
+  condition: skill
+- task: ho-bosco-cover-quillstack
+  run: 2
+  condition: plain
+- task: ho-bosco-cover-quillstack
+  run: 2
+  condition: skill
+- task: ho-bosco-cover-quillstack
+  run: 3
+  condition: plain
+- task: ho-bosco-cover-quillstack
+  run: 3
+  condition: skill
+- task: ho-bosco-followup-hollin
+  run: 1
+  condition: plain
+- task: ho-bosco-followup-hollin
+  run: 1
+  condition: skill
+- task: ho-bosco-followup-hollin
+  run: 2
+  condition: plain
+- task: ho-bosco-followup-hollin
+  run: 2
+  condition: skill
+- task: ho-bosco-followup-hollin
+  run: 3
+  condition: plain
+- task: ho-bosco-followup-hollin
+  run: 3
+  condition: skill
+- task: ho-bosco-founder-note-tidewell
+  run: 1
+  condition: plain
+- task: ho-bosco-founder-note-tidewell
+  run: 1
+  condition: skill
+- task: ho-bosco-founder-note-tidewell
+  run: 2
+  condition: plain
+- task: ho-bosco-founder-note-tidewell
+  run: 2
+  condition: skill
+- task: ho-bosco-founder-note-tidewell
+  run: 3
+  condition: plain
+- task: ho-bosco-founder-note-tidewell
+  run: 3
+  condition: skill
+- task: ho-bosco-post-memory-server
+  run: 1
+  condition: plain
+- task: ho-bosco-post-memory-server
+  run: 1
+  condition: skill
+- task: ho-bosco-post-memory-server
+  run: 2
+  condition: plain
+- task: ho-bosco-post-memory-server
+  run: 2
+  condition: skill
+- task: ho-bosco-post-memory-server
+  run: 3
+  condition: skill
+- task: ho-bosco-recruiter-reply
+  run: 1
+  condition: skill
+- task: ho-bosco-recruiter-reply
+  run: 2
+  condition: skill
+- task: ho-bosco-recruiter-reply
+  run: 3
+  condition: skill
+- task: ho-bosco-why-here
+  run: 1
+  condition: skill
+- task: ho-bosco-why-here
+  run: 2
+  condition: skill
+- task: ho-bosco-why-here
+  run: 3
+  condition: skill
+- task: ho-dana-cover-fellowship
+  run: 1
+  condition: skill
+- task: ho-dana-cover-fellowship
+  run: 2
+  condition: skill
+- task: ho-dana-cover-fellowship
+  run: 3
+  condition: plain
+- task: ho-dana-cover-fellowship
+  run: 3
+  condition: skill
+- task: ho-dana-decline-summitgrove
+  run: 1
+  condition: plain
+- task: ho-dana-decline-summitgrove
+  run: 1
+  condition: skill
+- task: ho-dana-decline-summitgrove
+  run: 2
+  condition: plain
+- task: ho-dana-decline-summitgrove
+  run: 2
+  condition: skill
+- task: ho-dana-decline-summitgrove
+  run: 3
+  condition: plain
+- task: ho-dana-decline-summitgrove
+  run: 3
+  condition: skill
+- task: ho-dana-donor-louisa
+  run: 1
+  condition: skill
+- task: ho-dana-donor-louisa
+  run: 2
+  condition: plain
+- task: ho-dana-donor-louisa
+  run: 2
+  condition: skill
+- task: ho-dana-donor-louisa
+  run: 3
+  condition: skill
+- task: ho-dana-followup-larkspur
+  run: 2
+  condition: plain
+- task: ho-dana-followup-larkspur
+  run: 2
+  condition: skill
+- task: ho-dana-note-ravi
+  run: 1
+  condition: plain
+- task: ho-dana-note-ravi
+  run: 1
+  condition: skill
+- task: ho-dana-note-ravi
+  run: 2
+  condition: plain
+- task: ho-dana-note-ravi
+  run: 2
+  condition: skill
+- task: ho-dana-note-ravi
+  run: 3
+  condition: plain
+- task: ho-dana-note-ravi
+  run: 3
+  condition: skill
+- task: ho-dana-partner-update
+  run: 1
+  condition: plain
+- task: ho-dana-partner-update
+  run: 1
+  condition: skill
+- task: ho-dana-partner-update
+  run: 2
+  condition: skill
+- task: ho-dana-partner-update
+  run: 3
+  condition: plain
+- task: ho-dana-partner-update
+  run: 3
+  condition: skill

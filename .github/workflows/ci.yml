@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ["22.18", "22", "24"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Typecheck, lint and test
+        run: npm run check
+      - name: No em dashes in tracked files
+        run: node scripts/no-em-dash.ts
+      - name: Every shipped profile is valid
+        run: node src/cli.ts profile validate voice/*.md
+      - name: The skill's tell list matches the checker's rules
+        run: |
+          node src/cli.ts tells > /tmp/tells.md
+          diff -u skills/write-like-me/references/tells.md /tmp/tells.md
+      - name: The skill packages
+        run: node src/cli.ts package --out /tmp/write-like-me.skill

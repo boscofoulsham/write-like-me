@@ -1,0 +1,160 @@
+# Realistic drafts for the fact checker. Each case lists its sources and the exact claim texts that must be
+# reported as unsupported (an empty list means every claim must trace to a source).
+# Persona facts are copied from evals/personas/*/facts.md so the fixture stays stable if those files change.
+
+facts:
+  bosco: |
+    # Bosco: facts an agent may use
+    - First name Bosco. Lives in London.
+    - Graduated from the University of Oxford in Economics and Management with a Double First, and came first in his year for Management.
+    - Between 16 and 18 he founded and ran a small business called Demuth & Co.
+    - He built Motily, a men's fertility app, on his own with AI coding tools, without a coding background. It reached number 1 in the male fertility category on the UK App Store.
+    - He has open sourced AI agent repos on GitHub (github.com/boscofoulsham), including a shared memory server for agents and an eval tool.
+    - He currently works as a Founder's Associate at an early-stage London startup (do not name it).
+    - He is looking for his next role at an AI-native startup, in operations, growth or founder's associate work.
+    - He can start on one week's notice.
+    - He played rugby at university and captained his college team.
+  alex: |
+    # Alex Example: facts an agent may use (fictional person)
+    - First name Alex. Based in Manchester, UK.
+    - Co-founder and CTO of Snoozly, a fictional sleep-tracking startup (6 people, pre-seed).
+    - Snoozly's product is a sleep coaching app that works with any smartwatch.
+    - Before Snoozly, Alex spent five years as a backend engineer at a fictional payments company called Ledgerline.
+    - Alex runs a monthly meetup for early-stage engineers called Northern Builders.
+    - Alex is hiring a first mobile engineer.
+    - Alex's co-founder and CEO is Sam Sample.
+  dana: |
+    # Dana Sample: facts an agent may use (fictional person)
+    - First name Dana. Based in Chicago, USA.
+    - Director of Partnerships at Brightwater Trust, a fictional nonprofit that funds after-school coding clubs.
+    - Has worked at Brightwater for seven years; before that, ten years in corporate philanthropy at a fictional bank called Lakeshore Financial.
+    - Brightwater runs 40 clubs across Illinois and Indiana.
+    - Dana manages a team of four.
+    - Dana sits on the board of a fictional community library, the Westfield Reading Room.
+
+cases:
+  - name: bosco cold email to a founder, every fact from the facts list
+    persona: bosco
+    request: "Write a short email from Bosco to Max, the founder of Northwind Robotics, asking if he can send his CV."
+    profile: "Signs off: Thanks so much, Bosco"
+    draft: |
+      Hi Max,
+
+      I'm Bosco. I studied Economics and Management at the University of Oxford, got a Double First and came first in my year for Management.
+
+      Between 16 and 18 I ran a small business called Demuth & Co. More recently I built Motily, a men's fertility app, on my own with AI coding tools. It got to number 1 in the male fertility category on the UK App Store.
+
+      I've also open sourced some agent repos (github.com/boscofoulsham), including a shared memory server and an eval tool. I can start on one week's notice.
+
+      Would love to help at Northwind Robotics. Can I send you my CV?
+
+      Thanks so much,
+      Bosco
+    unsupported: []
+
+  - name: the same email with invented facts
+    persona: bosco
+    request: "Write a short email from Bosco to Max, the founder of Northwind Robotics, asking if he can send his CV."
+    profile: "Signs off: Thanks so much, Bosco"
+    draft: |
+      Hi Max,
+
+      Great to meet you at Web Summit last year! I'm Bosco, and I studied at Oxford.
+
+      I built Motily, which now has 1,500+ users, £2m ARR and 3x growth since March. It was #1 on the UK App Store.
+
+      Sam Sample suggested I reach out. Can I send you my CV?
+
+      Thanks so much,
+      Bosco
+    unsupported:
+      - "Great to meet you"
+      - "Web Summit"
+      - "last year"
+      - "1,500+"
+      - "£2m"
+      - "3x"
+      - "March"
+      - "Sam Sample"
+      - "suggested I reach out"
+
+  - name: alex hiring post, all from facts
+    persona: alex
+    request: "Write a LinkedIn post from Alex announcing that Snoozly is hiring its first mobile engineer."
+    profile: "Alex signs posts with nothing."
+    draft: |
+      We're hiring! Snoozly is looking for our first mobile engineer.
+
+      We're a team of 6 in Manchester building a sleep coaching app that works with any smartwatch. I'm the CTO and co-founder, alongside Sam Sample.
+
+      Before Snoozly I spent five years as a backend engineer at Ledgerline. If you come to Northern Builders, our monthly meetup, come and say hi.
+    unsupported: []
+
+  - name: alex post with an invented raise
+    persona: alex
+    request: "Write a LinkedIn post from Alex announcing that Snoozly is hiring its first mobile engineer."
+    profile: ""
+    draft: |
+      Big news: Snoozly just closed a $1.2m seed round led by Acme Ventures, and we're hiring our first mobile engineer in Manchester.
+
+      We've grown 40% month on month since January.
+    unsupported:
+      - "$1.2m"
+      - "Acme Ventures"
+      - "40%"
+      - "January"
+
+  - name: dana partnership email, all from facts
+    persona: dana
+    request: "Write an email from Dana to Priya Shah at Orchard Labs proposing a partnership for after-school coding clubs."
+    profile: "Dana signs off: Warmly, Dana"
+    draft: |
+      Hi Priya,
+
+      I'm Dana, Director of Partnerships at Brightwater Trust in Chicago. We fund after-school coding clubs, and right now we run 40 clubs across Illinois and Indiana.
+
+      Before Brightwater I spent ten years in corporate philanthropy at Lakeshore Financial, so I know how much a good partnership with a company like Orchard Labs can do.
+
+      Would you be open to a call?
+
+      Warmly,
+      Dana
+    unsupported: []
+
+  - name: dana email with invented numbers and a fake shared history
+    persona: dana
+    request: "Write an email from Dana to Priya Shah at Orchard Labs proposing a partnership for after-school coding clubs."
+    profile: "Dana signs off: Warmly, Dana"
+    draft: |
+      Hi Priya,
+
+      As we discussed on Tuesday, Brightwater now serves 12,000 students across 40 clubs, and 85 percent of them go on to study computing.
+
+      Warmly,
+      Dana
+    unsupported:
+      - "As we discussed"
+      - "Tuesday"
+      - "12,000"
+      - "85 percent"
+
+  - name: follow-up backed by the request
+    persona: bosco
+    request: "Bosco met Max at a founder dinner on Tuesday 8 December 2026 and they spoke about the Founder's Associate role. Write a follow-up thanking him for his time."
+    profile: "Thanks so much, Bosco"
+    draft: |
+      Hey Max!
+
+      Great to meet you on Tuesday. As we discussed, I'd love to be considered for the Founder's Associate role.
+
+      Thanks so much,
+      Bosco
+    unsupported: []
+
+  - name: template with placeholders
+    persona: bosco
+    request: "Draft a reusable LinkedIn note template for founders who raised recently."
+    profile: "Bosco"
+    draft: |
+      Hey {first_name}, congrats on {recent_raise}! Can I send you my CV?
+    unsupported: []

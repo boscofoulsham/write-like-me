@@ -1,0 +1,9 @@
+id: dev-dana-update
+split: dev
+persona: dana-sample
+channel: linkedin-dm
+kind: update
+recipient: Lee, a former colleague
+request: Tell Lee the clubs now run in three cities.
+facts:
+  - Clubs run in Chicago, Evanston and Gary.
